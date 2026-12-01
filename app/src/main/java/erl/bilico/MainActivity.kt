@@ -60,7 +60,12 @@ class MainActivity : ComponentActivity() {
         AndroidPlatformBridge.init(this)
         AndroidPlatformBridge.setCurrentActivity(this)
         pendingVideoLink = ExternalVideoLink.fromIntent(intent)
-        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        val container = (application as BiliCoApplication).container
+        requestedOrientation = if (container.settings.allowLandscape.value) {
+            ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        } else {
+            ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        }
         enableEdgeToEdge()
         voteHighRefreshRate()
         addOnPictureInPictureModeChangedListener(pipListener)
@@ -75,8 +80,6 @@ class MainActivity : ComponentActivity() {
             filter,
             ContextCompat.RECEIVER_NOT_EXPORTED,
         )
-
-        val container = (application as BiliCoApplication).container
 
         setContent {
             val darkMode by container.settings.darkMode.collectAsStateWithLifecycle()

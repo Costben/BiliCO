@@ -1,7 +1,9 @@
 package erl.bilico.data.settings
 
 import erl.bilico.platform.PlatformContext
+import erl.bilico.data.booleanPreferencesKey
 import erl.bilico.data.intPreferencesKey
+import erl.bilico.platform.KeyValueStore
 import erl.bilico.data.stringPreferencesKey
 import erl.bilico.data.biliDataStore
 import kotlinx.coroutines.CoroutineScope
@@ -78,8 +80,29 @@ class FeedPreferences(
     private val _columns = MutableStateFlow(DEFAULT_COLUMNS)
     val columns: StateFlow<Int> = _columns.asStateFlow()
 
+    private val _dynamicColumns = MutableStateFlow(DEFAULT_DYNAMIC_COLUMNS)
+    val dynamicColumns: StateFlow<Int> = _dynamicColumns.asStateFlow()
+
+    /** 折叠屏展开时推荐页使用的列数；仅折叠屏模式开启且处于展开态时生效。 */
+    private val _foldableColumns = MutableStateFlow(DEFAULT_FOLDABLE_COLUMNS)
+    val foldableColumns: StateFlow<Int> = _foldableColumns.asStateFlow()
+
+    /** 折叠屏展开时动态页使用的列数；仅折叠屏模式开启且处于展开态时生效。 */
+    private val _foldableDynamicColumns = MutableStateFlow(DEFAULT_FOLDABLE_DYNAMIC_COLUMNS)
+    val foldableDynamicColumns: StateFlow<Int> = _foldableDynamicColumns.asStateFlow()
+
     private val _refreshCount = MutableStateFlow(DEFAULT_REFRESH_COUNT)
     val refreshCount: StateFlow<Int> = _refreshCount.asStateFlow()
+
+    // 启动时同步读出：推荐页的 ViewModel 一创建就要据此决定拉不拉新，等不到异步 restore。
+    private val _refreshOnLaunch = MutableStateFlow(
+        KeyValueStore(context, "bilico").let { kv ->
+            if (kv.contains(KEY_REFRESH_ON_LAUNCH.name)) kv.getBoolean(KEY_REFRESH_ON_LAUNCH.name, true) else true
+        },
+    )
+
+    /** 打开 App 时是否自动刷新推荐；关掉就先显示上次的内容，要新的再手动下拉。 */
+    val refreshOnLaunch: StateFlow<Boolean> = _refreshOnLaunch.asStateFlow()
 
     private val _homeTabs = MutableStateFlow(HomeTabsLayout())
     val homeTabs: StateFlow<HomeTabsLayout> = _homeTabs.asStateFlow()
@@ -88,8 +111,15 @@ class FeedPreferences(
         val prefs = context.biliDataStore.data.first()
         _coverAspect.value = CoverAspect.fromCode(prefs[KEY_COVER_ASPECT] ?: CoverAspect.WIDE.code)
         _columns.value = (prefs[KEY_COLUMNS] ?: DEFAULT_COLUMNS).coerceIn(MIN_COLUMNS, MAX_COLUMNS)
+        _dynamicColumns.value = (prefs[KEY_DYNAMIC_COLUMNS] ?: DEFAULT_DYNAMIC_COLUMNS)
+            .coerceIn(MIN_COLUMNS, MAX_COLUMNS)
+        _foldableColumns.value = (prefs[KEY_FOLDABLE_COLUMNS] ?: DEFAULT_FOLDABLE_COLUMNS)
+            .coerceIn(MIN_COLUMNS, MAX_COLUMNS)
+        _foldableDynamicColumns.value = (prefs[KEY_FOLDABLE_DYNAMIC_COLUMNS] ?: DEFAULT_FOLDABLE_DYNAMIC_COLUMNS)
+            .coerceIn(MIN_COLUMNS, MAX_COLUMNS)
         _refreshCount.value = (prefs[KEY_REFRESH_COUNT] ?: DEFAULT_REFRESH_COUNT)
             .coerceIn(MIN_REFRESH_COUNT, MAX_REFRESH_COUNT)
+        _refreshOnLaunch.value = prefs[KEY_REFRESH_ON_LAUNCH] ?: true
         _homeTabs.value = HomeTabsLayout(
             order = parseHomeTabIds(prefs[KEY_HOME_TABS_ORDER]),
             hidden = parseHomeTabIds(prefs[KEY_HOME_TABS_HIDDEN]).toSet(),
@@ -109,11 +139,38 @@ class FeedPreferences(
         scope.launch { context.biliDataStore.edit { it[KEY_COLUMNS] = resolved } }
     }
 
+    fun setDynamicColumns(columns: Int) {
+        val resolved = columns.coerceIn(MIN_COLUMNS, MAX_COLUMNS)
+        if (resolved == _dynamicColumns.value) return
+        _dynamicColumns.value = resolved
+        scope.launch { context.biliDataStore.edit { it[KEY_DYNAMIC_COLUMNS] = resolved } }
+    }
+
+    fun setFoldableColumns(columns: Int) {
+        val resolved = columns.coerceIn(MIN_COLUMNS, MAX_COLUMNS)
+        if (resolved == _foldableColumns.value) return
+        _foldableColumns.value = resolved
+        scope.launch { context.biliDataStore.edit { it[KEY_FOLDABLE_COLUMNS] = resolved } }
+    }
+
+    fun setFoldableDynamicColumns(columns: Int) {
+        val resolved = columns.coerceIn(MIN_COLUMNS, MAX_COLUMNS)
+        if (resolved == _foldableDynamicColumns.value) return
+        _foldableDynamicColumns.value = resolved
+        scope.launch { context.biliDataStore.edit { it[KEY_FOLDABLE_DYNAMIC_COLUMNS] = resolved } }
+    }
+
     fun setRefreshCount(count: Int) {
         val resolved = count.coerceIn(MIN_REFRESH_COUNT, MAX_REFRESH_COUNT)
         if (resolved == _refreshCount.value) return
         _refreshCount.value = resolved
         scope.launch { context.biliDataStore.edit { it[KEY_REFRESH_COUNT] = resolved } }
+    }
+
+    fun setRefreshOnLaunch(enabled: Boolean) {
+        if (enabled == _refreshOnLaunch.value) return
+        _refreshOnLaunch.value = enabled
+        scope.launch { context.biliDataStore.edit { it[KEY_REFRESH_ON_LAUNCH] = enabled } }
     }
 
     fun setHomeTabVisible(tabId: String, visible: Boolean) {
@@ -161,6 +218,9 @@ class FeedPreferences(
         const val MIN_COLUMNS = 1
         const val MAX_COLUMNS = 4
         const val DEFAULT_COLUMNS = 2
+        const val DEFAULT_DYNAMIC_COLUMNS = 1
+        const val DEFAULT_FOLDABLE_COLUMNS = 3
+        const val DEFAULT_FOLDABLE_DYNAMIC_COLUMNS = 2
         const val MIN_REFRESH_COUNT = 6
         const val MAX_REFRESH_COUNT = 30
         const val DEFAULT_REFRESH_COUNT = 20
@@ -168,7 +228,11 @@ class FeedPreferences(
 
         private val KEY_COVER_ASPECT = intPreferencesKey("feed_cover_aspect")
         private val KEY_COLUMNS = intPreferencesKey("feed_columns")
+        private val KEY_DYNAMIC_COLUMNS = intPreferencesKey("dynamic_columns")
+        private val KEY_FOLDABLE_COLUMNS = intPreferencesKey("foldable_feed_columns")
+        private val KEY_FOLDABLE_DYNAMIC_COLUMNS = intPreferencesKey("foldable_dynamic_columns")
         private val KEY_REFRESH_COUNT = intPreferencesKey("feed_refresh_count")
+        private val KEY_REFRESH_ON_LAUNCH = booleanPreferencesKey("feed_refresh_on_launch")
         private val KEY_HOME_TABS_ORDER = stringPreferencesKey("feed_home_tabs_order")
         private val KEY_HOME_TABS_HIDDEN = stringPreferencesKey("feed_home_tabs_hidden")
     }

@@ -26,8 +26,10 @@ import coil3.SingletonImageLoader
 import erl.bilico.data.util.Formatters
 import erl.bilico.di.AppContainer
 import erl.bilico.platform.LocalPlatformContext
+import erl.bilico.platform.LocalScreenConfig
 import erl.bilico.platform.PlatformBackHandler
 import erl.bilico.platform.currentAppVersionName
+import erl.bilico.platform.rememberSingleColumnHorizontalPadding
 import erl.bilico.ui.BlurEffectsEnabled
 import erl.bilico.ui.NavState
 import erl.bilico.ui.Route
@@ -37,6 +39,7 @@ import erl.bilico.ui.glassBarContentTop
 import erl.bilico.ui.layerBackdropIf
 import erl.bilico.ui.pageContainerColor
 import erl.bilico.ui.pinnedHeight
+import erl.bilico.ui.topBarScrollPx
 import io.github.suqi8.coui.kmp.basic.BindScrollToTop
 import io.github.suqi8.coui.kmp.basic.LocalEdgeToEdge
 import io.github.suqi8.coui.kmp.basic.TopAppBarDefaults
@@ -60,9 +63,15 @@ fun SettingsScreen(
     val backdrop = rememberLayerBackdrop()
     val topBarHeight = pinnedHeight(TopAppBarDefaults.SmallTopAppBarCenterHeight)
     val mainListState = rememberLazyListState()
+    val detailListState = rememberLazyListState()
     val searchListState = rememberLazyListState()
+    val isLandscape = LocalScreenConfig.current.isLandscape
+    var selectedCategoryKey by rememberSaveable { mutableStateOf("display") }
 
     val darkMode by container.settings.darkMode.collectAsStateWithLifecycle()
+    val allowLandscape by container.settings.allowLandscape.collectAsStateWithLifecycle()
+    val landscapeAutoFullscreen by container.settings.landscapeAutoFullscreen.collectAsStateWithLifecycle()
+    val foldableMode by container.settings.foldableMode.collectAsStateWithLifecycle()
     val accentColor by container.settings.accentColor.collectAsStateWithLifecycle()
     val accentHyperlink by container.settings.accentHyperlink.collectAsStateWithLifecycle()
     val meIconColorMode by container.settings.meIconColorMode.collectAsStateWithLifecycle()
@@ -87,7 +96,9 @@ fun SettingsScreen(
     val autoNextCountdownSec by container.settings.autoNext.countdownSeconds.collectAsStateWithLifecycle()
     val coverAspect by container.settings.feed.coverAspect.collectAsStateWithLifecycle()
     val feedColumns by container.settings.feed.columns.collectAsStateWithLifecycle()
+    val dynamicColumns by container.settings.feed.dynamicColumns.collectAsStateWithLifecycle()
     val feedRefreshCount by container.settings.feed.refreshCount.collectAsStateWithLifecycle()
+    val feedRefreshOnLaunch by container.settings.feed.refreshOnLaunch.collectAsStateWithLifecycle()
     val searchHotGrid by container.settings.searchHotGrid.collectAsStateWithLifecycle()
     val searchResultGrid by container.settings.searchResultGrid.collectAsStateWithLifecycle()
     val homeTabsLayout by container.settings.feed.homeTabs.collectAsStateWithLifecycle()
@@ -162,12 +173,17 @@ fun SettingsScreen(
                 group = SettingsGroup.Display,
                 entries = displaySettingsEntries(
                     darkMode = darkMode,
+                    allowLandscape = allowLandscape,
+                    landscapeAutoFullscreen = landscapeAutoFullscreen,
+                    foldableMode = foldableMode,
                     accentColor = accentColor,
                     accentHyperlink = accentHyperlink,
                     meIconColorMode = meIconColorMode,
                     coverAspect = coverAspect,
                     feedColumns = feedColumns,
+                    dynamicColumns = dynamicColumns,
                     feedRefreshCount = feedRefreshCount,
+                    feedRefreshOnLaunch = feedRefreshOnLaunch,
                     searchHotGrid = searchHotGrid,
                     searchResultGrid = searchResultGrid,
                     homeTabsSummary = homeTabsSummary,
@@ -175,12 +191,15 @@ fun SettingsScreen(
                     returnBounce = returnBounce,
                     predictiveBackFollow = predictiveBackFollow,
                     onDarkModeChange = container.settings::setDarkMode,
+                    onOpenWideScreenSettings = { nav.push(Route.WideScreenSettings) },
                     onPickAccentColor = { pickAccentColor = true },
                     onAccentHyperlinkChange = container.settings::setAccentHyperlink,
                     onMeIconColorModeChange = container.settings::setMeIconColorMode,
                     onCoverAspectChange = container.settings.feed::setCoverAspect,
                     onFeedColumnsChange = container.settings.feed::setColumns,
+                    onDynamicColumnsChange = container.settings.feed::setDynamicColumns,
                     onFeedRefreshCountChange = container.settings.feed::setRefreshCount,
+                    onFeedRefreshOnLaunchChange = container.settings.feed::setRefreshOnLaunch,
                     onSearchHotGridChange = container.settings::setSearchHotGrid,
                     onSearchResultGridChange = container.settings::setSearchResultGrid,
                     onOpenHomeTabs = { showHomeTabsSettings = true },
@@ -461,36 +480,49 @@ fun SettingsScreen(
                 .background(pageColor),
         ) {
             if (searchTransition.isContentVisible) {
-                LazyColumn(
-                    state = mainListState,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .topAppBarSearchContent(searchTransition)
-                        .scrollEndHaptic(),
-                    contentPadding = PaddingValues(
-                        start = 12.dp,
-                        top = glassBarContentTop(topBarHeight, 10.dp),
-                        end = 12.dp,
-                        bottom = 24.dp + navBottomPadding(),
-                    ),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    val shownHeaders = HashSet<String>()
-                    groups.forEach { group ->
-                        if (shownHeaders.add(group.headerGroupKey)) {
-                            val isFirstHeader = shownHeaders.size == 1
-                            item(key = "${group.headerGroupKey}-title") {
-                                SectionTitle(
-                                    text = group.title,
-                                    topPadding = if (isFirstHeader) 4.dp else 14.dp,
+                if (isLandscape) {
+                    SettingsLandscapePane(
+                        groups = groups,
+                        selectedKey = selectedCategoryKey,
+                        onSelectKey = { selectedCategoryKey = it },
+                        leftListState = mainListState,
+                        rightListState = detailListState,
+                        topBarHeight = topBarHeight,
+                        modifier = Modifier.topAppBarSearchContent(searchTransition),
+                    )
+                } else {
+                    val horizontalPadding = rememberSingleColumnHorizontalPadding()
+                    LazyColumn(
+                        state = mainListState,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .topAppBarSearchContent(searchTransition)
+                            .scrollEndHaptic(),
+                        contentPadding = PaddingValues(
+                            start = horizontalPadding.calculateLeftPadding(androidx.compose.ui.platform.LocalLayoutDirection.current),
+                            top = glassBarContentTop(topBarHeight, 10.dp),
+                            end = horizontalPadding.calculateRightPadding(androidx.compose.ui.platform.LocalLayoutDirection.current),
+                            bottom = 24.dp + navBottomPadding(),
+                        ),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        val shownHeaders = HashSet<String>()
+                        groups.forEach { group ->
+                            if (shownHeaders.add(group.headerGroupKey)) {
+                                val isFirstHeader = shownHeaders.size == 1
+                                item(key = "${group.headerGroupKey}-title") {
+                                    SectionTitle(
+                                        text = group.title,
+                                        topPadding = if (isFirstHeader) 4.dp else 14.dp,
+                                    )
+                                }
+                            }
+                            item(key = group.key) {
+                                SettingsGroupCard(
+                                    entries = group.entries,
+                                    showDividers = group.showDividers,
                                 )
                             }
-                        }
-                        item(key = group.key) {
-                            SettingsGroupCard(
-                                entries = group.entries,
-                                showDividers = group.showDividers,
-                            )
                         }
                     }
                 }
@@ -519,6 +551,11 @@ fun SettingsScreen(
                 onExpandedChange = { searchExpanded = it },
                 onBack = nav::pop,
                 listState = activeListState,
+                scrollPxOverride = if (!inSearchResults && isLandscape) {
+                    { maxOf(mainListState.topBarScrollPx(), detailListState.topBarScrollPx()) }
+                } else {
+                    null
+                },
                 modifier = Modifier.align(Alignment.TopCenter),
             )
         }

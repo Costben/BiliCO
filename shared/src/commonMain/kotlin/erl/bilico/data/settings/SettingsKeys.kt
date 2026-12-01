@@ -11,9 +11,13 @@ internal object SettingsKeys {
     const val DEFAULT_LONG_PRESS_SPEED = 200
 
     val KEY_DARK_MODE = intPreferencesKey("dark_mode")
+    val KEY_ALLOW_LANDSCAPE = booleanPreferencesKey("allow_landscape")
+    val KEY_LANDSCAPE_AUTO_FULLSCREEN = booleanPreferencesKey("landscape_auto_fullscreen")
+    val KEY_FOLDABLE_MODE = booleanPreferencesKey("foldable_mode")
     val KEY_ACCENT_COLOR = intPreferencesKey("accent_color")
     val KEY_ACCENT_HYPERLINK = booleanPreferencesKey("accent_hyperlink")
     val KEY_ME_ICON_COLOR_MODE = intPreferencesKey("me_icon_color_mode")
+    val KEY_ME_LANDSCAPE_SECTIONS = stringPreferencesKey("me_landscape_sections")
     val KEY_QUALITY = intPreferencesKey("default_quality")
     val KEY_CDN = stringPreferencesKey("playback_cdn")
     val KEY_FEED_SOURCE = intPreferencesKey("feed_source")

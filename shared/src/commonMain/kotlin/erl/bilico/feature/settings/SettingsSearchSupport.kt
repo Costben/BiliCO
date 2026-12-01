@@ -321,6 +321,7 @@ internal fun SettingsSearchTopBar(
     onExpandedChange: (Boolean) -> Unit,
     onBack: () -> Unit,
     listState: LazyListState,
+    scrollPxOverride: (() -> Float)? = null,
     modifier: Modifier = Modifier,
 ) {
     val pageColor = pageContainerColor()
@@ -331,7 +332,8 @@ internal fun SettingsSearchTopBar(
         val pageBarHeight = statusBarTop + barRowHeight
         Box(modifier.fillMaxWidth()) {
             val barScrollFraction: () -> Float = {
-                AppBarBlurOverlayDefaults.scrollAlpha(listState.topBarScrollPx(), density)
+                val px = scrollPxOverride?.invoke() ?: listState.topBarScrollPx()
+                AppBarBlurOverlayDefaults.scrollAlpha(px, density)
             }
             val barButtonBackdrop = rememberAppBarVeiledBackdrop(
                 containerColor = pageColor,

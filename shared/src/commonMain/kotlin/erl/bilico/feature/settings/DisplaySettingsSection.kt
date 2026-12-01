@@ -18,12 +18,17 @@ import io.github.suqi8.coui.kmp.theme.COUITheme
 /** 设置页「显示」分组条目，包含主题配色、信息流排版与页面返回动效。 */
 internal fun displaySettingsEntries(
     darkMode: Int,
+    allowLandscape: Boolean,
+    landscapeAutoFullscreen: Boolean,
+    foldableMode: Boolean,
     accentColor: Int,
     accentHyperlink: Boolean,
     meIconColorMode: Int,
     coverAspect: CoverAspect,
     feedColumns: Int,
+    dynamicColumns: Int,
     feedRefreshCount: Int,
+    feedRefreshOnLaunch: Boolean,
     searchHotGrid: Boolean,
     searchResultGrid: Boolean,
     homeTabsSummary: String,
@@ -31,12 +36,15 @@ internal fun displaySettingsEntries(
     returnBounce: Boolean,
     predictiveBackFollow: Boolean,
     onDarkModeChange: (Int) -> Unit,
+    onOpenWideScreenSettings: () -> Unit,
     onPickAccentColor: () -> Unit,
     onAccentHyperlinkChange: (Boolean) -> Unit,
     onMeIconColorModeChange: (Int) -> Unit,
     onCoverAspectChange: (CoverAspect) -> Unit,
     onFeedColumnsChange: (Int) -> Unit,
+    onDynamicColumnsChange: (Int) -> Unit,
     onFeedRefreshCountChange: (Int) -> Unit,
+    onFeedRefreshOnLaunchChange: (Boolean) -> Unit,
     onSearchHotGridChange: (Boolean) -> Unit,
     onSearchResultGridChange: (Boolean) -> Unit,
     onOpenHomeTabs: () -> Unit,
@@ -45,6 +53,11 @@ internal fun displaySettingsEntries(
     onPredictiveBackFollowChange: (Boolean) -> Unit,
 ): List<SettingsEntry> {
     val accentSummary = accentColorSummary(accentColor)
+    val wideScreenSummary = buildList {
+        if (allowLandscape) add("非视频页面横屏")
+        if (landscapeAutoFullscreen) add("横屏自动全屏")
+        if (foldableMode) add("折叠屏模式")
+    }.joinToString(" · ").ifEmpty { "全部关闭" }
     return listOf(
         SettingsEntry(
             id = "dark",
@@ -58,6 +71,20 @@ internal fun displaySettingsEntries(
                 modifier = Modifier.testTag("settings_dark"),
                 cardListPosition = pos,
                 onSelectedIndexChange = onDarkModeChange,
+            )
+        },
+        SettingsEntry(
+            id = "wide_screen",
+            title = "宽屏模式",
+            summary = wideScreenSummary,
+            keywords = "横屏 竖屏 旋转 方向 平板 折叠屏 展开 自动全屏 分栏 列数 宽屏 landscape portrait foldable",
+        ) { pos ->
+            SettingsArrowRow(
+                title = "宽屏模式",
+                summary = wideScreenSummary,
+                modifier = Modifier.testTag("settings_wide_screen"),
+                cardListPosition = pos,
+                onClick = onOpenWideScreenSettings,
             )
         },
         SettingsEntry(
@@ -149,6 +176,23 @@ internal fun displaySettingsEntries(
             )
         },
         SettingsEntry(
+            id = "dynamic_columns",
+            title = "动态列数",
+            summary = "动态页面每行显示的动态列数",
+            keywords = "动态 单列 双列 瀑布流 排版 网格",
+        ) { pos ->
+            SettingsDropdownRow(
+                items = FEED_COLUMN_OPTIONS,
+                selectedIndex = (dynamicColumns - FeedPreferences.MIN_COLUMNS)
+                    .coerceIn(0, FEED_COLUMN_OPTIONS.lastIndex),
+                title = "动态列数",
+                summary = "动态页面每行显示的动态列数",
+                modifier = Modifier.testTag("settings_dynamic_columns"),
+                cardListPosition = pos,
+                onSelectedIndexChange = { index -> onDynamicColumnsChange(FeedPreferences.MIN_COLUMNS + index) },
+            )
+        },
+        SettingsEntry(
             id = "search_hot_grid",
             title = "热搜网格布局",
             summary = "搜索框下的热搜词条以双列网格显示，关闭后为单列排布",
@@ -196,6 +240,21 @@ internal fun displaySettingsEntries(
                 onSelectedIndexChange = { index ->
                     onFeedRefreshCountChange(FeedPreferences.REFRESH_COUNT_OPTIONS[index])
                 },
+            )
+        },
+        SettingsEntry(
+            id = "feed_refresh_on_launch",
+            title = "启动时刷新推荐",
+            summary = "关闭后打开 App 先显示上次的推荐，需要新内容时手动下拉刷新",
+            keywords = "首页 推荐 缓存 启动 自动刷新 下拉",
+        ) { pos ->
+            SettingsSwitchRow(
+                checked = feedRefreshOnLaunch,
+                onCheckedChange = onFeedRefreshOnLaunchChange,
+                title = "启动时刷新推荐",
+                summary = "关闭后打开 App 先显示上次的推荐，需要新内容时手动下拉刷新",
+                modifier = Modifier.testTag("settings_feed_refresh_on_launch"),
+                cardListPosition = pos,
             )
         },
         SettingsEntry(

@@ -1,5 +1,6 @@
 package erl.bilico.data.settings
 
+import erl.bilico.platform.KeyValueStore
 import erl.bilico.platform.PlatformContext
 import erl.bilico.platform.randomUuid
 import kotlin.concurrent.Volatile
@@ -12,6 +13,7 @@ import erl.bilico.data.settings.SettingsKeys.HISTORY_LIMIT
 import erl.bilico.data.settings.SettingsKeys.KEY_ACCEPT_PRERELEASE
 import erl.bilico.data.settings.SettingsKeys.KEY_ACCENT_COLOR
 import erl.bilico.data.settings.SettingsKeys.KEY_ACCENT_HYPERLINK
+import erl.bilico.data.settings.SettingsKeys.KEY_ALLOW_LANDSCAPE
 import erl.bilico.data.settings.SettingsKeys.KEY_ME_ICON_COLOR_MODE
 import erl.bilico.data.settings.SettingsKeys.KEY_ADJUSTABLE_LONG_PRESS_SPEED
 import erl.bilico.data.settings.SettingsKeys.KEY_ADVANCED_PLUS_ONE
@@ -39,13 +41,16 @@ import erl.bilico.data.settings.SettingsKeys.KEY_DM_SPEED
 import erl.bilico.data.settings.SettingsKeys.KEY_DM_STROKE
 import erl.bilico.data.settings.SettingsKeys.KEY_DM_WEIGHT
 import erl.bilico.data.settings.SettingsKeys.KEY_FEED_SOURCE
+import erl.bilico.data.settings.SettingsKeys.KEY_FOLDABLE_MODE
 import erl.bilico.data.settings.SettingsKeys.KEY_FS_GESTURE_HINT
 import erl.bilico.data.settings.SettingsKeys.KEY_GESTURE_HAPTIC
 import erl.bilico.data.settings.SettingsKeys.KEY_GESTURE_VOL_BRIGHT
 import erl.bilico.data.settings.SettingsKeys.KEY_IN_APP_BACKGROUND_PLAY
 import erl.bilico.data.settings.SettingsKeys.KEY_IN_APP_UPDATE
+import erl.bilico.data.settings.SettingsKeys.KEY_LANDSCAPE_AUTO_FULLSCREEN
 import erl.bilico.data.settings.SettingsKeys.KEY_LOCKED_SPEED
 import erl.bilico.data.settings.SettingsKeys.KEY_LONG_PRESS_SPEED
+import erl.bilico.data.settings.SettingsKeys.KEY_ME_LANDSCAPE_SECTIONS
 import erl.bilico.data.settings.SettingsKeys.KEY_PLAYBACK_END_MODE
 import erl.bilico.data.settings.SettingsKeys.KEY_PLAYER_CONIC_LIGHT
 import erl.bilico.data.settings.SettingsKeys.KEY_PREDICTIVE_BACK_FOLLOW
@@ -72,6 +77,29 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
+internal enum class MeLandscapeSection(val id: String, val label: String) {
+    WATCH_LATER("watch_later", "稍后再看"),
+    FAVORITES("favorites", "收藏夹"),
+    HISTORY("history", "历史记录"),
+    DOWNLOADS("downloads", "离线缓存"),
+    BANGUMI("bangumi", "追番"),
+    FOLLOWING("following", "关注"),
+    MESSAGES("messages", "消息"),
+    ;
+
+    companion object {
+        val DEFAULT_IDS: List<String> = listOf(WATCH_LATER.id, FAVORITES.id)
+        fun fromId(id: String): MeLandscapeSection? = entries.firstOrNull { it.id == id }
+    }
+}
+
+private fun parseMeLandscapeSections(raw: String?): List<String> {
+    if (raw == null) return MeLandscapeSection.DEFAULT_IDS
+    if (raw.isBlank()) return emptyList()
+    val valid = raw.split(',').filter { MeLandscapeSection.fromId(it) != null }.distinct()
+    return MeLandscapeSection.entries.map { it.id }.filter { it in valid }
+}
+
 /**
  * 本地设置：深色模式、默认清晰度、弹幕设置、播放手势、应用更新与搜索历史。
  * 值是 StateFlow，Compose 直接 collect；写入走 DataStore，进程重启后保留。
@@ -86,6 +114,24 @@ class SettingsRepository(
     private val _darkMode = MutableStateFlow(0)
     val darkMode: StateFlow<Int> = _darkMode.asStateFlow()
 
+    /** 未进入视频或非全屏状态下是否允许应用横屏显示。 */
+    private val _allowLandscape = MutableStateFlow(
+        KeyValueStore(context, "bilico").getBoolean(KEY_ALLOW_LANDSCAPE.name, true),
+    )
+    val allowLandscape: StateFlow<Boolean> = _allowLandscape.asStateFlow()
+
+    /** 横屏状态下打开视频时是否直接自动进入全屏；关闭则展示左右双栏。 */
+    private val _landscapeAutoFullscreen = MutableStateFlow(
+        KeyValueStore(context, "bilico").getBoolean(KEY_LANDSCAPE_AUTO_FULLSCREEN.name, false),
+    )
+    val landscapeAutoFullscreen: StateFlow<Boolean> = _landscapeAutoFullscreen.asStateFlow()
+
+    /** 折叠屏模式：外屏保持竖屏，展开后允许横屏并使用独立的折叠屏列数。 */
+    private val _foldableMode = MutableStateFlow(
+        KeyValueStore(context, "bilico").getBoolean(KEY_FOLDABLE_MODE.name, false),
+    )
+    val foldableMode: StateFlow<Boolean> = _foldableMode.asStateFlow()
+
     /** 主题强调色 ARGB；0 为默认，1 为 Jeb_ 动态循环，其余为 0xFFRRGGBB。 */
     private val _accentColor = MutableStateFlow(0)
     val accentColor: StateFlow<Int> = _accentColor.asStateFlow()
@@ -98,6 +144,14 @@ class SettingsRepository(
     private val _meIconColorMode = MutableStateFlow(0)
     val meIconColorMode: StateFlow<Int> = _meIconColorMode.asStateFlow()
 
+    /** 横屏模式下「我的」页右侧栏默认展开的区块 ID 列表（默认展开稍后再看与收藏夹）。 */
+    private val _meLandscapeSections = MutableStateFlow(
+        parseMeLandscapeSections(
+            KeyValueStore(context, "bilico").getString(KEY_ME_LANDSCAPE_SECTIONS.name),
+        ),
+    )
+    val meLandscapeSections: StateFlow<List<String>> = _meLandscapeSections.asStateFlow()
+
     private val _defaultQuality = MutableStateFlow(DefaultQuality.P1080.id)
     val defaultQuality: StateFlow<Int> = _defaultQuality.asStateFlow()
 
@@ -105,7 +159,10 @@ class SettingsRepository(
     val cdnOption: StateFlow<String> = _cdnOption.asStateFlow()
 
     /** 首页推荐流来源：0 App 端推荐，1 网页端推荐。 */
-    private val _feedSource = MutableStateFlow(0)
+    // 同步读出：推荐页启动就按它取缓存，异步 restore 晚到再改值会把刚摆出的缓存清掉重拉。
+    private val _feedSource = MutableStateFlow(
+        KeyValueStore(context, "bilico").getInt(KEY_FEED_SOURCE.name, 0).coerceIn(0, 1),
+    )
     val feedSource: StateFlow<Int> = _feedSource.asStateFlow()
 
     private val _searchHistory = MutableStateFlow<List<String>>(emptyList())
@@ -258,6 +315,16 @@ class SettingsRepository(
         scope.launch {
             val prefs = context.biliDataStore.data.first()
             _darkMode.value = prefs[KEY_DARK_MODE] ?: 0
+            val allowLandscapeValue = prefs[KEY_ALLOW_LANDSCAPE] ?: true
+            val landscapeAutoFsValue = prefs[KEY_LANDSCAPE_AUTO_FULLSCREEN] ?: false
+            val foldableModeValue = prefs[KEY_FOLDABLE_MODE] ?: false
+            _allowLandscape.value = allowLandscapeValue
+            _landscapeAutoFullscreen.value = landscapeAutoFsValue
+            _foldableMode.value = foldableModeValue
+            val kv = KeyValueStore(context, "bilico")
+            kv.putBoolean(KEY_ALLOW_LANDSCAPE.name, allowLandscapeValue)
+            kv.putBoolean(KEY_LANDSCAPE_AUTO_FULLSCREEN.name, landscapeAutoFsValue)
+            kv.putBoolean(KEY_FOLDABLE_MODE.name, foldableModeValue)
             _accentColor.value = normalizeAccentColor(prefs[KEY_ACCENT_COLOR] ?: 0)
             _accentHyperlink.value = prefs[KEY_ACCENT_HYPERLINK] ?: false
             _meIconColorMode.value = (prefs[KEY_ME_ICON_COLOR_MODE] ?: 0).coerceIn(0, 2)
@@ -335,6 +402,9 @@ class SettingsRepository(
             _updateCheckedAt.value = prefs[KEY_UPDATE_CHECKED_AT] ?: 0L
             _skippedUpdateVersion.value = prefs[KEY_SKIPPED_UPDATE] ?: ""
             _showVideoDislike.value = prefs[KEY_SHOW_VIDEO_DISLIKE] ?: true
+            prefs[KEY_ME_LANDSCAPE_SECTIONS]?.let { raw ->
+                _meLandscapeSections.value = parseMeLandscapeSections(raw)
+            }
             _loaded.value = true
         }
     }
@@ -345,6 +415,24 @@ class SettingsRepository(
         _danmakuOpacity.value = dm.opacity
         _danmakuFontScale.value = dm.fontScale
         _danmakuArea.value = dm.area
+    }
+
+    fun toggleMeLandscapeSection(id: String) {
+        val current = _meLandscapeSections.value
+        val next = if (id in current) {
+            current.filterNot { it == id }
+        } else {
+            (current + id).distinct()
+        }
+        setMeLandscapeSections(next)
+    }
+
+    fun setMeLandscapeSections(ids: List<String>) {
+        val normalized = MeLandscapeSection.entries.map { it.id }.filter { it in ids }
+        _meLandscapeSections.value = normalized
+        val encoded = normalized.joinToString(",")
+        KeyValueStore(context, "bilico").putString(KEY_ME_LANDSCAPE_SECTIONS.name, encoded)
+        scope.launch { context.biliDataStore.edit { it[KEY_ME_LANDSCAPE_SECTIONS] = encoded } }
     }
 
     fun setAutoRotateMode(mode: Int) {
@@ -651,6 +739,24 @@ class SettingsRepository(
     fun setDarkMode(mode: Int) {
         _darkMode.value = mode.coerceIn(0, 2)
         scope.launch { context.biliDataStore.edit { it[KEY_DARK_MODE] = _darkMode.value } }
+    }
+
+    fun setAllowLandscape(enabled: Boolean) {
+        _allowLandscape.value = enabled
+        KeyValueStore(context, "bilico").putBoolean(KEY_ALLOW_LANDSCAPE.name, enabled)
+        scope.launch { context.biliDataStore.edit { it[KEY_ALLOW_LANDSCAPE] = enabled } }
+    }
+
+    fun setLandscapeAutoFullscreen(enabled: Boolean) {
+        _landscapeAutoFullscreen.value = enabled
+        KeyValueStore(context, "bilico").putBoolean(KEY_LANDSCAPE_AUTO_FULLSCREEN.name, enabled)
+        scope.launch { context.biliDataStore.edit { it[KEY_LANDSCAPE_AUTO_FULLSCREEN] = enabled } }
+    }
+
+    fun setFoldableMode(enabled: Boolean) {
+        _foldableMode.value = enabled
+        KeyValueStore(context, "bilico").putBoolean(KEY_FOLDABLE_MODE.name, enabled)
+        scope.launch { context.biliDataStore.edit { it[KEY_FOLDABLE_MODE] = enabled } }
     }
 
     fun setAccentColor(argb: Int) {
