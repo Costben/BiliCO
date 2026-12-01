@@ -6,11 +6,17 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.layout.windowInsetsBottomHeight
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -27,6 +33,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Density
@@ -34,6 +41,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import erl.bilico.di.AppContainer
+import erl.bilico.platform.LocalScreenConfig
+import erl.bilico.platform.adaptiveGridColumns
+import erl.bilico.platform.quantizeCoverWidthPx
+import erl.bilico.platform.rememberHorizontalSafePadding
 import erl.bilico.ui.BlurEffectsEnabled
 import erl.bilico.ui.NavState
 import erl.bilico.ui.TitleRowHeight
@@ -117,7 +128,7 @@ internal fun HomeSearchOverlay(
     barBounds: TopBarBounds,
     onSelectKeyword: (String) -> Unit,
     modifier: Modifier = Modifier,
-    listState: androidx.compose.foundation.lazy.LazyListState = rememberLazyListState(),
+    listState: LazyGridState = rememberLazyGridState(),
 ) {
     val density = LocalDensity.current
     val topBarHeightPx = with(density) { topBarHeight.toPx() }
@@ -167,7 +178,7 @@ internal fun SearchPanelBody(
     barBounds: TopBarBounds,
     onSelectKeyword: (String) -> Unit,
     modifier: Modifier = Modifier,
-    listState: androidx.compose.foundation.lazy.LazyListState = rememberLazyListState(),
+    listState: LazyGridState = rememberLazyGridState(),
 ) {
     val surfaceColor = pageContainerColor()
     BindScrollToTop(listState)
@@ -218,6 +229,61 @@ internal fun SearchPanelBody(
         if (searchExpanded) onSelectKeyword(keyword)
     }
 
+    val shownResults = transitionState.shownResults
+    val resultsVisible = showingResults || shownResults
+    val screenConfig = LocalScreenConfig.current
+    val density = LocalDensity.current
+    val gridColumns = adaptiveGridColumns(
+        screenConfig,
+        portraitColumns = 2,
+        minCardWidthDp = 280,
+        maxColumns = 4,
+    )
+    val coverAspect by container.settings.feed.coverAspect.collectAsStateWithLifecycle()
+    val searchHotGrid by container.settings.searchHotGrid.collectAsStateWithLifecycle()
+    val searchResultGrid by container.settings.searchResultGrid.collectAsStateWithLifecycle()
+    val coverWidthPx = remember(screenConfig.screenWidthDp, density, gridColumns) {
+        val totalGap = 32.dp + 10.dp * (gridColumns - 1)
+        val raw = with(density) { ((screenConfig.screenWidthDp.dp - totalGap) / gridColumns.toFloat()).roundToPx() }
+            .coerceIn(1, 640)
+        quantizeCoverWidthPx(raw)
+    }
+    val coverHeightPx = remember(coverWidthPx, coverAspect) {
+        (coverWidthPx / coverAspect.ratio).toInt().coerceAtLeast(1)
+    }
+    val bottomPadding = 16.dp + navBottomPadding()
+    val blocks by container.blocks.snapshot.collectAsStateWithLifecycle()
+    val safePadding = rememberHorizontalSafePadding()
+    val layoutDirection = LocalLayoutDirection.current
+    val visibleState = remember(
+        state.allVideos,
+        state.videos,
+        state.allUsers,
+        state.users,
+        state.currentTab,
+        state.error,
+        state.isLoading,
+        state.isLoadingMore,
+        state.videoOrder,
+        state.allPgc,
+        state.bangumis,
+        state.movies,
+        state.liveRooms,
+        state.articles,
+        blocks,
+    ) {
+        state.copy(
+            allVideos = state.allVideos.filter { blocks.shouldShowSearchVideo(it) },
+            videos = state.videos.filter { blocks.shouldShowSearchVideo(it) },
+            allUsers = state.allUsers.filterNot {
+                blocks.isMidBlocked(it.mid) || blocks.matchesUpName(it.name)
+            },
+            users = state.users.filterNot {
+                blocks.isMidBlocked(it.mid) || blocks.matchesUpName(it.name)
+            },
+        )
+    }
+
     Box(
         modifier
             .fillMaxSize()
@@ -225,78 +291,67 @@ internal fun SearchPanelBody(
             .background(surfaceColor)
             .pointerInput(Unit) {},
     ) {
-        CompositionLocalProvider(LocalBackdrop provides if (BlurEffectsEnabled) searchBackdrop else null) {
-            // 使用布局阶段 imePadding 替代 WindowInsets.ime.asPaddingValues()，避免键盘弹出动画每帧重组搜索面板。
-            val bottomPadding = 16.dp + navBottomPadding()
-            val blocks by container.blocks.snapshot.collectAsStateWithLifecycle()
-            val coverAspect by container.settings.feed.coverAspect.collectAsStateWithLifecycle()
-            val searchHotGrid by container.settings.searchHotGrid.collectAsStateWithLifecycle()
-            val searchResultGrid by container.settings.searchResultGrid.collectAsStateWithLifecycle()
-            val visibleState = remember(state, blocks) {
-                state.copy(
-                    allVideos = state.allVideos.filter { blocks.shouldShowSearchVideo(it) },
-                    videos = state.videos.filter { blocks.shouldShowSearchVideo(it) },
-                    allUsers = state.allUsers.filterNot {
-                        blocks.isMidBlocked(it.mid) || blocks.matchesUpName(it.name)
-                    },
-                    users = state.users.filterNot {
-                        blocks.isMidBlocked(it.mid) || blocks.matchesUpName(it.name)
-                    },
-                )
-            }
-            SearchResultContainer(
-                state = transitionState,
-                modifier = Modifier.fillMaxSize(),
-                loadingTopPadding = resultsBarHeight + 6.dp,
-                loadingContent = {
-                    Box(Modifier.padding(horizontal = 16.dp)) { LoadingState() }
-                },
+        SearchResultContainer(
+            state = transitionState,
+            modifier = Modifier.fillMaxSize(),
+            loadingTopPadding = resultsBarHeight + 6.dp,
+            loadingContent = {
+                Box(Modifier.padding(horizontal = 16.dp)) { LoadingState() }
+            },
+        ) {
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(gridColumns),
+                state = listState,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .scrollEndHaptic(),
+                contentPadding = PaddingValues(
+                    start = 16.dp + safePadding.calculateLeftPadding(layoutDirection),
+                    top = contentTop,
+                    end = 16.dp + safePadding.calculateRightPadding(layoutDirection),
+                    bottom = bottomPadding,
+                ),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .then(if (searchExpanded) Modifier.imePadding() else Modifier)
-                        .scrollEndHaptic(),
-                    contentPadding = PaddingValues(
-                        start = 0.dp,
-                        top = contentTop,
-                        end = 0.dp,
-                        bottom = bottomPadding,
-                    ),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    if (!shownResults) {
-                        if (suggesting) {
-                            searchSuggestSection(
-                                query = state.query,
-                                suggestions = state.suggestions,
-                                suggestionsLoading = state.suggestionsLoading,
-                                onPick = activeSelectKeyword,
-                            )
-                        } else {
-                            searchHomeSection(
-                                hot = state.hot,
-                                hotLoading = state.hotLoading,
-                                hotGrid = searchHotGrid,
-                                history = history,
-                                onPick = activeSelectKeyword,
-                                onDeleteHistory = { container.settings.removeSearchHistory(it) },
-                                onClearHistory = { container.settings.clearSearchHistory() },
-                            )
-                        }
-                    } else if (resultsVisible) {
-                        searchResultItems(
-                            state = visibleState,
-                            nav = nav,
-                            rowScrollState = rowScrollState,
-                            topBarBounds = barBounds,
-                            gridMode = searchResultGrid,
-                            coverAspect = coverAspect,
-                            onToggleGrid = { container.settings.setSearchResultGrid(!searchResultGrid) },
-                            onRetry = viewModel::retry,
+                if (!shownResults) {
+                    if (suggesting) {
+                        searchSuggestSection(
+                            query = state.query,
+                            suggestions = state.suggestions,
+                            suggestionsLoading = state.suggestionsLoading,
+                            onPick = activeSelectKeyword,
+                        )
+                    } else {
+                        searchHomeSection(
+                            hot = state.hot,
+                            hotLoading = state.hotLoading,
+                            hotGrid = searchHotGrid,
+                            history = history,
+                            onPick = activeSelectKeyword,
+                            onDeleteHistory = { container.settings.removeSearchHistory(it) },
+                            onClearHistory = { container.settings.clearSearchHistory() },
                         )
                     }
+                    if (searchExpanded) {
+                        item(key = "ime-spacer", span = { GridItemSpan(maxLineSpan) }) {
+                            Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.ime))
+                        }
+                    }
+                } else if (resultsVisible) {
+                    searchResultItems(
+                        state = visibleState,
+                        nav = nav,
+                        rowScrollState = rowScrollState,
+                        topBarBounds = barBounds,
+                        gridMode = searchResultGrid,
+                        gridColumns = gridColumns,
+                        coverAspect = coverAspect,
+                        coverWidthPx = coverWidthPx,
+                        coverHeightPx = coverHeightPx,
+                        onToggleGrid = { container.settings.setSearchResultGrid(!searchResultGrid) },
+                        onRetry = viewModel::retry,
+                    )
                 }
             }
         }

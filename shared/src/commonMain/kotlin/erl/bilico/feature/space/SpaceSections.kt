@@ -24,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import erl.bilico.platform.LocalScreenConfig
+import erl.bilico.platform.quantizeCoverWidthPx
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -196,7 +197,9 @@ internal fun rememberOpusColWidthPx(columns: Int, spacing: Dp): Int {
     return remember(screenWidthDp, density, columns, spacing) {
         val cols = columns.coerceAtLeast(1)
         val totalGap = 24.dp + spacing * (cols - 1)
-        with(density) { ((screenWidthDp.dp - totalGap) / cols.toFloat()).roundToPx() }
+        val raw = with(density) { ((screenWidthDp.dp - totalGap) / cols.toFloat()).roundToPx() }
+            .coerceIn(1, if (cols <= 1) 1080 else 640)
+        quantizeCoverWidthPx(raw)
     }
 }
 

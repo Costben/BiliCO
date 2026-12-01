@@ -373,8 +373,10 @@ class DynamicRepository(
             .take(9)
             .map { DynamicImage(Formatters.normalizeImageUrl(it.displayUrl), it.width, it.height) }
             .toList()
-        val video = major?.archive?.toCard()
-        val live = major?.toLiveCard(authorMid = author?.mid ?: 0L)
+        val isNormalAuthor = author?.type.isNullOrBlank() || author.type == AUTHOR_TYPE_NORMAL
+        val resolvedAuthorMid = if (isNormalAuthor) author?.mid ?: 0L else 0L
+        val video = (major?.archive ?: major?.ugcSeason)?.toCard()
+        val live = major?.toLiveCard(authorMid = resolvedAuthorMid)
         val vote = extractDynamicVote(content, rawNodes)
 
         val articleId = major?.article?.id ?: 0L
@@ -388,12 +390,13 @@ class DynamicRepository(
             null
         }
 
+        val chargeLocked = basic?.isOnlyFans == true || modules?.blocked != null
         val kind = when {
             nested != null -> DynamicKind.FORWARD
             live != null -> DynamicKind.LIVE
             video != null -> DynamicKind.VIDEO
             images.isNotEmpty() -> DynamicKind.IMAGES
-            text.isNotEmpty() || resolvedTitle.isNotEmpty() || article != null || vote != null -> DynamicKind.TEXT
+            text.isNotEmpty() || resolvedTitle.isNotEmpty() || articleId > 0L || vote != null || chargeLocked -> DynamicKind.TEXT
             else -> DynamicKind.UNSUPPORTED
         }
         if (kind == DynamicKind.UNSUPPORTED && author == null) return null
@@ -427,7 +430,7 @@ class DynamicRepository(
             id = "$depth:${selfId.ifBlank { fallbackId }}",
             dynamicId = selfId,
             kind = kind,
-            authorMid = author?.mid ?: 0L, authorName = author?.name.orEmpty(),
+            authorMid = resolvedAuthorMid, authorName = author?.name.orEmpty(),
             authorFace = Formatters.normalizeImageUrl(author?.face),
             authorOfficialType = author?.officialVerify?.resolvedType() ?: -1, authorOfficialDesc = author?.officialVerify?.resolvedDesc().orEmpty(),
             authorPendant = Formatters.normalizeImageUrl(author?.pendant?.image),
@@ -459,7 +462,7 @@ class DynamicRepository(
             authorBadgeIcon = Formatters.normalizeImageUrl(
                 author?.iconBadge?.renderImg.orEmpty().ifBlank { author?.iconBadge?.icon.orEmpty() },
             ),
-            chargeLocked = basic?.isOnlyFans == true || modules?.blocked != null,
+            chargeLocked = chargeLocked,
             locked = modules?.blocked?.toLockedUi(),
         )
     }
@@ -517,13 +520,19 @@ class DynamicRepository(
     }
 
     private fun ArchiveMajor.toCard(): DynamicVideoCard? {
-        if (bvid.isBlank()) return null
+        val resolvedAid = aid.takeIf { it > 0L }
+            ?: AID_REGEX.find(jumpUrl)?.groupValues?.getOrNull(1)?.toLongOrNull()
+            ?: 0L
+        val resolvedBvid = bvid.trim()
+            .ifBlank { BVID_REGEX.find(jumpUrl)?.value.orEmpty() }
+            .ifBlank { if (resolvedAid > 0L) Formatters.av2bv(resolvedAid) else "" }
+        if (resolvedBvid.isBlank()) return null
         return DynamicVideoCard(
-            bvid = bvid,
+            bvid = resolvedBvid,
             title = title,
             cover = Formatters.normalizeImageUrl(cover),
             durationText = durationText,
-            aid = aid,
+            aid = resolvedAid,
         )
     }
 
@@ -603,6 +612,9 @@ class DynamicRepository(
 
     private companion object {
         const val MAJOR_TYPE_OPUS = "MAJOR_TYPE_OPUS"
+        const val AUTHOR_TYPE_NORMAL = "AUTHOR_TYPE_NORMAL"
+        val BVID_REGEX = Regex("BV[0-9A-Za-z]{10}")
+        val AID_REGEX = Regex("/video/av(\\d+)", RegexOption.IGNORE_CASE)
 
         /** `live_rcmd.content` 是一段 JSON 文本，单独解一次。 */
         val LIVE_CONTENT_JSON = Json { ignoreUnknownKeys = true; isLenient = true }

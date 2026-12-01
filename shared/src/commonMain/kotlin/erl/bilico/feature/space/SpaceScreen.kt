@@ -102,7 +102,13 @@ fun SpaceScreen(
     }
     val state by viewModel.state.collectAsStateWithLifecycle()
     val account by container.session.account.collectAsStateWithLifecycle()
-    val opusColumns by container.settings.feed.columns.collectAsStateWithLifecycle()
+    val preferredOpusColumns by container.settings.feed.columns.collectAsStateWithLifecycle()
+    val opusColumns = erl.bilico.platform.adaptiveGridColumns(
+        screenConfig = erl.bilico.platform.LocalScreenConfig.current,
+        portraitColumns = preferredOpusColumns,
+        minCardWidthDp = if (preferredOpusColumns <= 1) 420 else 280,
+        maxColumns = 4,
+    )
     val currentMid = account?.mid ?: container.session.mid()
     val context = LocalPlatformContext.current
     val density = LocalDensity.current

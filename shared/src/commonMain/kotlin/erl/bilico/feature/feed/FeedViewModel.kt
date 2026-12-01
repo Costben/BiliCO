@@ -4,7 +4,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import erl.bilico.data.model.FeedVideo
 import erl.bilico.data.repository.FeedRepository
+import erl.bilico.data.session.SessionRepository
 import erl.bilico.data.settings.SettingsRepository
+import erl.bilico.platform.PlatformContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -28,6 +30,8 @@ data class FeedUiState(
 class FeedViewModel(
     private val repository: FeedRepository,
     private val settings: SettingsRepository,
+    private val session: SessionRepository,
+    context: PlatformContext,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(FeedUiState())
@@ -37,7 +41,14 @@ class FeedViewModel(
     private var inFlight = false
 
     init {
-        refresh()
+        FeedCache.attach(context)
+        val cached = FeedCache.load(session.mid(), settings.feedSource.value)
+        if (cached != null) {
+            // 先把上次的内容原样摆出来，不转圈；要不要后台拉新看设置。
+            nextPage = 2
+            _state.value = FeedUiState(items = cached, isInitialLoading = false)
+        }
+        if (cached == null || settings.feed.refreshOnLaunch.value) refresh(silent = cached != null)
         viewModelScope.launch {
             settings.feedSource.drop(1).collect {
                 // 切换 App 端 / 网页端推荐源后重置列表并按新源加载。
@@ -49,13 +60,14 @@ class FeedViewModel(
         }
     }
 
-    fun refresh() {
+    /** [silent] 为真时不显示下拉刷新头：启动时在缓存内容底下悄悄拉新。 */
+    fun refresh(silent: Boolean = false) {
         if (inFlight) return
         inFlight = true
         _state.update {
             it.copy(
                 isInitialLoading = it.items.isEmpty(),
-                isRefreshing = it.items.isNotEmpty(),
+                isRefreshing = !silent && it.items.isNotEmpty(),
                 error = null,
             )
         }
@@ -91,6 +103,7 @@ class FeedViewModel(
                             )
                         }
                     }
+                    saveCache()
                     enrichUpProfilesAsync(list)
                 }
                 .onFailure { error ->
@@ -98,7 +111,7 @@ class FeedViewModel(
                         it.copy(
                             isInitialLoading = false,
                             isRefreshing = false,
-                            error = error.message ?: "推荐加载失败",
+                            error = if (silent && it.items.isNotEmpty()) it.error else error.message ?: "推荐加载失败",
                         )
                     }
                 }
@@ -125,6 +138,7 @@ class FeedViewModel(
                                 isLoadingMore = false,
                             )
                         }
+                        saveCache()
                         enrichUpProfilesAsync(list)
                     }
                 }
@@ -146,6 +160,7 @@ class FeedViewModel(
         viewModelScope.launch {
             val profiles = repository.fetchMissingUpProfiles(missingMids)
             if (profiles.isEmpty()) return@launch
+            var updatedAny = false
             _state.update { current ->
                 var changed = false
                 val updated = current.items.map { video ->
@@ -157,9 +172,15 @@ class FeedViewModel(
                         officialType = if (video.officialType == -1) profile.officialType else video.officialType,
                     )
                 }
+                updatedAny = changed
                 if (changed) current.copy(items = updated) else current
             }
+            if (updatedAny) saveCache()
         }
+    }
+
+    private fun saveCache() {
+        FeedCache.save(session.mid(), settings.feedSource.value, _state.value.items)
     }
 
     fun dismissError() {

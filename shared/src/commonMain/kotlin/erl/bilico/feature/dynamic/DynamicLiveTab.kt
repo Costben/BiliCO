@@ -20,8 +20,12 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import erl.bilico.platform.LocalScreenConfig
+import erl.bilico.platform.adaptiveGridColumns
+import erl.bilico.platform.rememberHorizontalSafePadding
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import erl.bilico.di.AppContainer
@@ -109,6 +113,9 @@ internal fun DynamicLiveTab(
         }
     }
 
+    val columns = adaptiveGridColumns(LocalScreenConfig.current, portraitColumns = 2, minCardWidthDp = 240)
+    val safePadding = rememberHorizontalSafePadding()
+    val layoutDirection = LocalLayoutDirection.current
     FullPagePullToRefresh(
         isRefreshing = state.isRefreshing,
         onRefresh = {
@@ -127,19 +134,19 @@ internal fun DynamicLiveTab(
     ) {
         LazyVerticalGrid(
             state = gridState,
-            columns = GridCells.Fixed(2),
+            columns = GridCells.Fixed(columns),
             modifier = Modifier.fillMaxSize().scrollEndHaptic(),
             contentPadding = PaddingValues(
-                start = 12.dp,
+                start = 12.dp + safePadding.calculateLeftPadding(layoutDirection),
                 top = segmentTop + FeedSegmentRowHeight,
-                end = 12.dp,
+                end = 12.dp + safePadding.calculateRightPadding(layoutDirection),
                 bottom = 66.dp + navBottomPadding(),
             ),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             if (state.items.isEmpty()) {
-                item(key = "state", span = { GridItemSpan(2) }) {
+                item(key = "state", span = { GridItemSpan(maxLineSpan) }) {
                     Box(Modifier.fillMaxWidth()) {
                         when {
                             state.isInitialLoading -> LoadingState()
@@ -160,7 +167,7 @@ internal fun DynamicLiveTab(
                 LiveRoomCard(room = room, onClick = { nav.push(Route.LiveRoom(room.roomId)) })
             }
             if (state.items.isNotEmpty() && state.isLoadingMore) {
-                item(key = "loading-more", span = { GridItemSpan(2) }) {
+                item(key = "loading-more", span = { GridItemSpan(maxLineSpan) }) {
                     LoadingState()
                 }
             }

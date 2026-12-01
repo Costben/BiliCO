@@ -36,6 +36,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import erl.bilico.platform.LocalPlatformContext
+import erl.bilico.platform.quantizeCoverWidthPx
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -72,6 +73,8 @@ import io.github.suqi8.coui.kmp.icon.COUIIcons
 import io.github.suqi8.coui.kmp.icon.extended.Community
 import io.github.suqi8.coui.kmp.icon.extended.Share
 import io.github.suqi8.coui.kmp.theme.COUITheme
+
+private val ForwardCardShape = SquircleShape(10.dp)
 
 @Composable
 internal fun DynamicCard(
@@ -122,13 +125,13 @@ internal fun DynamicCard(
 
     val canDelete = currentMid > 0L && item.authorMid == currentMid && item.dynamicId.isNotBlank() && onDelete != null
     val pressAnchor = rememberPreciseClickState()
-    var longPressMenuExpanded by remember { mutableStateOf(false) }
-    var confirmDelete by remember { mutableStateOf(false) }
-    val menuItems = rememberDynamicMenuItems(
-        item = item,
-        onWatchLater = onWatchLater,
-        onDelete = if (canDelete) { { confirmDelete = true } } else null,
-    )
+    var menuActivated by remember(item.id) { mutableStateOf(false) }
+    var moreMenuExpanded by remember(item.id) { mutableStateOf(false) }
+    var longPressMenuExpanded by remember(item.id) { mutableStateOf(false) }
+    var confirmDelete by remember(item.id) { mutableStateOf(false) }
+    val menuItems = if (menuActivated) {
+        rememberDynamicMenuItems(item, onWatchLater, if (canDelete) ({ confirmDelete = true }) else null)
+    } else null
 
     Box(
         modifier = modifier
@@ -138,17 +141,19 @@ internal fun DynamicCard(
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .then(if (cardOrigin != null) Modifier.expandOrigin(cardOrigin) else Modifier)
-            .clip(SquircleShape(cardCornerRadius)),
+            .then(if (cardOrigin != null) Modifier.expandOrigin(cardOrigin) else Modifier),
         insideMargin = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
         onClick = if (!isDetail) onCardClick else null,
-        onLongPress = if (canDelete) { { longPressMenuExpanded = true } } else null,
+        onLongPress = if (canDelete) ({ menuActivated = true; longPressMenuExpanded = true }) else null,
     ) {
         DynamicHeader(
             item = item,
             avatarSize = 40.dp,
             onClick = { if (item.authorMid > 0L) onOpenUser(item.authorMid) else onCardClick() },
             menuItems = menuItems,
+            menuExpanded = moreMenuExpanded,
+            onOpenMenu = { menuActivated = true; moreMenuExpanded = true },
+            onDismissMenu = { moreMenuExpanded = false },
         )
 
         if (item.title.isNotBlank() && item.title != item.content) {
@@ -295,7 +300,7 @@ internal fun DynamicCard(
         }
     }
 
-    if (canDelete) {
+    if (canDelete && menuItems != null) {
         CouiPopupMenu(
             show = longPressMenuExpanded,
             onDismiss = { longPressMenuExpanded = false },
@@ -383,7 +388,7 @@ private fun DynamicVideoCardView(
     val density = LocalDensity.current
     val contentWidth = cardContentWidthDp()
     val widthPx = remember(density, contentWidth) {
-        with(density) { contentWidth.roundToPx() }
+        quantizeCoverWidthPx(with(density) { contentWidth.roundToPx() }.coerceIn(1, 1080))
     }
     val coverUrl = remember(video.cover, widthPx) {
         Formatters.sizedImageUrl(video.cover, widthPx, widthPx * 9 / 16)
@@ -407,7 +412,6 @@ private fun DynamicVideoCardView(
         modifier = modifier
             .fillMaxWidth()
             .then(if (ownOrigin != null) Modifier.expandOrigin(ownOrigin) else Modifier)
-            .clip(SquircleShape(10.dp))
             .clickable(onClick = onClick),
     ) {
         Box(
@@ -463,7 +467,6 @@ private fun ForwardBox(
     rowKey: Any? = null,
     modifier: Modifier = Modifier,
 ) {
-    val shape = SquircleShape(10.dp)
     val bgColor = if (isDark) Color(0xFF2B2D31) else Color(0xFFF2F3F5)
     val borderColor = if (isDark) Color(0xFF3A3D42) else Color(0x14000000)
     val topBar = LocalTopBarBounds.current
@@ -482,9 +485,9 @@ private fun ForwardBox(
         modifier = modifier
             .fillMaxWidth()
             .then(if (forwardOrigin != null) Modifier.expandOrigin(forwardOrigin) else Modifier)
-            .clip(shape)
+            .clip(ForwardCardShape)
             .background(bgColor)
-            .border(width = 0.5.dp, color = borderColor, shape = shape)
+            .border(width = 0.5.dp, color = borderColor, shape = ForwardCardShape)
             .clickable { onOpenDynamic(item, forwardOrigin) }
             .padding(horizontal = 12.dp, vertical = 10.dp),
     ) {

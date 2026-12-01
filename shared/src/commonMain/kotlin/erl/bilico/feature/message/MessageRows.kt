@@ -62,6 +62,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 @Composable
 internal fun MessageRow(
     entry: MessageEntry,
+    modifier: Modifier = Modifier,
     highlighted: Boolean = false,
     onClick: (() -> Unit)?,
     onOpenUser: (() -> Unit)?,
@@ -86,7 +87,7 @@ internal fun MessageRow(
         Modifier
     }
     Card(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .then(borderModifier)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
@@ -190,6 +191,7 @@ internal fun SessionList(
 ) {
     BindScrollToTop(listState)
     val itemCount by rememberUpdatedState(state.sessions.size)
+    KeepTopOnInsert(listState, state.sessions.firstOrNull()?.talkerId)
     val transitionSpec = SearchResultContainerDefaults.transitionSpec(
         riseTrigger = SearchResultsRiseTrigger.OnlyAfterLoading,
     )
@@ -256,6 +258,9 @@ internal fun SessionList(
                 val session = state.sessions[index]
                 SessionRow(
                     session = session,
+                    modifier = Modifier
+                        .animateItem(fadeInSpec = null, fadeOutSpec = null, placementSpec = FreshPlacementSpec)
+                        .freshDropIn(session.talkerId, state.freshSessionIds.indexOf(session.talkerId), viewModel.playedFreshKeys),
                     onClick = {
                         nav.push(Route.Chat(session.talkerId, session.name, session.face))
                     },
@@ -275,12 +280,13 @@ internal fun SessionList(
 @Composable
 private fun SessionRow(
     session: ImSessionUi,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit,
     onOpenUser: (() -> Unit)?,
 ) {
     val avatarUrl = remember(session.face) { Formatters.sizedImageUrl(session.face, 132, 132) }
     Card(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .clickable(onClick = onClick),
         insideMargin = PaddingValues(12.dp),

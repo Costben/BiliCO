@@ -57,7 +57,10 @@ internal fun DynamicHeader(
     item: DynamicItemUi,
     avatarSize: Dp,
     onClick: () -> Unit,
-    menuItems: List<CouiMenuItem>,
+    menuItems: List<CouiMenuItem>?,
+    menuExpanded: Boolean,
+    onOpenMenu: () -> Unit,
+    onDismissMenu: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val defaultNameColor = COUITheme.colorScheme.onSurface
@@ -108,6 +111,9 @@ internal fun DynamicHeader(
         }
         DynamicMoreButton(
             menuItems = menuItems,
+            expanded = menuExpanded,
+            onOpen = onOpenMenu,
+            onDismiss = onDismissMenu,
             modifier = Modifier.padding(start = 2.dp),
         )
     }
@@ -293,11 +299,12 @@ internal fun rememberDynamicMenuItems(
 
 @Composable
 private fun DynamicMoreButton(
-    menuItems: List<CouiMenuItem>,
+    menuItems: List<CouiMenuItem>?,
+    expanded: Boolean,
+    onOpen: () -> Unit,
+    onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var expanded by remember { mutableStateOf(false) }
-
     Box(modifier) {
         Box(
             modifier = Modifier
@@ -306,7 +313,7 @@ private fun DynamicMoreButton(
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
-                    onClick = { expanded = true },
+                    onClick = onOpen,
                 )
                 .semantics { contentDescription = "更多" },
             contentAlignment = Alignment.Center,
@@ -319,10 +326,12 @@ private fun DynamicMoreButton(
             )
         }
 
-        CouiPopupMenu(
-            show = expanded,
-            onDismiss = { expanded = false },
-            items = menuItems,
-        )
+        if (menuItems != null) {
+            CouiPopupMenu(
+                show = expanded,
+                onDismiss = onDismiss,
+                items = menuItems,
+            )
+        }
     }
 }

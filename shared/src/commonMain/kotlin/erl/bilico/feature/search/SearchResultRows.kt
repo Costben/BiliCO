@@ -1,6 +1,8 @@
 package erl.bilico.feature.search
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -15,10 +17,12 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridScope
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
-import io.github.suqi8.coui.kmp.squircle.SquircleShape
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -29,6 +33,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -37,6 +43,7 @@ import erl.bilico.data.model.SearchArticle
 import erl.bilico.data.model.SearchVideo
 import erl.bilico.data.settings.CoverAspect
 import erl.bilico.data.util.Formatters
+import erl.bilico.platform.quantizeCoverWidthPx
 import erl.bilico.ui.NavState
 import erl.bilico.ui.Route
 import erl.bilico.ui.RowScrollState
@@ -55,23 +62,29 @@ import io.github.suqi8.coui.kmp.basic.Text
 import io.github.suqi8.coui.kmp.basic.preciseClickAnchor
 import io.github.suqi8.coui.kmp.basic.rememberPreciseClickState
 import io.github.suqi8.coui.kmp.icon.COUIIcons
+import io.github.suqi8.coui.kmp.icon.extended.More
 import io.github.suqi8.coui.kmp.icon.extended.Play
 import io.github.suqi8.coui.kmp.theme.COUITheme
 
 private val SearchVideoCoverWidth = 144.dp
 private val SearchVideoCoverHeight = SearchVideoCoverWidth * 9f / 16f
+private val SearchRowCoverShape = RoundedCornerShape(8.dp)
+private val SearchBadgeShape = RoundedCornerShape(4.dp)
 
 /**
  * 搜索结果列表项：分类标签栏已固定在顶栏第二行（随顶栏玻璃材质悬在列表上方），
  * 这里负责铺全部分类（综合/视频/番剧/影视/直播间/用户/专栏）的结果卡片与加载状态。
  */
-internal fun LazyListScope.searchResultItems(
+internal fun LazyGridScope.searchResultItems(
     state: SearchUiState,
     nav: NavState,
     rowScrollState: RowScrollState,
     topBarBounds: TopBarBounds,
     gridMode: Boolean = false,
+    gridColumns: Int = 2,
     coverAspect: CoverAspect = CoverAspect.WIDE,
+    coverWidthPx: Int = 480,
+    coverHeightPx: Int = 270,
     onToggleGrid: (() -> Unit)? = null,
     onRetry: () -> Unit,
 ) {
@@ -91,14 +104,12 @@ internal fun LazyListScope.searchResultItems(
     }
 
     when {
-        state.error != null -> item(key = "error") {
-            Box(Modifier.padding(horizontal = 16.dp)) {
-                ErrorState(state.error.orEmpty(), onRetry = onRetry)
-            }
+        state.error != null -> item(key = "error", span = { GridItemSpan(maxLineSpan) }) {
+            ErrorState(state.error.orEmpty(), onRetry = onRetry)
         }
 
-        emptyMessage != null -> item(key = "empty_${tab.name}") {
-            Box(Modifier.padding(horizontal = 16.dp)) { EmptyState(emptyMessage) }
+        emptyMessage != null -> item(key = "empty_${tab.name}", span = { GridItemSpan(maxLineSpan) }) {
+            EmptyState(emptyMessage)
         }
     }
 
@@ -108,32 +119,37 @@ internal fun LazyListScope.searchResultItems(
                 items(
                     items = state.allUsers,
                     key = { "all_user_${it.mid}" },
+                    span = { GridItemSpan(maxLineSpan) },
                     contentType = { "search-user" },
                 ) { user ->
-                    Box(Modifier.padding(horizontal = 16.dp)) {
-                        SearchUserRow(
-                            user = user,
-                            onClick = { nav.push(Route.Space(user.mid)) },
-                            onVideoClick = { video, origin -> nav.push(Route.Video(video.bvid), origin) },
-                            rowScrollState = rowScrollState,
-                            rowKey = "all_user_${user.mid}",
-                            topBarBounds = topBarBounds,
-                        )
-                    }
+                    SearchUserRow(
+                        user = user,
+                        onClick = { nav.push(Route.Space(user.mid)) },
+                        onVideoClick = { video, origin -> nav.push(Route.Video(video.bvid), origin) },
+                        rowScrollState = rowScrollState,
+                        rowKey = "all_user_${user.mid}",
+                        topBarBounds = topBarBounds,
+                    )
                 }
             }
             if (state.allPgc.size == 1) {
                 val pgc = state.allPgc.first()
-                item(key = "all_pgc_${pgc.seasonId}", contentType = "search-pgc") {
-                    Box(Modifier.padding(horizontal = 16.dp)) {
-                        SearchPgcRow(
-                            pgc = pgc,
-                            onClick = { nav.push(Route.Pgc(pgc.seasonId)) },
-                        )
-                    }
+                item(
+                    key = "all_pgc_${pgc.seasonId}",
+                    span = { GridItemSpan(maxLineSpan) },
+                    contentType = "search-pgc",
+                ) {
+                    SearchPgcRow(
+                        pgc = pgc,
+                        onClick = { nav.push(Route.Pgc(pgc.seasonId)) },
+                    )
                 }
             } else if (state.allPgc.size > 1) {
-                item(key = "all_pgc_strip", contentType = "search-pgc-strip") {
+                item(
+                    key = "all_pgc_strip",
+                    span = { GridItemSpan(maxLineSpan) },
+                    contentType = "search-pgc-strip",
+                ) {
                     SearchAllPgcStrip(
                         items = state.allPgc,
                         onClick = { pgc -> nav.push(Route.Pgc(pgc.seasonId)) },
@@ -141,7 +157,11 @@ internal fun LazyListScope.searchResultItems(
                 }
             }
             if (state.allVideos.isNotEmpty() && onToggleGrid != null) {
-                item(key = "all_layout_toggle", contentType = "search-layout-toggle") {
+                item(
+                    key = "all_layout_toggle",
+                    span = { GridItemSpan(maxLineSpan) },
+                    contentType = "search-layout-toggle",
+                ) {
                     SearchLayoutToggleRow(
                         orderLabel = state.videoOrder.label,
                         gridMode = gridMode,
@@ -157,6 +177,8 @@ internal fun LazyListScope.searchResultItems(
                     rowScrollState = rowScrollState,
                     topBarBounds = topBarBounds,
                     coverAspect = coverAspect,
+                    coverWidthPx = coverWidthPx,
+                    coverHeightPx = coverHeightPx,
                 )
             } else {
                 searchVideoItems(
@@ -171,7 +193,11 @@ internal fun LazyListScope.searchResultItems(
 
         SearchTab.Video -> {
             if (state.videos.isNotEmpty() && onToggleGrid != null) {
-                item(key = "video_layout_toggle", contentType = "search-layout-toggle") {
+                item(
+                    key = "video_layout_toggle",
+                    span = { GridItemSpan(maxLineSpan) },
+                    contentType = "search-layout-toggle",
+                ) {
                     SearchLayoutToggleRow(
                         orderLabel = state.videoOrder.label,
                         gridMode = gridMode,
@@ -187,6 +213,8 @@ internal fun LazyListScope.searchResultItems(
                     rowScrollState = rowScrollState,
                     topBarBounds = topBarBounds,
                     coverAspect = coverAspect,
+                    coverWidthPx = coverWidthPx,
+                    coverHeightPx = coverHeightPx,
                 )
             } else {
                 searchVideoItems(
@@ -202,81 +230,76 @@ internal fun LazyListScope.searchResultItems(
         SearchTab.Bangumi -> items(
             items = state.bangumis,
             key = { "bangumi_${it.seasonId}" },
+            span = { GridItemSpan(maxLineSpan) },
             contentType = { "search-pgc" },
         ) { pgc ->
-            Box(Modifier.padding(horizontal = 16.dp)) {
-                SearchPgcRow(
-                    pgc = pgc,
-                    onClick = { nav.push(Route.Pgc(pgc.seasonId)) },
-                )
-            }
+            SearchPgcRow(
+                pgc = pgc,
+                onClick = { nav.push(Route.Pgc(pgc.seasonId)) },
+            )
         }
 
         SearchTab.Movie -> items(
             items = state.movies,
             key = { "movie_${it.seasonId}" },
+            span = { GridItemSpan(maxLineSpan) },
             contentType = { "search-pgc" },
         ) { pgc ->
-            Box(Modifier.padding(horizontal = 16.dp)) {
-                SearchPgcRow(
-                    pgc = pgc,
-                    onClick = { nav.push(Route.Pgc(pgc.seasonId)) },
-                )
-            }
+            SearchPgcRow(
+                pgc = pgc,
+                onClick = { nav.push(Route.Pgc(pgc.seasonId)) },
+            )
         }
 
         SearchTab.LiveRoom -> items(
             items = state.liveRooms,
             key = { "live_${it.roomId}" },
+            span = { GridItemSpan(maxLineSpan) },
             contentType = { "search-live" },
         ) { live ->
-            Box(Modifier.padding(horizontal = 16.dp)) {
-                SearchLiveRow(
-                    live = live,
-                    onClick = { nav.push(Route.LiveRoom(live.roomId)) },
-                )
-            }
+            SearchLiveRow(
+                live = live,
+                onClick = { nav.push(Route.LiveRoom(live.roomId)) },
+            )
         }
 
         SearchTab.User -> items(
             items = state.users,
             key = { "user_${it.mid}" },
+            span = { GridItemSpan(maxLineSpan) },
             contentType = { "search-user" },
         ) { user ->
-            Box(Modifier.padding(horizontal = 16.dp)) {
-                SearchUserRow(
-                    user = user,
-                    onClick = { nav.push(Route.Space(user.mid)) },
-                    onVideoClick = { video, origin -> nav.push(Route.Video(video.bvid), origin) },
-                    rowScrollState = rowScrollState,
-                    rowKey = "user_${user.mid}",
-                    topBarBounds = topBarBounds,
-                )
-            }
+            SearchUserRow(
+                user = user,
+                onClick = { nav.push(Route.Space(user.mid)) },
+                onVideoClick = { video, origin -> nav.push(Route.Video(video.bvid), origin) },
+                rowScrollState = rowScrollState,
+                rowKey = "user_${user.mid}",
+                topBarBounds = topBarBounds,
+            )
         }
 
         SearchTab.Article -> items(
             items = state.articles,
             key = { "article_${it.id}" },
+            span = { GridItemSpan(maxLineSpan) },
             contentType = { "search-article" },
         ) { article ->
-            Box(Modifier.padding(horizontal = 16.dp)) {
-                SearchArticleRow(
-                    article = article,
-                    onClick = { nav.push(Route.Article(article.id, article.title)) },
-                )
-            }
+            SearchArticleRow(
+                article = article,
+                onClick = { nav.push(Route.Article(article.id, article.title)) },
+            )
         }
     }
 
     if (state.isLoadingMore) {
-        item(key = "loading-more") {
-            Box(Modifier.padding(horizontal = 16.dp)) { LoadingState() }
+        item(key = "loading-more", span = { GridItemSpan(maxLineSpan) }) {
+            LoadingState()
         }
     }
 }
 
-private fun LazyListScope.searchVideoItems(
+private fun LazyGridScope.searchVideoItems(
     videos: List<SearchVideo>,
     keyPrefix: String,
     nav: NavState,
@@ -286,6 +309,7 @@ private fun LazyListScope.searchVideoItems(
     items(
         items = videos,
         key = { "${keyPrefix}_${it.bvid}" },
+        span = { GridItemSpan(maxLineSpan) },
         contentType = { "search-video" },
     ) { video ->
         val rowKey = "${keyPrefix}_${video.bvid}"
@@ -293,13 +317,11 @@ private fun LazyListScope.searchVideoItems(
         SideEffect {
             origin.attachToRow(rowScrollState, rowKey, topBarBounds, itemKey = video.bvid)
         }
-        Box(Modifier.padding(horizontal = 16.dp)) {
-            SearchVideoRow(
-                video = video,
-                modifier = Modifier.expandOrigin(origin),
-                onClick = { nav.push(Route.Video(video.bvid), origin) },
-            )
-        }
+        SearchVideoRow(
+            video = video,
+            modifier = Modifier.expandOrigin(origin),
+            onClick = { nav.push(Route.Video(video.bvid), origin) },
+        )
     }
 }
 
@@ -310,15 +332,17 @@ private fun SearchVideoRow(
     onClick: () -> Unit,
 ) {
     val density = LocalDensity.current
-    val coverWidthPx = remember(density) { with(density) { SearchVideoCoverWidth.roundToPx() } }
+    val coverWidthPx = remember(density) { quantizeCoverWidthPx(with(density) { SearchVideoCoverWidth.roundToPx() }) }
     val coverHeightPx = remember(coverWidthPx) { coverWidthPx * 9 / 16 }
     val coverUrl = remember(video.cover, coverWidthPx) {
         Formatters.sizedImageUrl(video.cover, coverWidthPx, coverHeightPx)
     }
 
     val pressState = rememberPreciseClickState()
-    var longPressMenuExpanded by remember { mutableStateOf(false) }
-    val menuItems = rememberSearchVideoMenuItems(video)
+    var menuActivated by remember(video.bvid) { mutableStateOf(false) }
+    var moreMenuExpanded by remember(video.bvid) { mutableStateOf(false) }
+    var longPressMenuExpanded by remember(video.bvid) { mutableStateOf(false) }
+    val menuItems = if (menuActivated) rememberSearchVideoMenuItems(video) else null
 
     Box(modifier = modifier.fillMaxWidth()) {
         Card(
@@ -327,14 +351,17 @@ private fun SearchVideoRow(
                 .preciseClickAnchor(pressState),
             insideMargin = PaddingValues(8.dp),
             onClick = onClick,
-            onLongPress = { longPressMenuExpanded = true },
+            onLongPress = {
+                menuActivated = true
+                longPressMenuExpanded = true
+            },
         ) {
             Row(modifier = Modifier.fillMaxWidth()) {
                 Box(
                     modifier = Modifier
                         .width(SearchVideoCoverWidth)
                         .height(SearchVideoCoverHeight)
-                        .clip(SquircleShape(8.dp)),
+                        .clip(SearchRowCoverShape),
                 ) {
                     CoverImage(url = coverUrl, modifier = Modifier.fillMaxSize())
                     SearchVideoCoverBadges(playText = video.playText, durationText = video.durationText)
@@ -387,22 +414,50 @@ private fun SearchVideoRow(
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
-                        SearchVideoMoreButton(
-                            items = menuItems,
-                            buttonSize = 22.dp,
-                            iconSize = 17.dp,
-                        )
+                        Box {
+                            Box(
+                                modifier = Modifier
+                                    .size(22.dp)
+                                    .clip(CircleShape)
+                                    .clickable(
+                                        interactionSource = remember { MutableInteractionSource() },
+                                        indication = null,
+                                        onClick = {
+                                            menuActivated = true
+                                            moreMenuExpanded = true
+                                        },
+                                    )
+                                    .semantics { contentDescription = "更多" },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    imageVector = COUIIcons.More,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(17.dp),
+                                    tint = COUITheme.colorScheme.onSurfaceSecondary,
+                                )
+                            }
+                            if (menuItems != null) {
+                                CouiPopupMenu(
+                                    show = moreMenuExpanded,
+                                    onDismiss = { moreMenuExpanded = false },
+                                    items = menuItems,
+                                )
+                            }
+                        }
                     }
                 }
             }
         }
 
-        CouiPopupMenu(
-            show = longPressMenuExpanded,
-            onDismiss = { longPressMenuExpanded = false },
-            items = menuItems,
-            preciseClickState = pressState,
-        )
+        if (menuItems != null) {
+            CouiPopupMenu(
+                show = longPressMenuExpanded,
+                onDismiss = { longPressMenuExpanded = false },
+                items = menuItems,
+                preciseClickState = pressState,
+            )
+        }
     }
 }
 
@@ -413,7 +468,7 @@ internal fun BoxScope.SearchVideoCoverBadges(playText: String, durationText: Str
             modifier = Modifier
                 .align(Alignment.BottomStart)
                 .padding(4.dp)
-                .clip(SquircleShape(4.dp))
+                .clip(SearchBadgeShape)
                 .background(Color(0xB3000000))
                 .padding(horizontal = 4.dp, vertical = 1.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -440,7 +495,7 @@ internal fun BoxScope.SearchVideoCoverBadges(playText: String, durationText: Str
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .padding(4.dp)
-                .clip(SquircleShape(4.dp))
+                .clip(SearchBadgeShape)
                 .background(Color(0xB3000000))
                 .padding(horizontal = 4.dp, vertical = 1.dp),
             fontSize = 10.sp,
@@ -470,7 +525,7 @@ private fun SearchArticleRow(article: SearchArticle, onClick: () -> Unit) {
                 modifier = Modifier
                     .width(96.dp)
                     .aspectRatio(4f / 3f)
-                    .clip(SquircleShape(8.dp))
+                    .clip(SearchRowCoverShape)
                     .background(COUITheme.colorScheme.surfaceContainerHigh),
             ) {
                 if (article.cover.isNotBlank()) {

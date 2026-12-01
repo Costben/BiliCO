@@ -6,7 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -57,7 +57,7 @@ fun SearchScreen(
     val history by container.settings.searchHistory.collectAsStateWithLifecycle()
     val searchBackdrop = rememberLayerBackdrop()
     val barBounds = remember { TopBarBounds() }
-    val searchListState = rememberLazyListState()
+    val searchListState = rememberLazyGridState()
     var sortMenuExpanded by remember { mutableStateOf(false) }
 
     val showingResults = state.showingResults()

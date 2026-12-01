@@ -31,7 +31,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import erl.bilico.platform.LocalScreenConfig
 import erl.bilico.platform.LocalPlatformContext
+import erl.bilico.platform.WideScreenMinWidthDp
+import erl.bilico.platform.adaptiveGridColumns
+import erl.bilico.platform.quantizeCoverWidthPx
+import erl.bilico.platform.rememberHorizontalSafePadding
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -96,17 +101,33 @@ internal fun RecommendFeed(
     refreshTick: Int,
 ) {
     BindScrollToTop(listState, enabled = active)
-    val viewModel: FeedViewModel = viewModel { FeedViewModel(container.feed, container.settings) }
+    val viewModel: FeedViewModel = viewModel { FeedViewModel(container.feed, container.settings, container.session, container.appContext) }
     val state by viewModel.state.collectAsStateWithLifecycle()
     val blocks by container.blocks.snapshot.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val pullState = rememberFullPagePullToRefreshState()
     val density = LocalDensity.current
-    val screenWidthDp = LocalScreenConfig.current.screenWidthDp
+    val screenConfig = LocalScreenConfig.current
+    val screenWidthDp = screenConfig.screenWidthDp
     val titleHeightPx = with(density) { TitleRowHeight.toPx() }
 
     val coverAspect by container.settings.feed.coverAspect.collectAsStateWithLifecycle()
-    val columns by container.settings.feed.columns.collectAsStateWithLifecycle()
+    val foldableMode by container.settings.foldableMode.collectAsStateWithLifecycle()
+    val generalColumns by container.settings.feed.columns.collectAsStateWithLifecycle()
+    val foldableColumns by container.settings.feed.foldableColumns.collectAsStateWithLifecycle()
+    val preferredColumns = if (foldableMode && screenConfig.maxScreenWidthDp >= WideScreenMinWidthDp) {
+        foldableColumns
+    } else {
+        generalColumns
+    }
+    val columns = adaptiveGridColumns(
+        screenConfig = screenConfig,
+        portraitColumns = preferredColumns,
+        minCardWidthDp = if (preferredColumns <= 1) 420 else 280,
+        maxColumns = 4,
+    )
+    val safePadding = rememberHorizontalSafePadding()
+    val layoutDirection = LocalLayoutDirection.current
     val gridSpacing = when {
         columns >= 4 -> 6.dp
         columns == 3 -> 8.dp
@@ -117,9 +138,10 @@ internal fun RecommendFeed(
     val swapCoverCount = maxOf(8, columns * 4)
     val coverWidthPx = remember(screenWidthDp, density, columns, gridSpacing) {
         val totalGap = 24.dp + gridSpacing * (columns - 1)
-        val maxPx = if (columns <= 1) 1080 else 600
-        with(density) { ((screenWidthDp.dp - totalGap) / columns.toFloat()).roundToPx() }
+        val maxPx = if (columns <= 1) 1080 else 640
+        val raw = with(density) { ((screenWidthDp.dp - totalGap) / columns.toFloat()).roundToPx() }
             .coerceIn(1, maxPx)
+        quantizeCoverWidthPx(raw)
     }
     val coverHeightPx = remember(coverWidthPx, coverAspect) {
         (coverWidthPx / coverAspect.ratio).toInt()
@@ -206,6 +228,8 @@ internal fun RecommendFeed(
             }
     }
 
+    val rowScrollState = remember(listState) { listState.asRowScrollState() }
+    val topBar = LocalTopBarBounds.current
     FullPagePullToRefresh(
         isRefreshing = state.isRefreshing,
         onRefresh = { viewModel.refresh() },
@@ -224,9 +248,9 @@ internal fun RecommendFeed(
                 .scrollEndHaptic()
                 .graphicsLayer { alpha = listAlpha.value },
             contentPadding = PaddingValues(
-                start = 12.dp,
+                start = 12.dp + safePadding.calculateLeftPadding(layoutDirection),
                 top = topInset + FeedSegmentRowHeight,
-                end = 12.dp,
+                end = 12.dp + safePadding.calculateRightPadding(layoutDirection),
                 bottom = 66.dp + navBottomPadding(),
             ),
             horizontalArrangement = Arrangement.spacedBy(gridSpacing),
@@ -251,9 +275,8 @@ internal fun RecommendFeed(
             val olderItems = shown.items.drop(inserted).filter { blocks.shouldShowFeedVideo(it) }
             val card: @Composable (FeedVideo) -> Unit = { video ->
                 val origin = rememberExpandOrigin()
-                val topBar = LocalTopBarBounds.current
                 SideEffect {
-                    origin.attachToRow(listState.asRowScrollState(), video.bvid, topBar)
+                    origin.attachToRow(rowScrollState, video.bvid, topBar)
                 }
                 FeedCard(
                     video = video,

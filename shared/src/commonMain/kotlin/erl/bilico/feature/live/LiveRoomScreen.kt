@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -35,6 +36,7 @@ import erl.bilico.feature.video.DanmakuTimeline
 import erl.bilico.feature.video.FIXED_DURATION_MS
 import erl.bilico.feature.video.FullscreenDanmakuComposer
 import erl.bilico.feature.video.LocalStageReturnHome
+import erl.bilico.feature.video.LocalStageSplitLandscape
 import erl.bilico.feature.video.VideoFullscreenStage
 import erl.bilico.feature.video.VideoMessageToast
 import erl.bilico.feature.video.VideoPlayer
@@ -526,7 +528,12 @@ fun LiveRoomScreen(
         },
         detailContent = {
             val navBarBottom = rememberStableNavBarBottomDp()
-            Column(modifier = Modifier.fillMaxSize()) {
+            val splitLandscape = LocalStageSplitLandscape.current
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .then(if (splitLandscape) Modifier.statusBarsPadding() else Modifier),
+            ) {
                 when {
                     state.isLoading -> LoadingState(
                         modifier = Modifier.weight(1f).fillMaxWidth(),

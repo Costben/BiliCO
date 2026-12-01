@@ -124,6 +124,7 @@ data class ImSendMsgData(
 )
 
 /** UI 展示层会话项 */
+@Serializable
 data class ImSessionUi(
     val talkerId: Long,
     val name: String,

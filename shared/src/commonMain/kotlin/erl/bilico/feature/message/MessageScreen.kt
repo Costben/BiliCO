@@ -1,5 +1,7 @@
 package erl.bilico.feature.message
 
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -31,6 +33,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -90,7 +93,7 @@ fun MessageScreen(
 ) {
     val account by container.session.account.collectAsStateWithLifecycle()
     val viewModel: MessageViewModel = viewModel {
-        MessageViewModel(container.messages, container.im, container.session)
+        MessageViewModel(container.messages, container.im, container.session, container.appContext)
     }
     val state by viewModel.state.collectAsStateWithLifecycle()
     val initialPageIndex = remember {
@@ -111,7 +114,7 @@ fun MessageScreen(
     var wasOnTop by remember { mutableStateOf(false) }
     LaunchedEffect(isTop) {
         if (isTop && !wasOnTop) {
-            viewModel.refreshOnReturn()
+            viewModel.refreshOnReturn(MESSAGE_TABS[pagerState.settledPage].kind)
         }
         wasOnTop = isTop
     }
@@ -146,6 +149,13 @@ fun MessageScreen(
     }
     LaunchedEffect(account) {
         if (account != null) viewModel.ensureLoaded(MESSAGE_TABS[pagerState.settledPage].kind)
+    }
+
+    val settledKind = MESSAGE_TABS[pagerState.settledPage].kind
+    val refreshing = if (settledKind == MessageKind.SESSION) {
+        state.isSessionsRefreshing || state.isSessionsLoading
+    } else {
+        state.of(settledKind).let { it.isRefreshing || it.isLoading }
     }
 
     val density = LocalDensity.current
@@ -231,6 +241,12 @@ fun MessageScreen(
                     gradientGlassExtraHeight = 16.dp,
                     scrollBehavior = scrollBehavior,
                     navigationIcon = { BackIconButton(onClick = nav::pop) },
+                    actions = {
+                        SpinningRefreshButton(
+                            spinning = refreshing && isTop,
+                            onClick = { viewModel.manualRefresh(settledKind) },
+                        )
+                    },
                     bottomContent = {
                         Box(
                             modifier = Modifier
@@ -289,6 +305,13 @@ fun MessageScreen(
     }
 }
 
+/** 静默刷新后，旧条目被新条目推开时的位移动画。 */
+internal val FreshPlacementSpec = spring(
+    dampingRatio = Spring.DampingRatioNoBouncy,
+    stiffness = Spring.StiffnessMediumLow,
+    visibilityThreshold = IntOffset(1, 1),
+)
+
 /** 首次测量前的内容起点估算：状态栏 + 标题行 + 分类栏。 */
 private val HEADER_HEIGHT_FALLBACK = 116.dp
 
@@ -305,6 +328,7 @@ private fun MessageList(
 ) {
     BindScrollToTop(listState)
     val itemCount by rememberUpdatedState(state.items.size)
+    KeepTopOnInsert(listState, state.items.firstOrNull()?.key)
     val transitionSpec = SearchResultContainerDefaults.transitionSpec(
         riseTrigger = SearchResultsRiseTrigger.OnlyAfterLoading,
     )
@@ -372,6 +396,9 @@ private fun MessageList(
                 val canOpen = entry.target != null || entry.senderMid > 0L
                 MessageRow(
                     entry = entry,
+                    modifier = Modifier
+                        .animateItem(fadeInSpec = null, fadeOutSpec = null, placementSpec = FreshPlacementSpec)
+                        .freshDropIn(entry.key, state.freshKeys.indexOf(entry.key), viewModel.playedFreshKeys),
                     highlighted = entry.key in state.highlightedKeys,
                     onClick = if (canOpen) {
                         {

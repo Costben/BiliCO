@@ -7,21 +7,17 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import io.github.suqi8.coui.kmp.squircle.SquircleShape
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -33,29 +29,26 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import erl.bilico.platform.LocalPlatformContext
-import androidx.compose.ui.text.font.FontWeight
+import erl.bilico.platform.LocalScreenConfig
+import erl.bilico.platform.rememberHorizontalSafePadding
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import erl.bilico.data.model.Comment
 import erl.bilico.data.model.CommentSort
 import erl.bilico.data.model.DynamicImage
-import erl.bilico.data.model.DynamicItemUi
-import erl.bilico.data.util.Formatters
 import erl.bilico.di.AppContainer
-import erl.bilico.feature.comment.BiliCommentItem
 import erl.bilico.feature.comment.CommentComposerSheet
-import erl.bilico.feature.comment.CommentSortTabRow
 import erl.bilico.feature.comment.CommentViewModel
 import erl.bilico.feature.comment.LocalCommentTarget
 import erl.bilico.feature.comment.ReplyDetailOverlay
 import erl.bilico.feature.comment.ReplyThreadController
 import erl.bilico.feature.comment.rememberSortFadeTransition
 import erl.bilico.ui.BlurEffectsEnabled
-import erl.bilico.ui.LocalImageOriginRowKey
 import erl.bilico.ui.LocalImageOriginScope
 import erl.bilico.ui.LocalRouteTransition
 import erl.bilico.ui.LocalTopBarBounds
@@ -75,12 +68,12 @@ import erl.bilico.ui.layerBackdropIf
 import erl.bilico.ui.pageContainerColor
 import erl.bilico.ui.pinnedHeight
 import erl.bilico.ui.rememberImageOriginScope
-import erl.bilico.ui.rememberListTopBarScrollBehavior
 import erl.bilico.ui.reportTopBarBottom
+import erl.bilico.ui.topBarScrollPx
+import io.github.suqi8.coui.kmp.basic.AppBarBlurOverlayDefaults
 import io.github.suqi8.coui.kmp.basic.BindScrollToTop
-import io.github.suqi8.coui.kmp.basic.Card
-import io.github.suqi8.coui.kmp.basic.CircularProgressIndicator
 import io.github.suqi8.coui.kmp.basic.LocalEdgeToEdge
+import io.github.suqi8.coui.kmp.basic.PinnedScrollBehavior
 import io.github.suqi8.coui.kmp.basic.SmallTopAppBar
 import io.github.suqi8.coui.kmp.basic.Text
 import io.github.suqi8.coui.kmp.basic.TopAppBarDefaults
@@ -89,7 +82,6 @@ import io.github.suqi8.coui.kmp.blur.rememberLayerBackdrop
 import io.github.suqi8.coui.kmp.theme.COUITheme
 import io.github.suqi8.coui.kmp.utils.scrollEndHaptic
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.launch
 
 private sealed interface DynComposeTarget {
     data object Main : DynComposeTarget
@@ -123,17 +115,28 @@ fun DynamicDetailScreen(
             routeTransition == null || (!routeTransition.exiting() && routeTransition.progress() >= 0.999f),
         )
     }
-    if (!enterSettled && routeTransition != null) {
+    var commentsSettled by remember { mutableStateOf(enterSettled) }
+    if (!commentsSettled && routeTransition != null) {
         LaunchedEffect(routeTransition) {
             while (!routeTransition.exiting() && routeTransition.progress() < 0.999f) {
                 withFrameNanos { }
             }
+            if (routeTransition.exiting()) return@LaunchedEffect
             enterSettled = true
+            withFrameNanos { }
+            if (routeTransition.exiting()) return@LaunchedEffect
+            commentsSettled = true
         }
     }
 
     LaunchedEffect(cleanId, reloadTrigger) {
         val seeded = item != null
+        if (seeded && routeTransition != null) {
+            while (!routeTransition.exiting() && routeTransition.progress() < 0.999f) {
+                withFrameNanos { }
+            }
+            if (routeTransition.exiting()) return@LaunchedEffect
+        }
         if (!seeded) isLoading = true
         error = null
         container.dynamic.detail(cleanId)
@@ -142,13 +145,16 @@ fun DynamicDetailScreen(
                     while (!routeTransition.exiting() && routeTransition.progress() < 0.999f) {
                         withFrameNanos { }
                     }
+                    // 等动画结束后的评论首帧也落位，再应用完整详情回包，避免与进场落定同一帧叠加重排。
+                    repeat(2) { withFrameNanos { } }
                 }
                 val current = item
-                item = if (current != null && current.dynamicId == fetched.dynamicId && current.liked != fetched.liked) {
+                val next = if (current != null && current.dynamicId == fetched.dynamicId && current.liked != fetched.liked) {
                     fetched.copy(liked = current.liked, likeCount = current.likeCount)
                 } else {
                     fetched
                 }
+                if (next != current) item = next
                 isLoading = false
             }
             .onFailure { err ->
@@ -162,7 +168,7 @@ fun DynamicDetailScreen(
     val currentItem = item
     val commentOid = currentItem?.commentOid ?: 0L
     val commentType = currentItem?.commentType?.takeIf { it > 0 } ?: 17
-    val commentViewModel: CommentViewModel? = if (commentOid > 0L) {
+    val commentViewModel: CommentViewModel? = if (enterSettled && commentOid > 0L) {
         viewModel(key = "dyn-comment-$commentType-$commentOid-$commentRootId-$commentTargetId-${commentMatchText.hashCode()}") {
             CommentViewModel(
                 container.comments, commentOid, commentType, commentRootId, commentTargetId,
@@ -172,13 +178,15 @@ fun DynamicDetailScreen(
     } else {
         null
     }
-    val commentState = commentViewModel?.state?.collectAsStateWithLifecycle()?.value
+    val commentState = if (enterSettled) commentViewModel?.state?.collectAsStateWithLifecycle()?.value else null
     val blocks by container.blocks.snapshot.collectAsStateWithLifecycle()
-    val visibleComments = remember(commentState?.items, blocks, enterSettled) {
-        if (!enterSettled) emptyList()
+    val visibleComments = remember(commentState?.items, blocks, commentsSettled) {
+        if (!commentsSettled) emptyList()
         else commentState?.items.orEmpty().mapNotNull { blocks.filterCommentTree(it) }
     }
+    val isLandscape = LocalScreenConfig.current.isLandscape
     val listState = rememberLazyListState()
+    val postListState = rememberLazyListState()
     val sortTransition = rememberSortFadeTransition(
         renderedSort = commentState?.renderedSort ?: CommentSort.Hot,
         items = visibleComments,
@@ -196,11 +204,12 @@ fun DynamicDetailScreen(
     }
 
     BindScrollToTop(listState)
-    LaunchedEffect(commentState?.focusRootId, visibleComments.size, enterSettled) {
+    LaunchedEffect(commentState?.focusRootId, visibleComments.size, enterSettled, isLandscape) {
         val focusId = commentState?.focusRootId ?: 0L
         if (enterSettled && focusId > 0L && visibleComments.isNotEmpty()) {
             val idx = visibleComments.indexOfFirst { it.id == focusId }
-            listState.animateScrollToItem(if (idx >= 0) 2 + idx else 1)
+            val headerOffset = if (isLandscape) 1 else 2
+            listState.animateScrollToItem(if (idx >= 0) headerOffset + idx else headerOffset - 1)
             commentViewModel?.consumeFocusTarget()
         }
     }
@@ -208,15 +217,16 @@ fun DynamicDetailScreen(
     LaunchedEffect(commentState?.pendingReplyDialog) {
         val pending = commentState?.pendingReplyDialog ?: return@LaunchedEffect
         replyThread.open(pending.first, pending.second)
-        commentViewModel.consumeReplyDialog()
+        commentViewModel?.consumeReplyDialog()
     }
-    LaunchedEffect(listState, commentViewModel) {
+    LaunchedEffect(listState, commentViewModel, isLandscape) {
         val vm = commentViewModel ?: return@LaunchedEffect
         snapshotFlow { listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index }
             .distinctUntilChanged()
             .collect { lastVisible ->
                 val total = listState.layoutInfo.totalItemsCount
-                if (lastVisible != null && total > 2 && lastVisible >= total - 3) {
+                val minCount = if (isLandscape) 1 else 2
+                if (lastVisible != null && total > minCount && lastVisible >= total - 3) {
                     vm.loadMore()
                 }
             }
@@ -226,23 +236,39 @@ fun DynamicDetailScreen(
     val backdrop = rememberLayerBackdrop()
     val topBarHeight = pinnedHeight(TopAppBarDefaults.SmallTopAppBarCenterHeight)
     val topBarBounds = remember { TopBarBounds() }
-    val scrollBehavior = rememberListTopBarScrollBehavior(listState)
+    val scrollBehavior = PinnedScrollBehavior()
+    val density = LocalDensity.current
+    val thresholdPx = with(density) { AppBarBlurOverlayDefaults.ScrollAlphaThresholdDp.dp.toPx() }
+    LaunchedEffect(listState, postListState, isLandscape, scrollBehavior, thresholdPx) {
+        snapshotFlow {
+            val commentPx = listState.topBarScrollPx()
+            val postPx = if (isLandscape) postListState.topBarScrollPx() else 0f
+            -maxOf(commentPx, postPx).coerceAtMost(thresholdPx)
+        }.collect { target ->
+            scrollBehavior.state.contentOffset = target
+        }
+    }
     val rowScrollState = remember(listState) { listState.asRowScrollState() }
+    val postRowScrollState = remember(postListState) { postListState.asRowScrollState() }
     val imageOriginScope = rememberImageOriginScope(listState, topBarBounds)
-
+    val postImageOriginScope = rememberImageOriginScope(postListState, topBarBounds)
+    val safePadding = rememberHorizontalSafePadding()
+    val layoutDirection = LocalLayoutDirection.current
+    val contentTop = glassBarContentTop(topBarHeight, 10.dp)
     val listPadding = PaddingValues(
-        start = 12.dp,
-        top = glassBarContentTop(topBarHeight, 10.dp),
-        end = 12.dp,
+        start = 12.dp + safePadding.calculateLeftPadding(layoutDirection),
+        top = contentTop,
+        end = 12.dp + safePadding.calculateRightPadding(layoutDirection),
         bottom = 88.dp + navBottomPadding(),
     )
     val compactBottomInset = compactNavBarBottomPadding()
 
+    val scrollEnabled = routeTransition?.exiting()?.not() ?: true
+
     Box(
         Modifier
             .fillMaxSize()
-            .drawWithContent { if (!replyThread.coverOpaque) drawContent() }
-            .background(pageColor),
+            .drawWithContent { if (!replyThread.coverOpaque) drawContent() },
     ) {
         CompositionLocalProvider(
             LocalTopBarBounds provides topBarBounds,
@@ -255,205 +281,134 @@ fun DynamicDetailScreen(
                     .layerBackdropIf(BlurEffectsEnabled, backdrop)
                     .background(pageColor),
             ) {
-            LazyColumn(
-                state = listState,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .nestedScroll(scrollBehavior.nestedScrollConnection)
-                    .scrollEndHaptic(),
-                contentPadding = listPadding,
-            ) {
-                when {
-                    currentItem == null && isLoading -> item(key = "loading") {
-                        LoadingState()
-                    }
-
-                    currentItem == null && error != null -> item(key = "error") {
-                        ErrorState(error.orEmpty(), onRetry = { reloadTrigger++ })
-                    }
-
-                    currentItem == null -> item(key = "empty") {
-                        EmptyState("动态不存在或已删除")
-                    }
-
-                    else -> {
-                        item(key = "dynamic-card") {
-                            CompositionLocalProvider(LocalImageOriginRowKey provides "dynamic-card") {
-                            DynamicCard(
-                                item = currentItem,
-                                isDetail = true,
-                                onOpenUser = { mid -> nav.push(Route.Space(mid)) },
-                                onOpenVideo = { bvid, origin -> nav.push(Route.Video(bvid), origin) },
-                                onOpenImage = { imgs, idx -> imageViewer = imgs to idx },
-                                onOpenDynamic = { target, origin ->
-                                    val artId = target.article?.articleId ?: 0L
-                                    val targetDynId = target.dynamicId.ifBlank { target.article?.dynamicId.orEmpty() }
-                                    val video = target.video
-                                    when {
-                                        artId > 0L -> nav.push(Route.Article(artId, target.title.ifBlank { target.authorName }))
-                                        targetDynId.isNotBlank() && targetDynId != cleanId ->
-                                            nav.push(Route.Opus(targetDynId, target.title.ifBlank { target.authorName }), origin)
-                                        video != null -> nav.push(Route.Video(video.bvid), origin)
-                                    }
-                                },
-                                onWatchLater = onWatchLater,
-                                onOpenLive = { roomId -> nav.push(Route.LiveRoom(roomId)) },
-                                currentMid = currentMid,
-                                onDelete = { target ->
-                                    scope.launch {
-                                        container.dynamic.deleteDynamic(target.dynamicId)
-                                            .onSuccess {
-                                                showToast(context, "已删除动态")
-                                                nav.pop()
-                                            }
-                                            .onFailure { err ->
-                                                showToast(context, err.message ?: "删除动态失败")
-                                            }
-                                    }
-                                },
-                                onLike = { target ->
-                                    val next = !target.liked
-                                    item = target.copy(
-                                        liked = next,
-                                        likeCount = (target.likeCount + if (next) 1 else -1).coerceAtLeast(0),
+                if (isLandscape && currentItem != null) {
+                    Row(Modifier.fillMaxSize()) {
+                        CompositionLocalProvider(LocalImageOriginScope provides postImageOriginScope) {
+                            LazyColumn(
+                                state = postListState,
+                                userScrollEnabled = scrollEnabled,
+                                modifier = Modifier
+                                    .weight(0.48f)
+                                    .fillMaxHeight()
+                                    .nestedScroll(scrollBehavior.nestedScrollConnection)
+                                    .scrollEndHaptic(),
+                                contentPadding = PaddingValues(
+                                    start = 12.dp + safePadding.calculateLeftPadding(layoutDirection),
+                                    top = contentTop,
+                                    end = 6.dp,
+                                    bottom = 24.dp + navBottomPadding(),
+                                ),
+                            ) {
+                                item(key = "dynamic-card") {
+                                    DynamicDetailPostCard(
+                                        item = currentItem,
+                                        cleanId = cleanId,
+                                        currentMid = currentMid,
+                                        container = container,
+                                        nav = nav,
+                                        context = context,
+                                        scope = scope,
+                                        rowScrollState = postRowScrollState,
+                                        onOpenImage = { imgs, idx -> imageViewer = imgs to idx },
+                                        onWatchLater = onWatchLater,
+                                        onUpdateItem = { item = it },
                                     )
-                                    scope.launch {
-                                        container.dynamic.thumbDynamic(target.dynamicId, next)
-                                            .onFailure { err ->
-                                                item = target
-                                                showToast(context, err.message ?: "点赞失败")
-                                            }
-                                    }
-                                },
-                                rowScrollState = rowScrollState,
-                                rowKey = "dynamic-card",
-                            )
+                                }
                             }
                         }
-
-                        if (commentViewModel != null && commentState != null) {
-                            item(key = "comment-header") {
-                                val totalComments = maxOf(commentState.total, currentItem.commentCount)
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(top = 14.dp, bottom = 2.dp, start = 4.dp, end = 4.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Text(
-                                        text = "评论 ${Formatters.formatStat(totalComments.toLong())}",
-                                        style = COUITheme.textStyles.body1,
-                                        fontWeight = FontWeight.Medium,
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                    CommentSortTabRow(
-                                        sort = commentState.sort,
-                                        onSelectSort = commentViewModel::selectSort,
-                                    )
-                                }
+                        LazyColumn(
+                            state = listState,
+                            userScrollEnabled = scrollEnabled,
+                            modifier = Modifier
+                                .weight(0.52f)
+                                .fillMaxHeight()
+                                .nestedScroll(scrollBehavior.nestedScrollConnection)
+                                .scrollEndHaptic(),
+                            contentPadding = PaddingValues(
+                                start = 6.dp,
+                                top = contentTop,
+                                end = 12.dp + safePadding.calculateRightPadding(layoutDirection),
+                                bottom = 88.dp + navBottomPadding(),
+                            ),
+                        ) {
+                            dynamicDetailCommentItems(
+                                currentItem = currentItem,
+                                hasCommentArea = commentOid > 0L,
+                                commentViewModel = commentViewModel,
+                                commentState = commentState,
+                                enterSettled = commentsSettled,
+                                renderedComments = sortTransition.currentItems,
+                                commentAlpha = { sortTransition.itemAlpha() },
+                                container = container,
+                                nav = nav,
+                                replyThread = replyThread,
+                                currentMid = currentMid,
+                                onReply = { composeTarget = DynComposeTarget.Reply(it) },
+                                onOpenImage = { imgs, idx -> imageViewer = imgs to idx },
+                                headerTopPadding = false,
+                            )
+                        }
+                    }
+                } else {
+                    LazyColumn(
+                        state = listState,
+                        userScrollEnabled = scrollEnabled,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .nestedScroll(scrollBehavior.nestedScrollConnection)
+                            .scrollEndHaptic(),
+                        contentPadding = listPadding,
+                    ) {
+                        when {
+                            currentItem == null && isLoading -> item(key = "loading") {
+                                LoadingState()
                             }
 
-                            when {
-                                !enterSettled || (commentState.isLoading && sortTransition.currentItems.isEmpty()) ->
-                                    item(key = "comment-loading") { LoadingState() }
+                            currentItem == null && error != null -> item(key = "error") {
+                                ErrorState(error.orEmpty(), onRetry = { reloadTrigger++ })
+                            }
 
-                                sortTransition.currentItems.isEmpty() -> item(key = "comment-empty") {
-                                    if (commentState.error != null) {
-                                        ErrorState(
-                                            commentState.error.orEmpty(),
-                                            onRetry = commentViewModel::refresh,
-                                        )
-                                    } else {
-                                        EmptyState("还没有评论")
-                                    }
+                            currentItem == null -> item(key = "empty") {
+                                EmptyState("动态不存在或已删除")
+                            }
+
+                            else -> {
+                                item(key = "dynamic-card") {
+                                    DynamicDetailPostCard(
+                                        item = currentItem,
+                                        cleanId = cleanId,
+                                        currentMid = currentMid,
+                                        container = container,
+                                        nav = nav,
+                                        context = context,
+                                        scope = scope,
+                                        rowScrollState = rowScrollState,
+                                        onOpenImage = { imgs, idx -> imageViewer = imgs to idx },
+                                        onWatchLater = onWatchLater,
+                                        onUpdateItem = { item = it },
+                                    )
                                 }
-
-                                else -> {
-                                    items(
-                                        items = sortTransition.currentItems,
-                                        key = { it.id },
-                                        contentType = { "dynamic-comment" },
-                                    ) { comment ->
-                                        CompositionLocalProvider(LocalImageOriginRowKey provides comment.id) {
-                                            Card(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .padding(top = 10.dp)
-                                                    .graphicsLayer { alpha = sortTransition.itemAlpha() },
-                                                insideMargin = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
-                                                onClick = { replyThread.open(comment) },
-                                            ) {
-                                                BiliCommentItem(
-                                                    comment = comment,
-                                                    onLike = {
-                                                        if (!container.session.isLoggedIn()) {
-                                                            commentViewModel.showMessage("请先登录")
-                                                        } else {
-                                                            commentViewModel.toggleLike(comment)
-                                                        }
-                                                    },
-                                                    onDislike = {
-                                                        if (!container.session.isLoggedIn()) {
-                                                            commentViewModel.showMessage("请先登录")
-                                                        } else {
-                                                            commentViewModel.toggleDislike(comment)
-                                                        }
-                                                    },
-                                                    onReply = {
-                                                        if (!container.session.isLoggedIn()) {
-                                                            commentViewModel.showMessage("请先登录")
-                                                        } else {
-                                                            composeTarget = DynComposeTarget.Reply(comment)
-                                                        }
-                                                    },
-                                                    onOpenReplies = { replyThread.open(it) },
-                                                    onOpenUser = { mid -> nav.push(Route.Space(mid)) },
-                                                    onOpenImage = { imgs, idx -> imageViewer = imgs to idx },
-                                                    currentMid = currentMid,
-                                                    onDelete = { commentViewModel.deleteComment(comment) },
-                                                    onClick = { replyThread.open(comment) },
-                                                )
-                                            }
-                                        }
-                                    }
-                                    when {
-                                        commentState.isLoadingMore -> item(key = "comment-more") {
-                                            Box(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .height(48.dp),
-                                                contentAlignment = Alignment.Center,
-                                            ) {
-                                                CircularProgressIndicator(
-                                                    modifier = Modifier.size(18.dp),
-                                                    size = 18.dp,
-                                                )
-                                            }
-                                        }
-
-                                        commentState.isEnd -> item(key = "comment-end") {
-                                            Box(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .height(44.dp)
-                                                    .graphicsLayer { alpha = sortTransition.itemAlpha() },
-                                                contentAlignment = Alignment.Center,
-                                            ) {
-                                                Text(
-                                                    text = "没有更多评论了",
-                                                    style = COUITheme.textStyles.footnote2,
-                                                    color = COUITheme.colorScheme.onSurfaceSecondary,
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
+                                dynamicDetailCommentItems(
+                                    currentItem = currentItem,
+                                    hasCommentArea = commentOid > 0L,
+                                    commentViewModel = commentViewModel,
+                                    commentState = commentState,
+                                    enterSettled = commentsSettled,
+                                    renderedComments = sortTransition.currentItems,
+                                    commentAlpha = { sortTransition.itemAlpha() },
+                                    container = container,
+                                    nav = nav,
+                                    replyThread = replyThread,
+                                    currentMid = currentMid,
+                                    onReply = { composeTarget = DynComposeTarget.Reply(it) },
+                                    onOpenImage = { imgs, idx -> imageViewer = imgs to idx },
+                                    headerTopPadding = true,
+                                )
                             }
                         }
                     }
                 }
             }
-        }
         }
 
         CompositionLocalProvider(
@@ -504,7 +459,7 @@ fun DynamicDetailScreen(
         }
     }
 
-    if (commentViewModel != null) {
+    if (enterSettled && commentViewModel != null) {
         when (val target = composeTarget) {
             DynComposeTarget.Main -> CommentComposerSheet(
                 container = container,

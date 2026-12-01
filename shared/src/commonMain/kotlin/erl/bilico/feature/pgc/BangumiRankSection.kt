@@ -28,7 +28,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import erl.bilico.platform.LocalScreenConfig
+import erl.bilico.platform.adaptiveGridColumns
+import erl.bilico.platform.quantizeCoverWidthPx
+import erl.bilico.platform.rememberHorizontalSafePadding
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -80,9 +84,14 @@ fun BangumiRankSection(
     val scope = rememberCoroutineScope()
     val pullState = rememberFullPagePullToRefreshState()
     val density = LocalDensity.current
-    val screenWidthDp = LocalScreenConfig.current.screenWidthDp
-    val coverWidthPx = remember(screenWidthDp, density) {
-        with(density) { (screenWidthDp.dp / 2 - 40.dp).roundToPx() }.coerceAtMost(600)
+    val screenConfig = LocalScreenConfig.current
+    val screenWidthDp = screenConfig.screenWidthDp
+    val columns = adaptiveGridColumns(screenConfig, portraitColumns = 2, minCardWidthDp = 240, maxColumns = 4)
+    val safePadding = rememberHorizontalSafePadding()
+    val layoutDirection = LocalLayoutDirection.current
+    val coverWidthPx = remember(screenWidthDp, density, columns) {
+        val raw = with(density) { (screenWidthDp.dp / columns - 24.dp).roundToPx() }.coerceIn(1, 640)
+        quantizeCoverWidthPx(raw)
     }
     val coverHeightPx = coverWidthPx * 4 / 3
     val titleHeightPx = with(density) { TitleRowHeight.toPx() }
@@ -124,19 +133,19 @@ fun BangumiRankSection(
     ) {
         LazyVerticalGrid(
             state = gridState,
-            columns = GridCells.Fixed(2),
+            columns = GridCells.Fixed(columns),
             modifier = Modifier.fillMaxSize().scrollEndHaptic(),
             contentPadding = PaddingValues(
-                start = 12.dp,
+                start = 12.dp + safePadding.calculateLeftPadding(layoutDirection),
                 top = topInset + FeedSegmentRowHeight,
-                end = 12.dp,
+                end = 12.dp + safePadding.calculateRightPadding(layoutDirection),
                 bottom = 66.dp + navBottomPadding(),
             ),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             if (state.items.isEmpty()) {
-                item(key = "state", span = { GridItemSpan(2) }) {
+                item(key = "state", span = { GridItemSpan(maxLineSpan) }) {
                     Box(Modifier.fillMaxWidth()) {
                         when {
                             state.isLoading -> LoadingState()

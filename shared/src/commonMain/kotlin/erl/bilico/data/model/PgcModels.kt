@@ -418,34 +418,43 @@ enum class MessageKind {
 }
 
 /** 消息通知点击后要跳转的目标内容。 */
+@Serializable
 sealed interface MessageJumpTarget {
+    @Serializable
     data class VideoBvid(
         val bvid: String,
         val commentRootId: Long = 0L,
         val commentTargetId: Long = 0L,
     ) : MessageJumpTarget
+    @Serializable
     data class VideoAid(
         val aid: Long,
         val commentRootId: Long = 0L,
         val commentTargetId: Long = 0L,
     ) : MessageJumpTarget
+    @Serializable
     data class Opus(
         val dynamicId: String,
         val title: String = "",
         val commentRootId: Long = 0L,
         val commentTargetId: Long = 0L,
     ) : MessageJumpTarget
+    @Serializable
     data class Article(
         val cvId: Long,
         val title: String = "",
         val commentRootId: Long = 0L,
         val commentTargetId: Long = 0L,
     ) : MessageJumpTarget
+    @Serializable
     data class PgcSeason(val seasonId: Long) : MessageJumpTarget
+    @Serializable
     data class PgcEpisode(val epId: Long) : MessageJumpTarget
+    @Serializable
     data class LiveRoom(val roomId: Long) : MessageJumpTarget
 }
 
+@Serializable
 data class MessageEntry(
     val key: String,
     val avatar: String,

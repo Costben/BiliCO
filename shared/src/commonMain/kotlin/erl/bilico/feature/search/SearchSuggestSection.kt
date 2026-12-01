@@ -26,7 +26,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -73,7 +74,7 @@ private val EM_TAG_REGEX = Regex("<em[^>]*>(.*?)</em>", RegexOption.IGNORE_CASE)
 private val ANY_HTML_TAG_REGEX = Regex("<[^>]+>")
 
 /** 实时输入期间的搜索建议列表；未出词或无联想时兜底给一条直搜入口，避免整块空白闪跳。 */
-internal fun LazyListScope.searchSuggestSection(
+internal fun LazyGridScope.searchSuggestSection(
     query: String,
     suggestions: List<SearchSuggestion>,
     suggestionsLoading: Boolean,
@@ -83,9 +84,9 @@ internal fun LazyListScope.searchSuggestSection(
     if (trimmed.isEmpty()) return
 
     if (suggestions.isNotEmpty()) {
-        item(key = "suggest-card") {
+        item(key = "suggest-card", span = { GridItemSpan(maxLineSpan) }) {
             Card(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                modifier = Modifier.fillMaxWidth(),
                 cornerRadius = CardDefaults.GroupCornerRadius,
                 insideMargin = PaddingValues(0.dp),
                 weight = CardDefaults.GroupWeight,
@@ -106,9 +107,9 @@ internal fun LazyListScope.searchSuggestSection(
             }
         }
     } else {
-        item(key = "suggest-direct") {
+        item(key = "suggest-direct", span = { GridItemSpan(maxLineSpan) }) {
             Card(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                modifier = Modifier.fillMaxWidth(),
                 cornerRadius = CardDefaults.GroupCornerRadius,
                 insideMargin = PaddingValues(0.dp),
                 weight = CardDefaults.GroupWeight,
@@ -276,7 +277,7 @@ private fun buildSuggestionAnnotatedString(
 private fun cleanHtmlSegment(raw: String): String =
     Formatters.decodeHtmlEntities(raw.replace(ANY_HTML_TAG_REGEX, ""))
 
-internal fun LazyListScope.searchHomeSection(
+internal fun LazyGridScope.searchHomeSection(
     hot: List<String>,
     hotLoading: Boolean,
     hotGrid: Boolean = true,
@@ -286,9 +287,8 @@ internal fun LazyListScope.searchHomeSection(
     onClearHistory: () -> Unit,
 ) {
     if (history.isNotEmpty()) {
-        item(key = "history-title") {
+        item(key = "history-title", span = { GridItemSpan(maxLineSpan) }) {
             Row(
-                modifier = Modifier.padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 SectionTitle(
@@ -309,36 +309,31 @@ internal fun LazyListScope.searchHomeSection(
                 )
             }
         }
-        item(key = "history") {
-            Box(Modifier.padding(horizontal = 16.dp)) {
-                KeywordChips(
-                    keywords = history,
-                    onPick = onPick,
-                    onDelete = onDeleteHistory,
-                )
-            }
+        item(key = "history", span = { GridItemSpan(maxLineSpan) }) {
+            KeywordChips(
+                keywords = history,
+                onPick = onPick,
+                onDelete = onDeleteHistory,
+            )
         }
     }
 
-    item(key = "hot-title") {
+    item(key = "hot-title", span = { GridItemSpan(maxLineSpan) }) {
         SectionTitle(
             text = "热搜",
-            modifier = Modifier.padding(horizontal = 16.dp),
             horizontalPadding = 6.dp,
             topPadding = if (history.isEmpty()) 4.dp else 16.dp,
         )
     }
 
     if (hotLoading && hot.isEmpty()) {
-        item(key = "hot-loading") { Box(Modifier.padding(horizontal = 16.dp)) { LoadingState() } }
+        item(key = "hot-loading", span = { GridItemSpan(maxLineSpan) }) { LoadingState() }
     } else {
-        item(key = "hot") {
-            Box(Modifier.padding(horizontal = 16.dp)) {
-                if (hot.isEmpty()) {
-                    EmptyState("暂时没有热搜")
-                } else {
-                    HotKeywordChips(keywords = hot, gridMode = hotGrid, onPick = onPick)
-                }
+        item(key = "hot", span = { GridItemSpan(maxLineSpan) }) {
+            if (hot.isEmpty()) {
+                EmptyState("暂时没有热搜")
+            } else {
+                HotKeywordChips(keywords = hot, gridMode = hotGrid, onPick = onPick)
             }
         }
     }
@@ -464,7 +459,7 @@ private fun HistoryChip(
                 scaleX = pressScale
                 scaleY = pressScale
             }
-            .clip(COUISmoothCapsuleShape())
+            .clip(CircleShape)
             .background(animatedBg)
             .combinedClickable(
                 interactionSource = interactionSource,

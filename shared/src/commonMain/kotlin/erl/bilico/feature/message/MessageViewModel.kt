@@ -11,6 +11,7 @@ import erl.bilico.data.model.MessageUnreadSummary
 import erl.bilico.data.repository.ImRepository
 import erl.bilico.data.repository.MessageRepository
 import erl.bilico.data.session.SessionRepository
+import erl.bilico.platform.PlatformContext
 import erl.bilico.ui.Route
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -27,6 +28,10 @@ data class MessageKindState(
     val isEnd: Boolean = false,
     val loaded: Boolean = false,
     val error: String? = null,
+    /** 已有内容在显示、后台正在静默拉新。 */
+    val isRefreshing: Boolean = false,
+    /** 最近一次静默刷新多出来的条目，按出现顺序；界面据此播插入动画。 */
+    val freshKeys: List<String> = emptyList(),
 )
 
 data class MessageUiState(
@@ -40,6 +45,8 @@ data class MessageUiState(
     val sessionsLoaded: Boolean = false,
     val sessionsEndTs: Long? = null,
     val sessionsError: String? = null,
+    val isSessionsRefreshing: Boolean = false,
+    val freshSessionIds: List<Long> = emptyList(),
 ) {
     fun of(kind: MessageKind): MessageKindState = kinds[kind] ?: MessageKindState()
 }
@@ -48,6 +55,7 @@ class MessageViewModel(
     private val repository: MessageRepository,
     private val imRepository: ImRepository,
     private val session: SessionRepository,
+    private val context: PlatformContext,
 ) : ViewModel() {
 
     private val initialUnread = repository.unread.value
@@ -56,16 +64,19 @@ class MessageViewModel(
     private val _state = MutableStateFlow(MessageUiState(unread = initialUnread))
     val state: StateFlow<MessageUiState> = _state.asStateFlow()
 
-    private val pendingHighlightCounts = mutableMapOf(
-        MessageKind.REPLY to initialUnread.reply,
-        MessageKind.AT to initialUnread.at,
-        MessageKind.LIKE to initialUnread.like,
-        MessageKind.SYSTEM to initialUnread.system,
-    )
+    private val pendingHighlightCounts = MESSAGE_KINDS.associateWith { initialUnread.countOf(it) }.toMutableMap()
 
     private val cursors = mutableMapOf<MessageKind, MessageCursor?>()
     private val loading = mutableSetOf<MessageKind>()
+    /** 这次停留期间已经静默拉过新的分类；从缓存恢复的分类第一次被看到时才拉。 */
+    private val refreshed = mutableSetOf<MessageKind>()
     private var resolvingJump = false
+    private var returned = false
+
+    /** 已经播过入场动画的条目，翻到别的分类再回来不重播。 */
+    val playedFreshKeys = mutableSetOf<Any>()
+
+    private val mid: Long get() = session.mid()
 
     init {
         viewModelScope.launch {
@@ -73,17 +84,38 @@ class MessageViewModel(
                 _state.update { it.copy(unread = summary) }
             }
         }
+        restoreCache()
         ensureLoaded(initialKind)
     }
 
-    fun refreshOnReturn() {
-        viewModelScope.launch {
-            repository.refreshUnread(force = true)
-            if (_state.value.sessionsLoaded) {
-                // 返回消息页时静默替换会话列表：不置加载态，列表不闪。
-                loadSessions(firstPage = true, silent = true)
-            }
+    private fun restoreCache() {
+        if (!session.isLoggedIn()) return
+        MessageCache.attach(context)
+        val restored = MESSAGE_KINDS.mapNotNull { kind ->
+            val snap = MessageCache.kind(mid, kind) ?: return@mapNotNull null
+            cursors[kind] = snap.cursor
+            kind to MessageKindState(items = snap.items, isEnd = snap.isEnd, loaded = true)
+        }.toMap()
+        val s = MessageCache.sessions(mid)
+        _state.update { st ->
+            if (s == null) return@update st.copy(kinds = st.kinds + restored)
+            st.copy(kinds = st.kinds + restored, sessions = s.sessions, sessionsLoaded = true, sessionsEndTs = s.endTs, isSessionsEnd = s.isEnd)
         }
+    }
+
+    /** 页面重新回到栈顶：刷新红点，并对当前分类静默拉一次新。第一次进页由 [ensureLoaded] 负责。 */
+    fun refreshOnReturn(currentKind: MessageKind) {
+        viewModelScope.launch { repository.refreshUnread(force = true) }
+        if (!returned) return run { returned = true }
+        refreshed.clear()
+        ensureLoaded(currentKind)
+    }
+
+    /** 顶栏刷新按钮：有内容时静默拉新，加载失败时重来。 */
+    fun manualRefresh(kind: MessageKind) {
+        refreshed -= kind
+        val st = _state.value
+        if (if (kind == MessageKind.SESSION) st.sessionsError != null else st.of(kind).error != null) reload(kind) else ensureLoaded(kind)
     }
 
     /** 点击回复、@、点赞通知条目后跳转到对应的视频、动态、专栏或用户主页。 */
@@ -149,15 +181,57 @@ class MessageViewModel(
 
     /** 第一次滑到某一类时拉它的第一页。 */
     fun ensureLoaded(kind: MessageKind) {
+        if (loading.contains(kind)) return
         if (kind == MessageKind.SESSION) {
             val cur = _state.value
-            if (cur.sessionsLoaded || cur.isSessionsLoading || loading.contains(kind)) return
+            if (cur.isSessionsLoading) return
+            if (cur.sessionsLoaded) {
+                if (refreshed.add(kind)) loadSessions(firstPage = true, silent = true)
+                return
+            }
+            refreshed += kind
             loadSessions(firstPage = true)
             return
         }
         val current = _state.value.of(kind)
-        if (current.loaded || current.isLoading || loading.contains(kind)) return
+        if (current.isLoading) return
+        if (current.loaded) {
+            if (current.error == null && refreshed.add(kind)) refresh(kind)
+            return
+        }
+        refreshed += kind
         load(kind, firstPage = true)
+    }
+
+    /** 有内容在显示时静默拉第一页：没变化就什么都不动，有新条目才合并进来并标出来播动画。 */
+    private fun refresh(kind: MessageKind) {
+        if (!session.isLoggedIn() || !loading.add(kind)) return
+        update(kind) { it.copy(isRefreshing = true) }
+        viewModelScope.launch {
+            repository.page(kind, null)
+                .onSuccess { page ->
+                    repository.markKindViewed(kind)
+                    val old = _state.value.of(kind)
+                    val merged = mergeFirstPage(old.items, cursors[kind], old.isEnd, page)
+                    val oldKeys = old.items.mapTo(HashSet()) { it.key }
+                    val added = merged.items.map { it.key }.filter { it !in oldKeys }
+                    val highlightCount = (pendingHighlightCounts.remove(kind) ?: 0).coerceAtLeast(0)
+                    val highlights = added + page.items.take(highlightCount).map { it.key }
+                    cursors[kind] = merged.cursor
+                    update(kind) { st ->
+                        st.copy(
+                            items = if (merged.items == st.items) st.items else merged.items,
+                            isEnd = merged.isEnd,
+                            highlightedKeys = st.highlightedKeys + highlights,
+                            freshKeys = if (added.isEmpty()) st.freshKeys else added,
+                            isRefreshing = false,
+                        )
+                    }
+                    saveKind(kind)
+                }
+                .onFailure { update(kind) { it.copy(isRefreshing = false) } }
+            loading -= kind
+        }
     }
 
     /** 失败重试：丢掉这一类的游标和已有内容重来。 */
@@ -224,6 +298,7 @@ class MessageViewModel(
                             error = null,
                         )
                     }
+                    saveKind(kind)
                 }
                 .onFailure { error ->
                     update(kind) {
@@ -247,7 +322,9 @@ class MessageViewModel(
             return
         }
         if (firstPage) {
-            if (!silent) _state.update { it.copy(isSessionsLoading = true, sessionsError = null) }
+            _state.update {
+                if (silent) it.copy(isSessionsRefreshing = true) else it.copy(isSessionsLoading = true, sessionsError = null)
+            }
         } else {
             _state.update { it.copy(isSessionsLoadingMore = true) }
         }
@@ -256,8 +333,16 @@ class MessageViewModel(
             imRepository.sessions(endTs)
                 .onSuccess { (list, nextTs) ->
                     _state.update {
+                        val oldIds = it.sessions.mapTo(HashSet()) { s -> s.talkerId }
+                        val added = if (silent && oldIds.isNotEmpty()) {
+                            list.map { s -> s.talkerId }.filter { id -> id !in oldIds }
+                        } else {
+                            emptyList()
+                        }
                         it.copy(
                             sessions = if (firstPage) list else it.sessions + list,
+                            isSessionsRefreshing = false,
+                            freshSessionIds = added.ifEmpty { it.freshSessionIds },
                             isSessionsLoading = false,
                             isSessionsLoadingMore = false,
                             sessionsLoaded = true,
@@ -266,11 +351,14 @@ class MessageViewModel(
                             sessionsError = null,
                         )
                     }
+                    _state.value.let { st ->
+                        MessageCache.putSessions(mid, MessageCache.SessionSnapshot(st.sessions, st.sessionsEndTs, st.isSessionsEnd))
+                    }
                 }
                 .onFailure { error ->
                     _state.update {
                         if (silent) {
-                            it.copy(isSessionsLoading = false, isSessionsLoadingMore = false)
+                            it.copy(isSessionsLoading = false, isSessionsLoadingMore = false, isSessionsRefreshing = false)
                         } else {
                             it.copy(
                                 isSessionsLoading = false,
@@ -286,6 +374,12 @@ class MessageViewModel(
                 }
             loading -= kind
         }
+    }
+
+    private fun saveKind(kind: MessageKind) {
+        val st = _state.value.of(kind)
+        if (!st.loaded || st.error != null) return
+        MessageCache.putKind(mid, kind, MessageCache.KindSnapshot(st.items, cursors[kind], st.isEnd))
     }
 
     private fun set(kind: MessageKind, state: MessageKindState) {

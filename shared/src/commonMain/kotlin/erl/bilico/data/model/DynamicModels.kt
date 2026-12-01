@@ -130,6 +130,8 @@ data class DynamicAuthor(
     val mid: Long = 0,
     val name: String = "",
     val face: String = "",
+    /** 作者类型：普通用户为 `AUTHOR_TYPE_NORMAL`，合集推送为 `AUTHOR_TYPE_UGC_SEASON` 等。 */
+    val type: String = "",
     @SerialName("pub_ts")
     @Serializable(with = FlexibleLongSerializer::class)
     val pubTs: Long = 0,
@@ -293,6 +295,8 @@ data class DynamicEmoji(
 data class DynamicMajor(
     val type: String = "",
     val archive: ArchiveMajor? = null,
+    /** 订阅合集更新动态（`MAJOR_TYPE_UGC_SEASON`）的视频卡片，结构与 `archive` 一致。 */
+    @SerialName("ugc_season") val ugcSeason: ArchiveMajor? = null,
     val article: ArticleMajor? = null,
     val draw: DrawMajor? = null,
     val opus: OpusMajor? = null,
@@ -358,6 +362,7 @@ data class ArchiveMajor(
     val title: String = "",
     val cover: String = "",
     @SerialName("duration_text") val durationText: String = "",
+    @SerialName("jump_url") val jumpUrl: String = "",
 )
 
 @Serializable

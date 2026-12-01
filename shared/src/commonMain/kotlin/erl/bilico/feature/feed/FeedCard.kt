@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import io.github.suqi8.coui.kmp.squircle.SquircleShape
 import androidx.compose.runtime.getValue
@@ -170,7 +171,14 @@ internal fun FeedCard(
     val scheme = COUITheme.colorScheme
     // 长按卡片在手指位置弹同一个三点菜单，不跳到播放页也不走卡片点击。
     val pressState = rememberPreciseClickState()
-    var menuExpanded by remember { mutableStateOf(false) }
+    var menuActivated by remember(video.bvid) { mutableStateOf(false) }
+    var moreExpanded by remember(video.bvid) { mutableStateOf(false) }
+    var longPressExpanded by remember(video.bvid) { mutableStateOf(false) }
+    val sharedMenuItems = if (menuActivated) {
+        rememberVideoCardMenuItems(video = video, onWatchLater = onWatchLater)
+    } else {
+        null
+    }
 
     Box(modifier) {
         Card(
@@ -179,7 +187,10 @@ internal fun FeedCard(
                 .preciseClickAnchor(pressState),
             insideMargin = PaddingValues(0.dp),
             onClick = onOpen,
-            onLongPress = { menuExpanded = true },
+            onLongPress = {
+                menuActivated = true
+                longPressExpanded = true
+            },
         ) {
         // 封面顶到卡片上沿和两侧，圆角由卡片自己的轮廓裁出来，不再单独套内边距。
         Box(
@@ -255,35 +266,53 @@ internal fun FeedCard(
                     }
                 }
                 // 播放量搬进封面之后，三点菜单跟 UP 主同一行靠右，卡片少一行。
-                val cardMenuItems = rememberVideoCardMenuItems(
-                    video = video,
-                    onWatchLater = onWatchLater,
-                )
-                MoreMenu(
-                    onWatchLater = onWatchLater,
-                    onShare = { shareVideo(context, video) },
-                    items = cardMenuItems,
-                    buttonSize = metrics.moreButtonSize,
-                    iconSize = metrics.moreIconSize,
-                )
+                Box {
+                    Box(
+                        modifier = Modifier
+                            .size(metrics.moreButtonSize)
+                            .clip(CircleShape)
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                                onClick = {
+                                    menuActivated = true
+                                    moreExpanded = true
+                                },
+                            )
+                            .semantics { contentDescription = "更多" },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = COUIIcons.More,
+                            contentDescription = null,
+                            modifier = Modifier.size(metrics.moreIconSize),
+                            tint = scheme.onSurfaceSecondary,
+                        )
+                    }
+                    if (sharedMenuItems != null) {
+                        CouiPopupMenu(
+                            show = moreExpanded,
+                            onDismiss = { moreExpanded = false },
+                            items = sharedMenuItems,
+                        )
+                    }
+                }
             }
         }
     }
 
-        val longPressItems = rememberVideoCardMenuItems(
-            video = video,
-            onWatchLater = onWatchLater,
-        )
-        CouiPopupMenu(
-            show = menuExpanded,
-            onDismiss = { menuExpanded = false },
-            items = longPressItems,
-            preciseClickState = pressState,
-        )
+        if (sharedMenuItems != null) {
+            CouiPopupMenu(
+                show = longPressExpanded,
+                onDismiss = { longPressExpanded = false },
+                items = sharedMenuItems,
+                preciseClickState = pressState,
+            )
+        }
     }
 }
 
-private val CoverChipShape = SquircleShape(4.dp)
+private val CoverChipShape = RoundedCornerShape(4.dp)
 private val CoverChipBackground = Color(0x80000000)
 
 /** 封面底部角标排布：优先完整展示「播放 + 弹幕 + 时长」，放不下时整项隐去弹幕而非截成省略号。 */

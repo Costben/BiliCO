@@ -28,6 +28,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import erl.bilico.platform.LocalScreenConfig
+import erl.bilico.platform.quantizeCoverWidthPx
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -73,7 +74,8 @@ internal fun LiveRoomCard(room: LiveRoomItem, onClick: () -> Unit) {
     val screenWidthDp = LocalScreenConfig.current.screenWidthDp
     val density = LocalDensity.current
     val coverUrl = remember(room.cover, screenWidthDp, density) {
-        val widthPx = with(density) { ((screenWidthDp.dp - 34.dp) / 2).roundToPx() }
+        val raw = with(density) { ((screenWidthDp.dp - 34.dp) / 2).roundToPx() }.coerceIn(1, 640)
+        val widthPx = quantizeCoverWidthPx(raw)
         Formatters.sizedImageUrl(room.cover, widthPx, widthPx * 10 / 16)
     }
     val onlineCount = rememberOnlineRankCount(

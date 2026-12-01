@@ -22,7 +22,11 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import erl.bilico.platform.LocalScreenConfig
+import erl.bilico.platform.adaptiveGridColumns
+import erl.bilico.platform.quantizeCoverWidthPx
+import erl.bilico.platform.rememberHorizontalSafePadding
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -167,10 +171,16 @@ internal fun HotFeedSection(
     val scope = rememberCoroutineScope()
     val pullState = rememberFullPagePullToRefreshState()
     val density = LocalDensity.current
-    val screenWidthDp = LocalScreenConfig.current.screenWidthDp
+    val screenConfig = LocalScreenConfig.current
+    val screenWidthDp = screenConfig.screenWidthDp
+    val columns = adaptiveGridColumns(screenConfig, portraitColumns = FeedColumns, minCardWidthDp = 240, maxColumns = 4)
+    val safePadding = rememberHorizontalSafePadding()
+    val layoutDirection = LocalLayoutDirection.current
     val coverAspect by container.settings.feed.coverAspect.collectAsStateWithLifecycle()
-    val coverWidthPx = remember(screenWidthDp, density) {
-        with(density) { ((screenWidthDp.dp - 34.dp) / 2f).roundToPx() }.coerceAtMost(600)
+    val coverWidthPx = remember(screenWidthDp, density, columns) {
+        val totalGap = 24.dp + 10.dp * (columns - 1)
+        val raw = with(density) { ((screenWidthDp.dp - totalGap) / columns.toFloat()).roundToPx() }.coerceIn(1, 640)
+        quantizeCoverWidthPx(raw)
     }
     val coverHeightPx = remember(coverWidthPx, coverAspect) {
         (coverWidthPx / coverAspect.ratio).toInt()
@@ -209,6 +219,8 @@ internal fun HotFeedSection(
             }
     }
 
+    val rowScrollState = remember(listState) { listState.asRowScrollState() }
+    val topBar = LocalTopBarBounds.current
     FullPagePullToRefresh(
         isRefreshing = state.isRefreshing,
         onRefresh = { scope.launch { viewModel.refresh() } },
@@ -221,12 +233,12 @@ internal fun HotFeedSection(
     ) {
         LazyVerticalGrid(
             state = listState,
-            columns = GridCells.Fixed(FeedColumns),
+            columns = GridCells.Fixed(columns),
             modifier = Modifier.fillMaxSize().scrollEndHaptic(),
             contentPadding = PaddingValues(
-                start = 12.dp,
+                start = 12.dp + safePadding.calculateLeftPadding(layoutDirection),
                 top = topInset + FeedSegmentRowHeight,
-                end = 12.dp,
+                end = 12.dp + safePadding.calculateRightPadding(layoutDirection),
                 bottom = 66.dp + navBottomPadding(),
             ),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -248,9 +260,8 @@ internal fun HotFeedSection(
                 contentType = { "hot-card" },
             ) { video ->
                 val origin = rememberExpandOrigin()
-                val topBar = LocalTopBarBounds.current
                 SideEffect {
-                    origin.attachToRow(listState.asRowScrollState(), video.bvid, topBar)
+                    origin.attachToRow(rowScrollState, video.bvid, topBar)
                 }
                 FeedCard(
                     video = video,

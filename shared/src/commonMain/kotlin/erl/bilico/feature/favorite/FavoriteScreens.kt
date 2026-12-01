@@ -132,7 +132,7 @@ fun FavoriteFoldersScreen(
 }
 
 @Composable
-private fun FolderRow(folder: FavoriteFolder, onClick: () -> Unit) {
+internal fun FolderRow(folder: FavoriteFolder, onClick: () -> Unit) {
     // 收藏夹自己的封面常常是空的，优先用夹子里前几个视频的封面拼出来。
     val covers = remember(folder.coverUrls, folder.cover) {
         folder.coverUrls.ifEmpty { listOf(folder.cover) }

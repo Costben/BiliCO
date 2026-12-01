@@ -26,6 +26,7 @@ import erl.bilico.feature.video.DETAIL_BAR_HEIGHT
 import erl.bilico.feature.video.DETAIL_CONTENT_GAP
 import erl.bilico.feature.video.DetailBarGlassSurface
 import erl.bilico.feature.video.LocalDetailTopRowVisible
+import erl.bilico.feature.video.LocalStageSplitLandscape
 import erl.bilico.feature.video.VideoBarBackdrops
 import erl.bilico.feature.video.VideoDetailBar
 import erl.bilico.feature.video.rememberBarScrolled
@@ -81,7 +82,7 @@ internal fun PgcDetailSection(
     val detailLayerBackdrop = barBackdrops?.detail ?: fallbackBackdrop
     val pageBg = pageContainerColor()
     val statusBarDp = with(LocalDensity.current) { rememberStableStatusBarHeightPx().toDp() }
-    val firstRowHeight = statusBarDp + CollapsedBarHeight
+    val firstRowHeight = if (LocalStageSplitLandscape.current) statusBarDp else statusBarDp + CollapsedBarHeight
     val contentTop = firstRowHeight + DETAIL_BAR_HEIGHT + DETAIL_CONTENT_GAP
     // 与普通视频详情页一致：停在顶部或楼中楼覆盖时不启用毛玻璃。
     val barBlurActive = blurActive && replyThread.root == null && rememberBarScrolled(detailPager.currentPage, infoListState, commentListState)
@@ -163,7 +164,8 @@ internal fun PgcDetailSection(
             // 与视频详情页一致：模糊与渐隐都收在栏的下沿。
             extraHeight = 0.dp,
             topInset = firstRowHeight,
-            showTopRow = LocalDetailTopRowVisible.current,
+            showTopRow = LocalDetailTopRowVisible.current || LocalStageSplitLandscape.current,
+            fullTopBlur = LocalStageSplitLandscape.current,
         ) {
             VideoDetailBar(
                 selected = detailPager.currentPage,

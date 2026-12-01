@@ -1,14 +1,8 @@
 package erl.bilico.feature.search
 
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,8 +15,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.LazyGridScope
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -37,12 +33,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
-import erl.bilico.platform.LocalScreenConfig
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -55,7 +50,6 @@ import erl.bilico.ui.Route
 import erl.bilico.ui.RowScrollState
 import erl.bilico.ui.TopBarBounds
 import erl.bilico.ui.attachToRow
-import erl.bilico.ui.components.COUISmoothCapsuleShape
 import erl.bilico.ui.components.CouiPopupMenu
 import erl.bilico.ui.components.CoverImage
 import erl.bilico.ui.expandOrigin
@@ -65,8 +59,11 @@ import io.github.suqi8.coui.kmp.basic.Icon
 import io.github.suqi8.coui.kmp.basic.Text
 import io.github.suqi8.coui.kmp.basic.preciseClickAnchor
 import io.github.suqi8.coui.kmp.basic.rememberPreciseClickState
-import io.github.suqi8.coui.kmp.squircle.SquircleShape
+import io.github.suqi8.coui.kmp.icon.COUIIcons
+import io.github.suqi8.coui.kmp.icon.extended.More
 import io.github.suqi8.coui.kmp.theme.COUITheme
+
+private val SearchGridCoverShape = RoundedCornerShape(8.dp)
 
 /** 搜索框下方的热搜词条单元格（支持双列等宽网格与单列自适应宽度）。 */
 @Composable
@@ -77,44 +74,12 @@ internal fun HotKeywordGridCell(
     modifier: Modifier = Modifier,
     fullWidth: Boolean = true,
 ) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val isPressed by interactionSource.collectIsPressedAsState()
-    val pressScale by animateFloatAsState(
-        targetValue = if (isPressed) 0.96f else 1.0f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioNoBouncy,
-            stiffness = 438.65f,
-        ),
-        label = "hot-chip-press-scale",
-    )
-    val baseBg = COUITheme.colorScheme.surfaceContainerHigh
-    val pressedBg = remember(baseBg) {
-        Color(
-            red = (baseBg.red * 0.72f + 0.28f).coerceIn(0f, 1f),
-            green = (baseBg.green * 0.72f + 0.28f).coerceIn(0f, 1f),
-            blue = (baseBg.blue * 0.72f + 0.28f).coerceIn(0f, 1f),
-            alpha = baseBg.alpha,
-        )
-    }
-    val animatedBg by animateColorAsState(
-        targetValue = if (isPressed) pressedBg else baseBg,
-        animationSpec = tween(durationMillis = 150),
-        label = "hot-chip-bg",
-    )
     Row(
         modifier = modifier
             .height(34.dp)
-            .graphicsLayer {
-                scaleX = pressScale
-                scaleY = pressScale
-            }
-            .clip(COUISmoothCapsuleShape())
-            .background(animatedBg)
-            .clickable(
-                interactionSource = interactionSource,
-                indication = null,
-                onClick = remember(keyword, onPick) { { onPick(keyword) } },
-            )
+            .clip(CircleShape)
+            .background(COUITheme.colorScheme.surfaceContainerHigh)
+            .clickable(onClick = remember(keyword, onPick) { { onPick(keyword) } })
             .padding(horizontal = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -153,8 +118,7 @@ internal fun SearchLayoutToggleRow(
     val scheme = COUITheme.colorScheme
     Row(
         modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp),
+            .fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
@@ -166,7 +130,7 @@ internal fun SearchLayoutToggleRow(
         )
         Row(
             modifier = Modifier
-                .clip(COUISmoothCapsuleShape())
+                .clip(CircleShape)
                 .background(scheme.surfaceContainerHigh)
                 .clickable(onClick = onToggleGrid)
                 .padding(horizontal = 10.dp, vertical = 5.dp)
@@ -191,58 +155,45 @@ internal fun SearchLayoutToggleRow(
     }
 }
 
-/** 双列网格渲染搜索视频结果：复用外层 LazyColumn，保留卡片展开动画与顶部混排项。 */
-internal fun LazyListScope.searchVideoGridItems(
+/** 网格渲染搜索视频结果：直接铺进外层 LazyVerticalGrid，按单个卡片独立复用与预取。 */
+internal fun LazyGridScope.searchVideoGridItems(
     videos: List<SearchVideo>,
     keyPrefix: String,
     nav: NavState,
     rowScrollState: RowScrollState,
     topBarBounds: TopBarBounds,
     coverAspect: CoverAspect = CoverAspect.WIDE,
+    coverWidthPx: Int = 480,
+    coverHeightPx: Int = 270,
 ) {
-    val rows = videos.chunked(2)
     items(
-        items = rows,
-        key = { pair -> "${keyPrefix}_grid_${pair.first().bvid.ifBlank { pair.first().aid.toString() }}" },
-        contentType = { "search-video-grid-row" },
-    ) { pair ->
-        val rowKey = "${keyPrefix}_grid_${pair.first().bvid.ifBlank { pair.first().aid.toString() }}"
-        Row(
+        items = videos,
+        key = { "${keyPrefix}_grid_${it.bvid.ifBlank { it.aid.toString() }}" },
+        contentType = { "search-video-grid" },
+    ) { video ->
+        val itemKey = "${keyPrefix}_grid_${video.bvid.ifBlank { video.aid.toString() }}"
+        val origin = rememberExpandOrigin()
+        SideEffect {
+            origin.attachToRow(
+                listState = rowScrollState,
+                rowKey = itemKey,
+                topBar = topBarBounds,
+            )
+        }
+        SearchVideoGridCard(
+            video = video,
+            coverAspect = coverAspect,
+            coverWidthPx = coverWidthPx,
+            coverHeightPx = coverHeightPx,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            pair.forEachIndexed { index, video ->
-                val itemKey = "${index}_${video.bvid}"
-                key(itemKey) {
-                    val origin = rememberExpandOrigin()
-                    SideEffect {
-                        origin.attachToRow(
-                            listState = rowScrollState,
-                            rowKey = rowKey,
-                            topBar = topBarBounds,
-                            itemKey = itemKey,
-                        )
-                    }
-                    SearchVideoGridCard(
-                        video = video,
-                        coverAspect = coverAspect,
-                        modifier = Modifier
-                            .weight(1f)
-                            .expandOrigin(origin),
-                        onClick = {
-                            if (video.bvid.isNotBlank()) {
-                                nav.push(Route.Video(video.bvid), origin)
-                            }
-                        },
-                    )
+                .expandOrigin(origin),
+            onClick = {
+                if (video.bvid.isNotBlank()) {
+                    nav.push(Route.Video(video.bvid), origin)
                 }
-            }
-            if (pair.size == 1) {
-                Spacer(Modifier.weight(1f))
-            }
-        }
+            },
+        )
     }
 }
 
@@ -250,24 +201,20 @@ internal fun LazyListScope.searchVideoGridItems(
 private fun SearchVideoGridCard(
     video: SearchVideo,
     coverAspect: CoverAspect,
+    coverWidthPx: Int,
+    coverHeightPx: Int,
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
-    val density = LocalDensity.current
-    val screenWidthDp = LocalScreenConfig.current.screenWidthDp
-    val coverWidthPx = remember(screenWidthDp, density) {
-        with(density) { ((screenWidthDp.dp - 42.dp) / 2f).roundToPx() }.coerceIn(1, 600)
-    }
-    val coverHeightPx = remember(coverWidthPx, coverAspect) {
-        (coverWidthPx / coverAspect.ratio).toInt().coerceAtLeast(1)
-    }
     val coverUrl = remember(video.cover, coverWidthPx, coverHeightPx) {
         Formatters.sizedImageUrl(video.cover, coverWidthPx, coverHeightPx)
     }
 
     val pressState = rememberPreciseClickState()
-    var longPressMenuExpanded by remember { mutableStateOf(false) }
-    val menuItems = rememberSearchVideoMenuItems(video)
+    var menuActivated by remember(video.bvid) { mutableStateOf(false) }
+    var moreMenuExpanded by remember(video.bvid) { mutableStateOf(false) }
+    var longPressMenuExpanded by remember(video.bvid) { mutableStateOf(false) }
+    val menuItems = if (menuActivated) rememberSearchVideoMenuItems(video) else null
 
     Box(modifier = modifier) {
         Card(
@@ -276,14 +223,17 @@ private fun SearchVideoGridCard(
                 .preciseClickAnchor(pressState),
             insideMargin = PaddingValues(0.dp),
             onClick = onClick,
-            onLongPress = { longPressMenuExpanded = true },
+            onLongPress = {
+                menuActivated = true
+                longPressMenuExpanded = true
+            },
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .aspectRatio(coverAspect.ratio)
-                        .clip(SquircleShape(10.dp)),
+                        .clip(SearchGridCoverShape),
                 ) {
                     CoverImage(url = coverUrl, modifier = Modifier.fillMaxSize())
                     SearchVideoCoverBadges(playText = video.playText, durationText = video.durationText)
@@ -328,22 +278,50 @@ private fun SearchVideoGridCard(
                                 maxLines = 1,
                             )
                         }
-                        SearchVideoMoreButton(
-                            items = menuItems,
-                            buttonSize = 20.dp,
-                            iconSize = 15.dp,
-                        )
+                        Box {
+                            Box(
+                                modifier = Modifier
+                                    .size(20.dp)
+                                    .clip(androidx.compose.foundation.shape.CircleShape)
+                                    .clickable(
+                                        interactionSource = remember { MutableInteractionSource() },
+                                        indication = null,
+                                        onClick = {
+                                            menuActivated = true
+                                            moreMenuExpanded = true
+                                        },
+                                    )
+                                    .semantics { contentDescription = "更多" },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    imageVector = COUIIcons.More,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(15.dp),
+                                    tint = COUITheme.colorScheme.onSurfaceSecondary,
+                                )
+                            }
+                            if (menuItems != null) {
+                                CouiPopupMenu(
+                                    show = moreMenuExpanded,
+                                    onDismiss = { moreMenuExpanded = false },
+                                    items = menuItems,
+                                )
+                            }
+                        }
                     }
                 }
             }
         }
 
-        CouiPopupMenu(
-            show = longPressMenuExpanded,
-            onDismiss = { longPressMenuExpanded = false },
-            items = menuItems,
-            preciseClickState = pressState,
-        )
+        if (menuItems != null) {
+            CouiPopupMenu(
+                show = longPressMenuExpanded,
+                onDismiss = { longPressMenuExpanded = false },
+                items = menuItems,
+                preciseClickState = pressState,
+            )
+        }
     }
 }
 

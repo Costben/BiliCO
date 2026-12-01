@@ -6,11 +6,14 @@ import androidx.compose.foundation.gestures.scrollable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.overscroll
@@ -22,11 +25,17 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import erl.bilico.data.settings.MeLandscapeSection
+import erl.bilico.platform.LocalScreenConfig
+import erl.bilico.platform.rememberHorizontalSafePadding
+import erl.bilico.platform.rememberSingleColumnHorizontalPadding
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import erl.bilico.di.AppContainer
@@ -89,6 +98,16 @@ fun MeScreen(
     val scope = rememberCoroutineScope()
     var confirmLogout by remember { mutableStateOf(false) }
     var switchAccounts by remember { mutableStateOf(false) }
+    var customizeExpandedOpen by remember { mutableStateOf(false) }
+    var focusedSectionId by rememberSaveable { mutableStateOf<String?>(null) }
+    val expandedSectionIds by container.settings.meLandscapeSections.collectAsStateWithLifecycle()
+    val isLandscape = LocalScreenConfig.current.isLandscape
+    val focusedSection = remember(focusedSectionId) { focusedSectionId?.let(MeLandscapeSection::fromId) }
+    val rightListState = rememberLazyListState()
+    LaunchedEffect(focusedSectionId) {
+        if (isLandscape) rightListState.scrollToItem(0)
+    }
+
     val fallbackOverscroll = rememberOverscrollEffect()
     val fallbackScrollState = rememberScrollableState { 0f }
     val fitsInViewport = !listState.canScrollForward && !listState.canScrollBackward
@@ -101,48 +120,34 @@ fun MeScreen(
         }
     }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .overscroll(fallbackOverscroll)
-            .scrollable(
-                state = fallbackScrollState,
-                orientation = Orientation.Vertical,
-                enabled = fitsInViewport,
-                overscrollEffect = fallbackOverscroll,
-            ),
-    ) {
-        LazyColumn(
-            state = listState,
-            modifier = Modifier.fillMaxSize().scrollEndHaptic(),
-            contentPadding = PaddingValues(
-                start = 12.dp,
-                top = topInset + 12.dp,
-                end = 12.dp,
-                bottom = 112.dp + navBottomPadding(),
-            ),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            if (current == null) {
-                // 登录态为空但名册里还有号时，切换入口不能跟着消失，否则只剩扫码一条路。
-                if (sessions.isNotEmpty()) {
-                    item(key = "account-switch") {
-                        Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            cornerRadius = CardDefaults.GroupCornerRadius,
-                            insideMargin = PaddingValues(0.dp),
-                            weight = CardDefaults.GroupWeight,
-                        ) {
-                            EntryRow(
-                                title = "切换账号",
-                                icon = MeSwitchAccountIcon,
-                                palette = MeIconPalette.Blue,
-                                position = CardListPosition.None,
-                                onClick = { switchAccounts = true },
-                            )
-                        }
+    fun selectOrOpen(section: MeLandscapeSection, fallbackRoute: Route) {
+        if (!isLandscape) {
+            nav.push(fallbackRoute)
+            return
+        }
+        focusedSectionId = if (focusedSectionId == section.id) null else section.id
+    }
+
+    fun LazyListScope.meMenuItems() {
+        if (current == null) {
+            if (sessions.isNotEmpty()) {
+                item(key = "account-switch") {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        cornerRadius = CardDefaults.GroupCornerRadius,
+                        insideMargin = PaddingValues(0.dp),
+                        weight = CardDefaults.GroupWeight,
+                    ) {
+                        EntryRow(
+                            title = "切换账号",
+                            icon = MeSwitchAccountIcon,
+                            palette = MeIconPalette.Blue,
+                            position = CardListPosition.None,
+                            onClick = { switchAccounts = true },
+                        )
                     }
                 }
+            }
             item(key = "login") {
                 LoginSection(
                     container = container,
@@ -171,30 +176,34 @@ fun MeScreen(
                     icon = MeHistoryIcon,
                     palette = MeIconPalette.Blue,
                     position = CardListPosition.Head,
-                    onClick = { nav.push(Route.History) },
+                    statusText = if (isLandscape && focusedSection == MeLandscapeSection.HISTORY) "当前" else null,
+                    onClick = { selectOrOpen(MeLandscapeSection.HISTORY, Route.History) },
                 )
                 EntryRow(
                     title = "消息",
                     icon = MeMessageIcon,
                     palette = MeIconPalette.Green,
                     position = CardListPosition.Middle,
-                    statusText = unread.total.takeIf { it > 0 }?.toString(),
+                    statusText = unread.total.takeIf { it > 0 }?.toString()
+                        ?: if (isLandscape && focusedSection == MeLandscapeSection.MESSAGES) "当前" else null,
                     showRedDot = unread.total > 0,
-                    onClick = { nav.push(Route.Messages) },
+                    onClick = { selectOrOpen(MeLandscapeSection.MESSAGES, Route.Messages) },
                 )
                 EntryRow(
                     title = "收藏夹",
                     icon = MeFavoritesIcon,
                     palette = MeIconPalette.Yellow,
                     position = CardListPosition.Middle,
-                    onClick = { nav.push(Route.Favorites) },
+                    statusText = if (isLandscape && focusedSection == MeLandscapeSection.FAVORITES) "当前" else null,
+                    onClick = { selectOrOpen(MeLandscapeSection.FAVORITES, Route.Favorites) },
                 )
                 EntryRow(
                     title = "稍后再看",
                     icon = MeWatchLaterIcon,
                     palette = MeIconPalette.Orange,
                     position = CardListPosition.Middle,
-                    onClick = { nav.push(Route.WatchLater) },
+                    statusText = if (isLandscape && focusedSection == MeLandscapeSection.WATCH_LATER) "当前" else null,
+                    onClick = { selectOrOpen(MeLandscapeSection.WATCH_LATER, Route.WatchLater) },
                 )
                 EntryRow(
                     title = "离线缓存",
@@ -208,21 +217,23 @@ fun MeScreen(
                             progress = activeDownloadProgress,
                         )
                     },
-                    onClick = { nav.push(Route.Downloads) },
+                    onClick = { selectOrOpen(MeLandscapeSection.DOWNLOADS, Route.Downloads) },
                 )
                 EntryRow(
                     title = "追番",
                     icon = MeBangumiIcon,
                     palette = MeIconPalette.Yellow,
                     position = CardListPosition.Middle,
-                    onClick = { nav.push(Route.BangumiFollow) },
+                    statusText = if (isLandscape && focusedSection == MeLandscapeSection.BANGUMI) "当前" else null,
+                    onClick = { selectOrOpen(MeLandscapeSection.BANGUMI, Route.BangumiFollow) },
                 )
                 EntryRow(
                     title = "关注",
                     icon = MeFollowIcon,
                     palette = MeIconPalette.Blue,
                     position = CardListPosition.Middle,
-                    onClick = { nav.push(Route.Following) },
+                    statusText = if (isLandscape && focusedSection == MeLandscapeSection.FOLLOWING) "当前" else null,
+                    onClick = { selectOrOpen(MeLandscapeSection.FOLLOWING, Route.Following) },
                 )
                 EntryRow(
                     title = "设置",
@@ -259,7 +270,77 @@ fun MeScreen(
                 }
             }
         }
+    }
+
+    if (isLandscape) {
+        val safePadding = rememberHorizontalSafePadding()
+        val layoutDirection = LocalLayoutDirection.current
+        Row(Modifier.fillMaxSize()) {
+            LazyColumn(
+                state = listState,
+                modifier = Modifier
+                    .weight(0.36f)
+                    .fillMaxHeight()
+                    .scrollEndHaptic(),
+                contentPadding = PaddingValues(
+                    start = 12.dp + safePadding.calculateLeftPadding(layoutDirection),
+                    top = topInset + 12.dp,
+                    end = 6.dp,
+                    bottom = 112.dp + navBottomPadding(),
+                ),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                meMenuItems()
+            }
+            MeLandscapeRightPane(
+                container = container,
+                nav = nav,
+                loggedInMid = current?.mid,
+                topInset = topInset,
+                rightListState = rightListState,
+                focusedSection = focusedSection,
+                expandedSectionIds = expandedSectionIds,
+                onClearFocus = { focusedSectionId = null },
+                onOpenCustomize = { customizeExpandedOpen = true },
+                modifier = Modifier.weight(0.64f),
+            )
         }
+    } else {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .overscroll(fallbackOverscroll)
+                .scrollable(
+                    state = fallbackScrollState,
+                    orientation = Orientation.Vertical,
+                    enabled = fitsInViewport,
+                    overscrollEffect = fallbackOverscroll,
+                ),
+        ) {
+            val horizontalPadding = rememberSingleColumnHorizontalPadding()
+            val layoutDirection = LocalLayoutDirection.current
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxSize().scrollEndHaptic(),
+                contentPadding = PaddingValues(
+                    start = horizontalPadding.calculateLeftPadding(layoutDirection),
+                    top = topInset + 12.dp,
+                    end = horizontalPadding.calculateRightPadding(layoutDirection),
+                    bottom = 112.dp + navBottomPadding(),
+                ),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                meMenuItems()
+            }
+        }
+    }
+
+    if (customizeExpandedOpen) {
+        MeLandscapeDefaultExpandDialog(
+            enabledIds = expandedSectionIds,
+            onToggle = container.settings::toggleMeLandscapeSection,
+            onDismiss = { customizeExpandedOpen = false },
+        )
     }
 
     if (switchAccounts) {

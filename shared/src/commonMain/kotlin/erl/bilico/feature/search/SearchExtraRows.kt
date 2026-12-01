@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.key
@@ -46,13 +47,14 @@ import erl.bilico.ui.expandOrigin
 import erl.bilico.ui.rememberExpandOrigin
 import io.github.suqi8.coui.kmp.basic.Card
 import io.github.suqi8.coui.kmp.basic.Text
-import io.github.suqi8.coui.kmp.squircle.SquircleShape
 import io.github.suqi8.coui.kmp.theme.COUITheme
 
 private val PgcCoverWidth = 90.dp
 private val PgcCoverHeight = 120.dp
 private val LiveCoverWidth = 144.dp
 private val LiveCoverHeight = LiveCoverWidth * 9f / 16f
+private val ExtraRowThumbShape = RoundedCornerShape(8.dp)
+private val ExtraRowBadgeShape = RoundedCornerShape(4.dp)
 
 @Composable
 internal fun SearchAllPgcStrip(
@@ -61,7 +63,7 @@ internal fun SearchAllPgcStrip(
 ) {
     LazyRow(
         modifier = Modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(horizontal = 16.dp),
+        contentPadding = PaddingValues(0.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         items(
@@ -101,7 +103,7 @@ internal fun SearchPgcRow(
                 modifier = Modifier
                     .width(PgcCoverWidth)
                     .height(PgcCoverHeight)
-                    .clip(SquircleShape(8.dp))
+                    .clip(ExtraRowThumbShape)
                     .background(COUITheme.colorScheme.surfaceContainerHigh),
             ) {
                 CoverImage(url = coverUrl, modifier = Modifier.fillMaxSize())
@@ -111,7 +113,7 @@ internal fun SearchPgcRow(
                         modifier = Modifier
                             .align(Alignment.TopEnd)
                             .padding(4.dp)
-                            .clip(SquircleShape(4.dp))
+                            .clip(ExtraRowBadgeShape)
                             .background(Color(0xB3000000))
                             .padding(horizontal = 4.dp, vertical = 1.dp),
                         fontSize = 10.sp,
@@ -219,7 +221,7 @@ internal fun SearchLiveRow(
                 modifier = Modifier
                     .width(LiveCoverWidth)
                     .height(LiveCoverHeight)
-                    .clip(SquircleShape(8.dp))
+                    .clip(ExtraRowThumbShape)
                     .background(COUITheme.colorScheme.surfaceContainerHigh),
             ) {
                 CoverImage(url = coverUrl, modifier = Modifier.fillMaxSize())
@@ -229,7 +231,7 @@ internal fun SearchLiveRow(
                         modifier = Modifier
                             .align(Alignment.BottomStart)
                             .padding(4.dp)
-                            .clip(SquircleShape(4.dp))
+                            .clip(ExtraRowBadgeShape)
                             .background(Color(0xB3000000))
                             .padding(horizontal = 4.dp, vertical = 1.dp),
                         fontSize = 10.sp,
@@ -244,7 +246,7 @@ internal fun SearchLiveRow(
                         modifier = Modifier
                             .align(Alignment.BottomEnd)
                             .padding(4.dp)
-                            .clip(SquircleShape(4.dp))
+                            .clip(ExtraRowBadgeShape)
                             .background(Color(0xB3000000))
                             .padding(horizontal = 4.dp, vertical = 1.dp),
                         fontSize = 10.sp,
@@ -402,14 +404,14 @@ private fun UserRecentVideoCard(
 
     Column(
         modifier = modifier
-            .clip(SquircleShape(8.dp))
+            .clip(ExtraRowThumbShape)
             .clickable(onClick = onClick),
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(16f / 9f)
-                .clip(SquircleShape(8.dp))
+                .clip(ExtraRowThumbShape)
                 .background(COUITheme.colorScheme.surfaceContainerHigh),
         ) {
             CoverImage(url = coverUrl, modifier = Modifier.fillMaxSize())

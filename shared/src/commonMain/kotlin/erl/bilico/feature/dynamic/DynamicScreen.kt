@@ -15,12 +15,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
+import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
+import androidx.compose.foundation.lazy.staggeredgrid.items
+import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.runtime.Composable
@@ -38,7 +40,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import erl.bilico.platform.LocalPlatformContext
+import erl.bilico.platform.LocalScreenConfig
+import erl.bilico.platform.WideScreenMinWidthDp
+import erl.bilico.platform.adaptiveGridColumns
+import erl.bilico.platform.rememberHorizontalSafePadding
+import erl.bilico.platform.rememberSingleColumnHorizontalPadding
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -85,8 +93,8 @@ import io.github.suqi8.coui.kmp.utils.scrollEndHaptic
 import kotlinx.coroutines.launch
 
 class DynamicScrollStates(
-    val all: LazyListState,
-    val video: LazyListState,
+    val all: LazyStaggeredGridState,
+    val video: LazyStaggeredGridState,
     val live: LazyGridState,
 ) {
     internal fun scrollPxFor(filter: DynamicFilter): Float = when (filter) {
@@ -98,8 +106,8 @@ class DynamicScrollStates(
 
 @Composable
 fun rememberDynamicScrollStates(): DynamicScrollStates {
-    val all = rememberLazyListState()
-    val video = rememberLazyListState()
+    val all = rememberLazyStaggeredGridState()
+    val video = rememberLazyStaggeredGridState()
     val live = rememberLazyGridState()
     return remember(all, video, live) { DynamicScrollStates(all, video, live) }
 }
@@ -120,6 +128,21 @@ fun DynamicScreen(
     val loggedIn = account != null
     val currentMid = account?.mid ?: container.session.mid()
     val context = LocalPlatformContext.current
+    val screenConfig = LocalScreenConfig.current
+    val foldableMode by container.settings.foldableMode.collectAsStateWithLifecycle()
+    val generalColumns by container.settings.feed.dynamicColumns.collectAsStateWithLifecycle()
+    val foldableColumns by container.settings.feed.foldableDynamicColumns.collectAsStateWithLifecycle()
+    val preferredColumns = if (foldableMode && screenConfig.maxScreenWidthDp >= WideScreenMinWidthDp) {
+        foldableColumns
+    } else {
+        generalColumns
+    }
+    val columns = adaptiveGridColumns(
+        screenConfig = screenConfig,
+        portraitColumns = preferredColumns,
+        minCardWidthDp = if (preferredColumns <= 1) 420 else 320,
+        maxColumns = 4,
+    )
     var viewer by remember { mutableStateOf<Pair<List<DynamicImage>, Int>?>(null) }
     val onWatchLater = rememberDynamicWatchLater(container)
 
@@ -155,7 +178,7 @@ fun DynamicScreen(
         HorizontalPager(
             state = pagerState,
             modifier = Modifier.fillMaxSize(),
-            beyondViewportPageCount = 1,
+            beyondViewportPageCount = 0,
             key = { DynamicFilters[it].second },
         ) { page ->
             val filter = DynamicFilters[page].first
@@ -186,6 +209,7 @@ fun DynamicScreen(
                         blocks = blocks,
                         viewModel = viewModel,
                         listState = tabListState,
+                        columns = columns,
                         topInset = topInset,
                         active = pagerState.settledPage == page,
                         onCollapse = onCollapse,
@@ -289,7 +313,8 @@ private fun DynamicContent(
     state: DynamicUiState,
     blocks: erl.bilico.data.repository.BlockSnapshot,
     viewModel: DynamicViewModel,
-    listState: LazyListState,
+    listState: LazyStaggeredGridState,
+    columns: Int,
     topInset: Dp,
     active: Boolean,
     onCollapse: (Float) -> Unit,
@@ -316,7 +341,7 @@ private fun DynamicContent(
         snapshotFlow {
             val first = listState.layoutInfo.visibleItemsInfo.firstOrNull()
             if (first == null || first.index > 0) titleHeightPx
-            else (-first.offset).toFloat().coerceIn(0f, titleHeightPx)
+            else (-first.offset.y).toFloat().coerceIn(0f, titleHeightPx)
         }
             .distinctUntilChanged()
             .collect(onCollapse)
@@ -370,6 +395,10 @@ private fun DynamicContent(
     }
 
     val rowScrollState = remember(listState) { listState.asRowScrollState() }
+    val imageOriginScope = rememberImageOriginScope(listState)
+    androidx.compose.runtime.CompositionLocalProvider(
+        LocalImageOriginScope provides imageOriginScope,
+    ) {
     Box(Modifier.fillMaxSize()) {
         FullPagePullToRefresh(
             isRefreshing = state.isRefreshing,
@@ -382,22 +411,36 @@ private fun DynamicContent(
             refreshTexts = FullPageRefreshTexts,
             completeHoldDurationMillis = FullPageRefreshHoldMillis,
         ) {
-            LazyColumn(
+            val gridSpacing = if (columns >= 3) 8.dp else 10.dp
+            val horizontalPadding = if (columns <= 1) {
+                rememberSingleColumnHorizontalPadding()
+            } else {
+                val safe = rememberHorizontalSafePadding()
+                val dir = LocalLayoutDirection.current
+                PaddingValues(
+                    start = safe.calculateLeftPadding(dir) + 12.dp,
+                    end = safe.calculateRightPadding(dir) + 12.dp,
+                )
+            }
+            val layoutDirection = LocalLayoutDirection.current
+            LazyVerticalStaggeredGrid(
+                columns = StaggeredGridCells.Fixed(columns),
                 state = listState,
                 modifier = Modifier
                     .fillMaxSize()
                     .scrollEndHaptic()
                     .graphicsLayer { alpha = listAlpha.value },
                 contentPadding = PaddingValues(
-                    start = 12.dp,
+                    start = horizontalPadding.calculateLeftPadding(layoutDirection),
                     top = segmentTop + FeedSegmentRowHeight,
-                    end = 12.dp,
+                    end = horizontalPadding.calculateRightPadding(layoutDirection),
                     bottom = 66.dp + navBottomPadding(),
                 ),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(gridSpacing),
+                verticalItemSpacing = 8.dp,
             ) {
                 if (shown.items.isEmpty()) {
-                    item(key = "state") {
+                    item(key = "state", span = StaggeredGridItemSpan.FullLine) {
                         when {
                             state.isInitialLoading -> LoadingState()
                             state.error != null -> ErrorState(state.error.orEmpty()) {
@@ -413,7 +456,6 @@ private fun DynamicContent(
                 val olderItems = shown.items.drop(inserted).filter { blocks.shouldShowDynamic(it) }
                 val card: @Composable (DynamicItemUi) -> Unit = { item ->
                     androidx.compose.runtime.CompositionLocalProvider(
-                        LocalImageOriginScope provides rememberImageOriginScope(listState),
                         LocalImageOriginRowKey provides item.id,
                     ) {
                         DynamicCard(
@@ -441,7 +483,7 @@ private fun DynamicContent(
                 ) { card(it) }
 
                 if (inserted in 1 until shown.items.size) {
-                    item(key = RefreshDividerKey) {
+                    item(key = RefreshDividerKey, span = StaggeredGridItemSpan.FullLine) {
                         RefreshDivider(
                             onBackToTop = {
                                 viewModel.refresh()
@@ -458,7 +500,7 @@ private fun DynamicContent(
                 ) { card(it) }
 
                 if (shown.items.isNotEmpty()) {
-                    item(key = "footer") {
+                    item(key = "footer", span = StaggeredGridItemSpan.FullLine) {
                         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                             if (state.isLoadingMore) {
                                 LoadingState()
@@ -475,7 +517,7 @@ private fun DynamicContent(
                 }
             }
         }
-
+    }
     }
 }
 

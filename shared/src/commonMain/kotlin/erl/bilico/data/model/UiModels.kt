@@ -1,6 +1,7 @@
 package erl.bilico.data.model
 
 /** 推荐流卡片所需的字段，UI 不直接消费接口模型。 */
+@kotlinx.serialization.Serializable
 data class FeedDislikeReason(
     val id: Int,
     val name: String,
@@ -8,6 +9,7 @@ data class FeedDislikeReason(
     val isFeedback: Boolean = false,
 )
 
+@kotlinx.serialization.Serializable
 data class FeedVideo(
     val bvid: String,
     val aid: Long,

@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -22,7 +23,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.layout.ContentScale
+import coil3.compose.AsyncImage
 import erl.bilico.platform.LocalScreenConfig
+import erl.bilico.platform.quantizeCoverWidthPx
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -41,9 +44,22 @@ import io.github.suqi8.coui.kmp.basic.Text
 import io.github.suqi8.coui.kmp.squircle.SquircleShape
 import io.github.suqi8.coui.kmp.theme.COUITheme
 
-/** 卡片内可用宽度：屏宽减去列表留白（24dp）与卡片内边距（28dp）。 */
+private val MediaGridThumbShape = RoundedCornerShape(6.dp)
+private val MediaSingleShape = SquircleShape(8.dp)
+
+/**
+ * 卡片内可用宽度：横屏平板在动态瀑布流（双列）和动态详情页（左栏）均约占半屏，
+ * 对齐两侧宽度基准即可让九宫格直接命中 Coil 同尺寸内存缓存，打开详情免重复解码。
+ */
 @Composable
-internal fun cardContentWidthDp(): Dp = LocalScreenConfig.current.screenWidthDp.dp - 52.dp
+internal fun cardContentWidthDp(): Dp {
+    val cfg = LocalScreenConfig.current
+    return if (cfg.isLandscape && cfg.screenWidthDp >= 720) {
+        ((cfg.screenWidthDp - 48) / 2f - 28f).coerceAtLeast(240f).dp
+    } else {
+        (cfg.screenWidthDp - 52).coerceAtLeast(200).dp
+    }
+}
 
 /**
  * 开播动态：封面右上角是「高能观众(N)」与「直播中」，左下角是分区名，封面下面是直播间标题。
@@ -58,7 +74,7 @@ internal fun DynamicLiveCardView(
     val density = LocalDensity.current
     val contentWidth = cardContentWidthDp()
     val widthPx = remember(density, contentWidth) {
-        with(density) { contentWidth.roundToPx() }
+        quantizeCoverWidthPx(with(density) { contentWidth.roundToPx() }.coerceIn(1, 1080))
     }
     val coverUrl = remember(live.cover, widthPx) {
         Formatters.sizedImageUrl(live.cover, widthPx, widthPx * 9 / 16)
@@ -74,7 +90,6 @@ internal fun DynamicLiveCardView(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(SquircleShape(10.dp))
             .clickable(onClick = onClick),
     ) {
         Box(
@@ -193,7 +208,7 @@ internal fun OpusImagePlaceholder(modifier: Modifier = Modifier) {
                         modifier = Modifier
                             .weight(1f)
                             .aspectRatio(1f)
-                            .clip(SquircleShape(6.dp))
+                            .clip(MediaGridThumbShape)
                             .background(cell),
                     )
                 }
@@ -221,6 +236,7 @@ internal fun DynamicImageGrid(
 ) {
     val density = LocalDensity.current
     val contentWidth = cardContentWidthDp()
+    val cellBg = COUITheme.colorScheme.surfaceContainerHigh
 
     if (images.size == 1) {
         val image = images.first()
@@ -229,9 +245,11 @@ internal fun DynamicImageGrid(
         } else {
             4f / 3f
         }
-        val singleWidthDp = (contentWidth * 0.68f).coerceAtLeast(160.dp)
+        val singleWidthDp = remember(contentWidth) {
+            (contentWidth * 0.68f).coerceAtLeast(160.dp).coerceAtMost(contentWidth)
+        }
         val singleWidthPx = remember(density, singleWidthDp) {
-            with(density) { singleWidthDp.roundToPx() }
+            quantizeCoverWidthPx(with(density) { singleWidthDp.roundToPx() })
         }
         val url = remember(image.url, singleWidthPx) {
             Formatters.widthImageUrl(image.url, singleWidthPx)
@@ -247,13 +265,15 @@ internal fun DynamicImageGrid(
                 .width(singleWidthDp)
                 .aspectRatio(ratio)
                 .imageOrigin(url = keyUrl, cornerRadius = 8.dp, aspect = trueAspect, model = url)
-                .clip(SquircleShape(8.dp))
+                .clip(MediaSingleShape)
+                .background(cellBg)
                 .clickable { onOpenImage(images, 0) },
         ) {
-            LoadingImage(
-                url = url,
-                modifier = Modifier.fillMaxSize(),
+            AsyncImage(
+                model = url,
+                contentDescription = null,
                 contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
             )
         }
         return
@@ -261,7 +281,9 @@ internal fun DynamicImageGrid(
 
     val columns = if (images.size == 2 || images.size == 4) 2 else 3
     val cellPx = remember(density, columns, contentWidth) {
-        with(density) { ((contentWidth - 8.dp) / columns).roundToPx() }
+        quantizeCoverWidthPx(
+            with(density) { ((contentWidth - 8.dp) / columns).roundToPx().coerceAtLeast(1) },
+        )
     }
 
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -286,13 +308,15 @@ internal fun DynamicImageGrid(
                             .weight(1f)
                             .aspectRatio(1f)
                             .imageOrigin(url = keyUrl, cornerRadius = 6.dp, aspect = trueAspect, model = url)
-                            .clip(SquircleShape(6.dp))
+                            .clip(MediaGridThumbShape)
+                            .background(cellBg)
                             .clickable(onClick = onClick),
                     ) {
-                        LoadingImage(
-                            url = url,
-                            modifier = Modifier.fillMaxSize(),
+                        AsyncImage(
+                            model = url,
+                            contentDescription = null,
                             contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
                         )
                     }
                 }
