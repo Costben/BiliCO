@@ -35,8 +35,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import erl.bilico.platform.LocalScreenConfig
+import erl.bilico.platform.adaptiveGridColumns
+import erl.bilico.platform.rememberHorizontalSafePadding
+import erl.bilico.platform.rememberSingleColumnHorizontalPadding
 import erl.bilico.ui.BlurEffectsEnabled
 import erl.bilico.ui.PinnedBarDensity
 import erl.bilico.ui.glassBarContentTop
@@ -105,6 +110,8 @@ fun SecondaryPage(
                 .background(pageColor)
         ) {
             val list: @Composable () -> Unit = {
+                val horizontalPadding = rememberSingleColumnHorizontalPadding()
+                val direction = LocalLayoutDirection.current
                 LazyColumn(
                     state = listState,
                     modifier = Modifier
@@ -112,9 +119,9 @@ fun SecondaryPage(
                         .nestedScroll(scrollBehavior.nestedScrollConnection)
                         .scrollEndHaptic(),
                     contentPadding = PaddingValues(
-                        start = 12.dp,
+                        start = horizontalPadding.calculateLeftPadding(direction),
                         top = contentTop,
-                        end = 12.dp,
+                        end = horizontalPadding.calculateRightPadding(direction),
                         bottom = contentBottomPadding ?: defaultBottomPadding,
                     ),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -189,17 +196,20 @@ fun SecondaryGridPage(
                 .layerBackdropIf(BlurEffectsEnabled, backdrop)
                 .background(pageColor)
         ) {
+            val gridColumns = adaptiveGridColumns(LocalScreenConfig.current, portraitColumns = 2, minCardWidthDp = 180)
+            val safePadding = rememberHorizontalSafePadding()
+            val direction = LocalLayoutDirection.current
             LazyVerticalGrid(
                 state = gridState,
-                columns = GridCells.Fixed(2),
+                columns = GridCells.Fixed(gridColumns),
                 modifier = Modifier
                     .fillMaxSize()
                     .nestedScroll(scrollBehavior.nestedScrollConnection)
                     .scrollEndHaptic(),
                 contentPadding = PaddingValues(
-                    start = 12.dp,
+                    start = 12.dp + safePadding.calculateLeftPadding(direction),
                     top = glassBarContentTop(topBarHeight, 10.dp),
-                    end = 12.dp,
+                    end = 12.dp + safePadding.calculateRightPadding(direction),
                     bottom = 24.dp + navBottomPadding(),
                 ),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),

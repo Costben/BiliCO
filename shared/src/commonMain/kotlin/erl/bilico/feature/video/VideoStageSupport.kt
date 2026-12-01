@@ -133,6 +133,8 @@ internal val LocalDetailBottomShiftPx = staticCompositionLocalOf<() -> Float> { 
 
 internal val LocalDetailTopRowVisible = staticCompositionLocalOf { false }
 
+internal val LocalStageSplitLandscape = staticCompositionLocalOf { false }
+
 @Composable
 internal fun BoxScope.CollapsedBarSlot(
     visible: Boolean,
@@ -235,6 +237,7 @@ internal fun StageOrientationTransitionEffect(
     fullscreen: Boolean,
     portraitStage: Boolean,
     screenLocked: Boolean,
+    allowLandscape: Boolean,
     progress: Animatable<Float, AnimationVector1D>,
     angle: Animatable<Float, AnimationVector1D>,
     frameHolder: StageFrameHolder,
@@ -245,19 +248,32 @@ internal fun StageOrientationTransitionEffect(
     onSystemBarsVisible: (Boolean) -> Unit,
     onSyncStatusBar: () -> Unit,
 ) {
-    LaunchedEffect(fullscreen, portraitStage, screenLocked, context) {
+    val nonFullscreenOrientation = if (allowLandscape) {
+        PlatformOrientation.Unspecified
+    } else {
+        PlatformOrientation.Portrait
+    }
+    val stagePortrait = fullscreen && portraitStage
+    LaunchedEffect(fullscreen, stagePortrait, screenLocked, allowLandscape, context) {
         if (fullscreen && screenLocked) return@LaunchedEffect
-        if (useNativeFullscreenRotation && !portraitStage) {
+        if (useNativeFullscreenRotation && (!fullscreen || !stagePortrait)) {
             if (fullscreen) {
-                val targetDegrees = sideDegrees()
-                angle.snapTo(targetDegrees)
+                val targetOrientation = currentWindowLandscapeOrientation(context)
+                    ?.takeIf { windowLandscape() }
+                    ?: degreesToLandscapeOrientation(sideDegrees())
+                angle.snapTo(if (targetOrientation == PlatformOrientation.LandscapeLeft) -90f else 90f)
                 progress.snapTo(0f)
                 onSystemBarsVisible(false)
-                setScreenOrientation(context, degreesToLandscapeOrientation(targetDegrees))
+                setScreenOrientation(context, targetOrientation)
             } else {
                 angle.snapTo(0f)
                 progress.snapTo(0f)
-                setScreenOrientation(context, PlatformOrientation.Portrait)
+                setScreenOrientation(context, nonFullscreenOrientation)
+                if (!allowLandscape && windowLandscape()) {
+                    withTimeoutOrNull(ORIENTATION_SETTLE_TIMEOUT_MS) {
+                        snapshotFlow { windowLandscape() }.first { !it }
+                    }
+                }
                 onSystemBarsVisible(true)
                 onSyncStatusBar()
             }
@@ -265,7 +281,7 @@ internal fun StageOrientationTransitionEffect(
         }
         if (fullscreen) {
             onSystemBarsVisible(false)
-            if (portraitStage) {
+            if (stagePortrait) {
                 angle.snapTo(0f)
                 if (windowLandscape()) {
                     setScreenOrientation(context, PlatformOrientation.Portrait)
@@ -295,21 +311,26 @@ internal fun StageOrientationTransitionEffect(
                 )
                 setScreenOrientation(context, degreesToLandscapeOrientation(angle.value))
             } else {
+                val activeOrientation = currentWindowLandscapeOrientation(context)
+                    ?: degreesToLandscapeOrientation(angle.value)
+                angle.snapTo(if (activeOrientation == PlatformOrientation.LandscapeLeft) -90f else 90f)
                 progress.snapTo(1f)
-                setScreenOrientation(context, degreesToLandscapeOrientation(angle.value))
+                setScreenOrientation(context, activeOrientation)
             }
         } else {
             if (windowLandscape()) {
                 angle.snapTo(if (portraitStage) 0f else angle.value)
-                progress.snapTo(1f)
-                setScreenOrientation(context, PlatformOrientation.Portrait)
-                withTimeoutOrNull(ORIENTATION_SETTLE_TIMEOUT_MS) {
-                    snapshotFlow { windowLandscape() }.first { !it }
+                progress.snapTo(if (allowLandscape) 0f else 1f)
+                setScreenOrientation(context, nonFullscreenOrientation)
+                if (!allowLandscape) {
+                    withTimeoutOrNull(ORIENTATION_SETTLE_TIMEOUT_MS) {
+                        snapshotFlow { windowLandscape() }.first { !it }
+                    }
+                    repeat(2) { withFrameNanos { } }
                 }
-                repeat(2) { withFrameNanos { } }
             } else {
                 if (portraitStage) angle.snapTo(0f)
-                setScreenOrientation(context, PlatformOrientation.Portrait)
+                setScreenOrientation(context, nonFullscreenOrientation)
             }
             var barsShown = false
             progress.animateTo(0f, tween(COLOROS_VIDEO_ROTATE_DURATION_MS, easing = ColorOSMoveEase)) {
@@ -327,10 +348,13 @@ internal fun StageOrientationTransitionEffect(
 private const val SYSTEM_BARS_REVEAL_PROGRESS = 0.5f
 
 @Composable
-internal fun StageWindowAttributesEffect(context: PlatformContext) {
-    DisposableEffect(context) {
+internal fun StageWindowAttributesEffect(
+    context: PlatformContext,
+    allowLandscape: Boolean,
+) {
+    DisposableEffect(context, allowLandscape) {
         onDispose {
-            setScreenOrientation(context, PlatformOrientation.Portrait)
+            setScreenOrientation(context, if (allowLandscape) PlatformOrientation.Unspecified else PlatformOrientation.Portrait)
         }
     }
 }
@@ -344,11 +368,7 @@ private class SolidColorBackdrop(private val color: Color) : Backdrop {
         downscaleFactor: Int,
     ) {
         val margin = maxOf(size.width, size.height) * 2f + 256f
-        drawRect(
-            color = color,
-            topLeft = Offset(-margin, -margin),
-            size = Size(size.width + margin * 2f, size.height + margin * 2f),
-        )
+        drawRect(color, Offset(-margin, -margin), Size(size.width + margin * 2f, size.height + margin * 2f))
     }
 }
 

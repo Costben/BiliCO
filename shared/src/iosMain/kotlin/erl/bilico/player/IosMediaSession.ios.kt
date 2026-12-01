@@ -1,8 +1,6 @@
 package erl.bilico.player
 
-import erl.bilico.data.network.BILI_USER_AGENT
 import erl.bilico.platform.PlatformContext
-import erl.bilico.platform.dlFileUriToPath
 import erl.bilico.platform.logDebug
 import erl.bilico.platform.logWarn
 import kotlinx.cinterop.BetaInteropApi
@@ -44,11 +42,10 @@ internal object IosMediaSession {
     private var pipDelegate: PipDelegate? = null
     private var pipActive = false
     private var pipStarting = false
+    private var pipStopping = false
     private var autoPipAllowed = false
 
-    private var cachedArtworkUrl: String = ""
-    private var cachedArtwork: MPMediaItemArtwork? = null
-    private var loadingArtworkUrl: String = ""
+    private val artworkCache = IosArtworkCache()
     private var refreshTimer: NSTimer? = null
 
     private inline fun runOnMain(crossinline block: () -> Unit) {
@@ -75,30 +72,41 @@ internal object IosMediaSession {
 
     fun isPipActiveOrStarting(): Boolean = pipActive || pipStarting
 
+    private fun isPipSessionLive(): Boolean =
+        pipActive || pipStarting || pipStopping || pipController?.isPictureInPictureActive() == true
+
     fun isTransitioningToBackground(): Boolean = transitioningToBackground
 
     fun attachPlayerLayer(player: BiliPlayer, layer: AVPlayerLayer) {
         install()
         runOnMain {
             if (activeLayer === layer && activePlayer === player) {
-                syncAutoPipFlag()
+                if (!isPipSessionLive() && UIApplication.sharedApplication.applicationState == UIApplicationState.UIApplicationStateActive) {
+                    syncAutoPipFlag()
+                }
                 return@runOnMain
             }
             if (detachedLayerForBg === layer) {
-                layer.player = player.avPlayer
                 detachedLayerForBg = null
+            }
+            if (layer.player !== player.avPlayer) {
+                layer.player = player.avPlayer
             }
             activePlayer = player
             activeLayer = layer
-            destroyPipController()
-            syncAutoPipFlag()
+            if (!isPipSessionLive()) {
+                destroyPipController()
+                syncAutoPipFlag()
+            } else if (UIApplication.sharedApplication.applicationState == UIApplicationState.UIApplicationStateActive) {
+                stopPipOnForegroundIfNeeded(forceRetry = true)
+            }
         }
     }
 
     fun detachPlayerLayer(layer: AVPlayerLayer) {
         runOnMain {
             if (activeLayer !== layer) return@runOnMain
-            if (pipActive || pipStarting) return@runOnMain
+            if (isPipSessionLive()) return@runOnMain
             if (detachedLayerForBg === layer) detachedLayerForBg = null
             destroyPipController()
             if (layer.player != null) layer.player = null
@@ -203,7 +211,7 @@ internal object IosMediaSession {
     // 用户点击手动画中画按钮时再按需创建。
     private fun syncAutoPipFlag() {
         val allowAuto = autoPipAllowed && PlaybackBridge.autoPipEnabled && activeLayer != null
-        if (!allowAuto && !pipActive && !pipStarting) {
+        if (!allowAuto && !isPipSessionLive()) {
             destroyPipController()
             return
         }
@@ -278,8 +286,8 @@ internal object IosMediaSession {
         nc.addObserverForName(UIApplicationDidEnterBackgroundNotification, null, q) { _ -> handleDidEnterBackground() }
         nc.addObserverForName(UISceneWillEnterForegroundNotification, null, q) { _ -> handleWillEnterForeground() }
         nc.addObserverForName(UIApplicationWillEnterForegroundNotification, null, q) { _ -> handleWillEnterForeground() }
-        nc.addObserverForName(UISceneDidActivateNotification, null, q) { _ -> handleWillEnterForeground() }
-        nc.addObserverForName(UIApplicationDidBecomeActiveNotification, null, q) { _ -> handleWillEnterForeground() }
+        nc.addObserverForName(UISceneDidActivateNotification, null, q) { _ -> handleDidBecomeActive() }
+        nc.addObserverForName(UIApplicationDidBecomeActiveNotification, null, q) { _ -> handleDidBecomeActive() }
         nc.addObserverForName(AVAudioSessionInterruptionNotification, null, q) { note -> handleAudioInterruption(note) }
     }
 
@@ -357,12 +365,64 @@ internal object IosMediaSession {
         if (layer != null && player != null) {
             layer.player = player.avPlayer
             detachedLayerForBg = null
-            destroyPipController()
-            syncAutoPipFlag()
+            if (!isPipSessionLive()) {
+                destroyPipController()
+                syncAutoPipFlag()
+            }
         }
+        stopPipOnForegroundIfNeeded()
         if (sessionActive) {
             ensurePlaybackAudioSession()
             refreshNowPlayingOnMain()
+        }
+    }
+
+    private fun handleDidBecomeActive() {
+        handleWillEnterForeground()
+        // 部分场景在点桌面图标回前台瞬间，系统 auto-PiP 才刚落地或 willEnterForeground 时 stopPictureInPicture 被忽略；
+        // 分两拍复检并在仍在 PiP 时强制再次退出，防止画面残留「This video is playing in picture in picture」。
+        for (delayNs in listOf(120_000_000L, 360_000_000L)) {
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, delayNs), dispatch_get_main_queue()) {
+                if (UIApplication.sharedApplication.applicationState == UIApplicationState.UIApplicationStateActive) {
+                    stopPipOnForegroundIfNeeded(forceRetry = true)
+                }
+            }
+        }
+    }
+
+    private fun stopPipOnForegroundIfNeeded(forceRetry: Boolean = false) {
+        val controller = pipController
+        val isActive = controller?.isPictureInPictureActive() == true || pipActive
+        if (controller != null && isActive) {
+            if (!pipStopping || forceRetry) {
+                pipStopping = true
+                logDebug(TAG, "stopPipOnForegroundIfNeeded: stopping active PiP (force=$forceRetry)")
+                controller.stopPictureInPicture()
+                dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 800_000_000L), dispatch_get_main_queue()) {
+                    if (pipController === controller && controller.isPictureInPictureActive() != true) {
+                        pipStopping = false
+                        pipActive = false
+                        pipStarting = false
+                        val p = activePlayer ?: PlaybackBridge.activePlayer
+                        val l = activeLayer
+                        if (l != null && p != null && UIApplication.sharedApplication.applicationState == UIApplicationState.UIApplicationStateActive) {
+                            l.player = null
+                            l.player = p.avPlayer
+                            if (p.playWhenReady) p.resumeRateIfNeeded()
+                        }
+                        syncAutoPipFlag()
+                    } else if (pipStopping && controller.isPictureInPictureActive() != true) {
+                        pipStopping = false
+                    }
+                }
+            }
+            return
+        }
+        if (pipStarting) {
+            pipStarting = false
+            pipActive = false
+            pipStopping = false
+            syncAutoPipFlag()
         }
     }
 
@@ -388,7 +448,9 @@ internal object IosMediaSession {
         val title = PlaybackBridge.activeTitle.ifBlank { "BiliCO" }
         val subtitle = PlaybackBridge.activeSubtitle
         val artworkUrl = PlaybackBridge.activeArtworkUrl
-        ensureArtworkLoaded(artworkUrl)
+        val artwork = artworkCache.artworkFor(artworkUrl) {
+            if (sessionActive) refreshNowPlayingOnMain()
+        }
 
         val durationSec = player.duration.coerceAtLeast(0L) / 1000.0
         val elapsedSec = player.currentPosition.coerceAtLeast(0L) / 1000.0
@@ -406,58 +468,10 @@ internal object IosMediaSession {
         info[MPNowPlayingInfoPropertyIsLiveStream] = NSNumber(bool = isLive)
         info[MPNowPlayingInfoPropertyPlaybackRate] = NSNumber(double = rate)
         info[MPNowPlayingInfoPropertyDefaultPlaybackRate] = NSNumber(double = player.speed.toDouble())
-        if (artworkUrl.isNotBlank() && artworkUrl == cachedArtworkUrl) {
-            cachedArtwork?.let { info[MPMediaItemPropertyArtwork] = it }
-        }
+        artwork?.let { info[MPMediaItemPropertyArtwork] = it }
         val center = MPNowPlayingInfoCenter.defaultCenter()
         center.nowPlayingInfo = info
         center.playbackState = if (playingNow) MPNowPlayingPlaybackStatePlaying else MPNowPlayingPlaybackStatePaused
-    }
-
-    private fun ensureArtworkLoaded(url: String) {
-        if (url.isBlank() || url == cachedArtworkUrl || url == loadingArtworkUrl) return
-        loadingArtworkUrl = url
-        if (url.startsWith("file://", ignoreCase = true)) {
-            val path = dlFileUriToPath(url)
-            val data = NSData.dataWithContentsOfFile(path)
-            val img = data?.let { UIImage(data = it) }
-            if (img != null) {
-                cachedArtworkUrl = url
-                cachedArtwork = MPMediaItemArtwork(boundsSize = img.size) { _ -> img }
-            }
-            loadingArtworkUrl = ""
-            return
-        }
-        val normalized = when {
-            url.startsWith("//") -> "https:$url"
-            url.startsWith("http://", ignoreCase = true) -> "https://${url.removePrefix("http://").removePrefix("HTTP://")}"
-            else -> url
-        }
-        val nsUrl = NSURL.URLWithString(normalized) ?: run {
-            loadingArtworkUrl = ""
-            return
-        }
-        val req = NSMutableURLRequest(
-            uRL = nsUrl,
-            cachePolicy = NSURLRequestUseProtocolCachePolicy,
-            timeoutInterval = 10.0,
-        ).apply {
-            setValue("https://www.bilibili.com/", forHTTPHeaderField = "Referer")
-            setValue(BILI_USER_AGENT, forHTTPHeaderField = "User-Agent")
-        }
-        NSURLSession.sharedSession.dataTaskWithRequest(req) { data, _, err ->
-            val img = data?.let { UIImage(data = it) }
-            dispatch_async(dispatch_get_main_queue()) {
-                if (loadingArtworkUrl == url) loadingArtworkUrl = ""
-                if (img != null) {
-                    cachedArtworkUrl = url
-                    cachedArtwork = MPMediaItemArtwork(boundsSize = img.size) { _ -> img }
-                    if (sessionActive) refreshNowPlayingOnMain()
-                } else if (err != null) {
-                    logWarn(TAG, "artwork load failed: ${err.localizedDescription}")
-                }
-            }
-        }.resume()
     }
 
     internal fun ensurePlaybackAudioSession(force: Boolean = false) {
@@ -520,8 +534,21 @@ internal object IosMediaSession {
         }
 
         override fun pictureInPictureControllerDidStopPictureInPicture(pictureInPictureController: AVPictureInPictureController) {
+            pipStopping = false
             pipStarting = false
             pipActive = false
+            val player = activePlayer ?: PlaybackBridge.activePlayer
+            val layer = activeLayer
+            if (layer != null && player != null) {
+                if (layer.player !== player.avPlayer) {
+                    layer.player = player.avPlayer
+                } else if (UIApplication.sharedApplication.applicationState == UIApplicationState.UIApplicationStateActive) {
+                    // 重新绑定一次 avPlayer，清除部分系统版本上 AVPlayerLayer 残留的 PiP 占位提示文字。
+                    layer.player = null
+                    layer.player = player.avPlayer
+                    if (player.playWhenReady) player.resumeRateIfNeeded()
+                }
+            }
             syncAutoPipFlag()
             refreshNowPlaying()
             logDebug(TAG, "PiP didStop")
@@ -531,6 +558,11 @@ internal object IosMediaSession {
             pictureInPictureController: AVPictureInPictureController,
             restoreUserInterfaceForPictureInPictureStopWithCompletionHandler: (Boolean) -> Unit,
         ) {
+            val player = activePlayer ?: PlaybackBridge.activePlayer
+            val layer = activeLayer
+            if (layer != null && player != null && layer.player !== player.avPlayer) {
+                layer.player = player.avPlayer
+            }
             restoreUserInterfaceForPictureInPictureStopWithCompletionHandler(true)
         }
     }

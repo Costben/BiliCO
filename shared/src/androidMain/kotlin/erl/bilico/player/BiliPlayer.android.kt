@@ -16,6 +16,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.viewinterop.AndroidView
+import erl.bilico.ui.LocalRouteIsTop
+import erl.bilico.ui.LocalRouteKeepSurface
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -282,6 +284,8 @@ actual fun BiliPlayerSurface(
     modifier: Modifier,
 ) {
     val alphaProvider = LocalPlayerSurfaceAlpha.current
+    val isTop = LocalRouteIsTop.current
+    val keepSurface = LocalRouteKeepSurface.current
     val ownTextureView = remember(player) { arrayOfNulls<TextureView>(1) }
     DisposableEffect(player) {
         onDispose {
@@ -341,11 +345,19 @@ actual fun BiliPlayerSurface(
             if (dim.width > 0 && dim.height > 0) {
                 aspectLayout.setAspectRatio((dim.width.toFloat() * player.pixelWidthHeightRatio) / dim.height.toFloat())
             }
-            if (player.attachedTextureView !== textureView) {
+            val shouldAttach = keepSurface || isTop
+            if (shouldAttach && player.attachedTextureView !== textureView) {
                 ownTextureView[0] = textureView
                 player.attachedAspectLayout = aspectLayout
                 player.attachedTextureView = textureView
                 player.exoPlayer.setVideoTextureView(textureView)
+            } else if (!shouldAttach && player.attachedTextureView === textureView) {
+                if (ownTextureView[0] === textureView) {
+                    ownTextureView[0] = null
+                }
+                player.exoPlayer.clearVideoTextureView(textureView)
+                player.attachedTextureView = null
+                player.attachedAspectLayout = null
             }
             textureView.alpha = alphaProvider().coerceIn(0f, 1f)
         },

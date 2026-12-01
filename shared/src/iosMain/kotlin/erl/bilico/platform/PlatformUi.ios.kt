@@ -153,7 +153,11 @@ actual fun setScreenOrientation(context: PlatformContext, orientation: PlatformO
         PlatformOrientation.Landscape -> UIInterfaceOrientationMaskLandscape
         PlatformOrientation.LandscapeLeft -> UIInterfaceOrientationMaskLandscapeLeft
         PlatformOrientation.LandscapeRight -> UIInterfaceOrientationMaskLandscapeRight
-        PlatformOrientation.Unspecified -> UIInterfaceOrientationMaskAllButUpsideDown
+        PlatformOrientation.Unspecified -> if (UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPad) {
+            UIInterfaceOrientationMaskAll
+        } else {
+            UIInterfaceOrientationMaskAllButUpsideDown
+        }
     }
     postNotification("BiliCoOrientationChanged", "mask", NSNumber(unsignedLong = mask))
 }
@@ -167,6 +171,14 @@ actual fun currentWindowLandscapeOrientation(context: PlatformContext): Platform
         UIInterfaceOrientationLandscapeRight -> PlatformOrientation.LandscapeRight
         UIInterfaceOrientationLandscapeLeft -> PlatformOrientation.LandscapeLeft
         else -> null
+    }
+}
+
+@OptIn(ExperimentalForeignApi::class)
+actual fun platformMaxScreenWidthDp(context: PlatformContext): Int {
+    val screen = findKeyWindow()?.windowScene?.screen ?: UIScreen.mainScreen
+    return screen.bounds.useContents {
+        minOf(size.width, size.height).toInt()
     }
 }
 
@@ -333,6 +345,8 @@ actual fun BiliWebView(
             val webView = WKWebView(frame = CGRectZero.readValue(), configuration = config).apply {
                 customUserAgent = userAgent
                 navigationDelegate = delegate
+                scrollView.contentInsetAdjustmentBehavior =
+                    UIScrollViewContentInsetAdjustmentBehavior.UIScrollViewContentInsetAdjustmentNever
             }
             val targetUrl = NSURL.URLWithString(url)
             if (targetUrl != null) {

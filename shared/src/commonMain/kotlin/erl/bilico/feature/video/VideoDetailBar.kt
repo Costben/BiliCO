@@ -45,6 +45,7 @@ import erl.bilico.ui.components.inputCapsuleGlass
 import erl.bilico.ui.pageContainerColor
 import io.github.suqi8.coui.kmp.basic.ChipTab
 import io.github.suqi8.coui.kmp.basic.InputField
+import io.github.suqi8.coui.kmp.basic.LocalTransitionFastGlass
 import io.github.suqi8.coui.kmp.basic.SearchBar
 import io.github.suqi8.coui.kmp.basic.SearchBarDefaults
 import io.github.suqi8.coui.kmp.basic.Text
@@ -296,7 +297,7 @@ internal val DETAIL_BAR_HEIGHT = 44.dp
 internal val DETAIL_CONTENT_GAP = 4.dp
 
 /** 列表滚过这段距离才算离开顶部，顶栏到这时才开始启用毛玻璃。 */
-private val DETAIL_BLUR_THRESHOLD = 8.dp
+private val DETAIL_BLUR_THRESHOLD = 4.dp
 
 /**
  * 顶栏是否已经离开列表顶部。
@@ -351,34 +352,36 @@ internal fun DetailBarGlassSurface(
     topInset: Dp = 0.dp,
     extraHeight: Dp = 6.dp,
     showTopRow: Boolean = true,
+    fullTopBlur: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val isDark = containerColor.luminance() < 0.5f
-    val blurEnabled = BlurEffectsEnabled && isBlurEnabled() && backdrop != null
+    val blurEnabled = BlurEffectsEnabled && isBlurEnabled() && backdrop != null && !LocalTransitionFastGlass.current
     val density = LocalDensity.current
     val extraHeightPx = with(density) { extraHeight.roundToPx() }
     val topInsetPx = with(density) { topInset.roundToPx() }
-    val materialTopPx = if (showTopRow || topInset <= 0.dp) 0 else topInsetPx
+    val materialTopPx = if (showTopRow || fullTopBlur || topInset <= 0.dp) 0 else topInsetPx
     val barOnlyHeight = DETAIL_BAR_HEIGHT + extraHeight
     val totalHeight = topInset + barOnlyHeight
     val isTwoRow = topInset > 0.dp
-    val blurStartFraction = remember(isTwoRow, showTopRow, topInset, totalHeight, barOnlyHeight) {
+    val blurStartFraction = remember(isTwoRow, showTopRow, fullTopBlur, topInset, totalHeight, barOnlyHeight) {
         when {
+            fullTopBlur -> 0f
             !isTwoRow -> 0.65f
             !showTopRow && barOnlyHeight > 0.dp -> (5.dp / barOnlyHeight).coerceIn(0f, 0.85f)
             totalHeight > 0.dp -> ((topInset + 5.dp) / totalHeight).coerceIn(0f, 0.85f)
             else -> 0.65f
         }
     }
-    val blurCurve = if (isTwoRow) 2.2f else 3f
-    val alphaMid = remember(isTwoRow, topInset, totalHeight) {
+    val blurCurve = if (fullTopBlur) 1.5f else if (isTwoRow) 2.2f else 3f
+    val alphaMid = remember(isTwoRow, fullTopBlur, topInset, totalHeight) {
         if (isTwoRow && totalHeight > 0.dp) (topInset / totalHeight).coerceIn(0.1f, 0.85f) else 0f
     }
     val engineBlurRadiusDp = remember(density) {
         with(density) { (30f * 0.57735f / 0.45f).toDp().value }
     }
 
-    val gradientBrush = remember(containerColor, isDark, alphaMid, showTopRow) {
+    val gradientBrush = remember(containerColor, isDark, alphaMid, showTopRow, fullTopBlur) {
         if (alphaMid <= 0f) {
             Brush.verticalGradient(
                 0.00f to containerColor,
@@ -387,6 +390,17 @@ internal fun DetailBarGlassSurface(
                 0.90f to containerColor.copy(alpha = 0.45f),
                 0.96f to containerColor.copy(alpha = 0.15f),
                 1.00f to containerColor.copy(alpha = 0.00f),
+            )
+        } else if (fullTopBlur) {
+            val tail = 1f - alphaMid
+            val topAlpha = if (isDark) 0.44f else 0.72f
+            val midAlpha = if (isDark) 0.36f else 0.62f
+            Brush.verticalGradient(
+                0f to containerColor.copy(alpha = topAlpha),
+                alphaMid to containerColor.copy(alpha = midAlpha),
+                alphaMid + tail * 0.30f to containerColor.copy(alpha = midAlpha * 0.72f),
+                alphaMid + tail * 0.65f to containerColor.copy(alpha = midAlpha * 0.34f),
+                1f to containerColor.copy(alpha = 0f),
             )
         } else if (!showTopRow) {
             if (isDark) {

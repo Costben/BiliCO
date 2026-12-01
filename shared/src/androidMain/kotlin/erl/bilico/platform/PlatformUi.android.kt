@@ -234,6 +234,28 @@ actual fun currentWindowLandscapeOrientation(context: PlatformContext): Platform
     }
 }
 
+@SuppressLint("NewApi")
+actual fun platformMaxScreenWidthDp(context: PlatformContext): Int {
+    val ctx = context.androidContext
+    val density = ctx.resources.displayMetrics.density.takeIf { it > 0f } ?: 1f
+    val shortSidePx = runCatching {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val wm = AndroidPlatformBridge.currentActivity()?.windowManager
+                ?: ctx.getSystemService(Context.WINDOW_SERVICE) as? WindowManager
+            val bounds = wm?.maximumWindowMetrics?.bounds
+            if (bounds != null) minOf(bounds.width(), bounds.height()) else fallbackShortSidePx(ctx)
+        } else {
+            fallbackShortSidePx(ctx)
+        }
+    }.getOrElse { fallbackShortSidePx(ctx) }
+    return (shortSidePx / density).toInt()
+}
+
+private fun fallbackShortSidePx(context: Context): Int {
+    val metrics = context.resources.displayMetrics
+    return minOf(metrics.widthPixels, metrics.heightPixels)
+}
+
 actual fun setSystemBarsVisible(context: PlatformContext, visible: Boolean) {
     runOnMain {
         val window = AndroidPlatformBridge.currentActivity()?.window ?: return@runOnMain

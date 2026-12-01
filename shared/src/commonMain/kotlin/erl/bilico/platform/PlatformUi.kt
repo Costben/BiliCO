@@ -5,9 +5,17 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -23,6 +31,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.suqi8.coui.kmp.basic.Text
@@ -33,7 +43,66 @@ data class ScreenConfig(
     val screenWidthDp: Int = 390,
     val screenHeightDp: Int = 844,
     val isLandscape: Boolean = false,
+    /** 屏幕最大宽度（自然方向短边，dp）：折叠屏折叠时为外屏宽度，展开时为内屏宽度。 */
+    val maxScreenWidthDp: Int = 390,
 )
+
+/** 宽屏判定阈值：短边达到该宽度即视为平板或折叠屏展开态。 */
+internal const val WideScreenMinWidthDp = 600
+
+/** 根据当前屏幕尺寸计算网格列数：竖屏保持 [portraitColumns]，横屏按卡片最小宽度自适应并封顶到 [maxColumns]，不强制额外增列。 */
+internal fun adaptiveGridColumns(
+    screenConfig: ScreenConfig,
+    portraitColumns: Int = 2,
+    minCardWidthDp: Int = 220,
+    maxColumns: Int = 4,
+): Int = if (!screenConfig.isLandscape) {
+    portraitColumns
+} else {
+    val ceiling = maxOf(portraitColumns, maxColumns)
+    (screenConfig.screenWidthDp / minCardWidthDp).coerceIn(portraitColumns, ceiling)
+}
+
+/** 将封面向后端请求的像素宽量化到固定档位，避免横竖屏切换仅差几十像素就重新请求与缓存雪崩。 */
+internal fun quantizeCoverWidthPx(rawPx: Int): Int = when {
+    rawPx <= 320 -> 320
+    rawPx <= 640 -> 640
+    rawPx <= 960 -> 960
+    else -> 1080
+}
+
+/** 计算横屏模式下左右安全区（刘海/挖孔与侧边导航栏）的横向内边距，竖屏为 0.dp。 */
+@Composable
+internal fun rememberHorizontalSafePadding(): PaddingValues {
+    val direction = LocalLayoutDirection.current
+    val insets = WindowInsets.displayCutout.union(WindowInsets.navigationBars)
+        .only(WindowInsetsSides.Horizontal)
+        .asPaddingValues()
+    return PaddingValues(
+        start = insets.calculateLeftPadding(direction),
+        end = insets.calculateRightPadding(direction),
+    )
+}
+
+/** 宽屏下为单列卡片列表居中添加额外左右留白，同时保留安全区边距。 */
+@Composable
+internal fun rememberSingleColumnHorizontalPadding(
+    basePadding: Dp = 12.dp,
+    maxContentWidth: Dp = 720.dp,
+): PaddingValues {
+    val safe = rememberHorizontalSafePadding()
+    val direction = LocalLayoutDirection.current
+    val config = LocalScreenConfig.current
+    val extra = if (config.isLandscape && config.screenWidthDp.dp > maxContentWidth) {
+        (config.screenWidthDp.dp - maxContentWidth) / 2f
+    } else {
+        0.dp
+    }
+    return PaddingValues(
+        start = maxOf(basePadding + safe.calculateLeftPadding(direction), extra),
+        end = maxOf(basePadding + safe.calculateRightPadding(direction), extra),
+    )
+}
 
 val LocalPlatformContext = staticCompositionLocalOf<PlatformContext> { PlatformContext() }
 
@@ -173,6 +242,9 @@ expect fun setScreenOrientation(context: PlatformContext, orientation: PlatformO
 
 /** 查询当前窗口实际所处的横屏方向（LandscapeRight / LandscapeLeft）；非横屏或无法获取时返回 null。 */
 expect fun currentWindowLandscapeOrientation(context: PlatformContext): PlatformOrientation?
+
+/** 当前显示区域的最大宽度（dp，取自然方向短边）：折叠屏折叠时为外屏宽度，展开时为内屏宽度。 */
+expect fun platformMaxScreenWidthDp(context: PlatformContext): Int
 
 expect fun setSystemBarsVisible(context: PlatformContext, visible: Boolean)
 

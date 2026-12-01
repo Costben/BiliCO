@@ -106,7 +106,8 @@ internal fun VideoDetailSection(
     val detailLayerBackdrop = barBackdrops?.detail ?: fallbackBackdrop
     val pageBg = pageContainerColor()
     val statusBarDp = with(LocalDensity.current) { rememberStableStatusBarHeightPx().toDp() }
-    val firstRowHeight = statusBarDp + CollapsedBarHeight
+    val splitLandscape = LocalStageSplitLandscape.current
+    val firstRowHeight = if (splitLandscape) statusBarDp else statusBarDp + CollapsedBarHeight
     val contentTop = firstRowHeight + DETAIL_BAR_HEIGHT + DETAIL_CONTENT_GAP
     val barBlurActive = blurActive && replyThread.root == null && rememberBarScrolled(detailPager.currentPage, infoListState, commentListState)
     LaunchedEffect(barBackdrops, barBlurActive) {
@@ -285,7 +286,8 @@ internal fun VideoDetailSection(
                 materialBackdrop = null,
                 extraHeight = 0.dp,
                 topInset = firstRowHeight,
-                showTopRow = detailTopRowVisible,
+                showTopRow = detailTopRowVisible || splitLandscape,
+                fullTopBlur = splitLandscape,
             ) {
                 VideoDetailBar(
                     selected = detailPager.currentPage,

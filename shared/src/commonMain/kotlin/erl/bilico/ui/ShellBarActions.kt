@@ -1,6 +1,7 @@
 package erl.bilico.ui
 
 import erl.bilico.platform.platformUseCompactNavBarInset
+import erl.bilico.platform.rememberHorizontalSafePadding
 import erl.bilico.platform.uptimeMillis
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
@@ -241,6 +242,7 @@ internal fun PageTitleBar(
     Column(
         Modifier
             .fillMaxWidth()
+            .padding(rememberHorizontalSafePadding())
             .padding(top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()),
     ) {
         Box(Modifier.fillMaxWidth().height(TitleRowHeight)) {
@@ -347,6 +349,7 @@ internal fun FloatingBottomBar(
     Box(
         modifier
             .fillMaxWidth()
+            .padding(rememberHorizontalSafePadding())
             .then(navInsetModifier),
         contentAlignment = Alignment.BottomCenter,
     ) {
@@ -403,6 +406,7 @@ internal fun FloatingBottomBar(
                     }
                 },
                 endAccessory = {
+                    val orbCapturedKey = remember(orbOrigin) { intArrayOf(-1) }
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
@@ -415,11 +419,16 @@ internal fun FloatingBottomBar(
                                 onClick = onOrbClick,
                             )
                             .drawWithContent {
-                                if (orbOrigin != null) {
-                                    orbOrigin.refreshKey
-                                    orbOrigin.layer.record { this@drawWithContent.drawContent() }
+                                if (orbOrigin != null && orbOrigin.recording) {
+                                    val key = orbOrigin.refreshKey
+                                    orbOrigin.layer.setOffscreenCaching(true)
+                                    if (orbCapturedKey[0] != key) {
+                                        orbOrigin.layer.record { this@drawWithContent.drawContent() }
+                                        orbCapturedKey[0] = key
+                                    }
                                     drawLayer(orbOrigin.layer)
                                 } else {
+                                    orbOrigin?.layer?.setOffscreenCaching(false)
                                     drawContent()
                                 }
                             },

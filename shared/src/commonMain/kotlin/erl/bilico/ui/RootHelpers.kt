@@ -13,7 +13,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -23,11 +25,14 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Path
@@ -38,15 +43,19 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.layer.CompositingStrategy as LayerCompositingStrategy
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
+import kotlin.math.roundToInt
 import erl.bilico.di.AppContainer
 import erl.bilico.platform.LocalPlatformContext
 import erl.bilico.platform.ScreenConfig
@@ -65,6 +74,7 @@ import kotlin.math.abs
 import kotlin.math.pow
 
 internal data class ExpandShape(
+    private val widthPx: Float,
     private val heightPx: Float,
     private val radiusPx: Float,
     private val weight: Float = SquircleDefaults.WeightNormal,
@@ -74,16 +84,18 @@ internal data class ExpandShape(
         layoutDirection: LayoutDirection,
         density: Density,
     ): Outline {
+        val width = widthPx.coerceIn(0f, size.width)
         val height = heightPx.coerceIn(0f, size.height)
-        // 使用与屏幕 G2 圆角和卡片一致的超椭圆轮廓，避免转场起止瞬间在圆形角与超椭圆角之间跳变。
-        val path = Path()
-        path.addSquircleRect(
-            width = size.width,
-            height = height,
-            cornerRadius = radiusPx.coerceAtLeast(0f),
-            weight = weight,
+        val radius = radiusPx.coerceAtLeast(0f)
+        return Outline.Rounded(
+            RoundRect(
+                left = 0f,
+                top = 0f,
+                right = width,
+                bottom = height,
+                cornerRadius = CornerRadius(radius, radius),
+            ),
         )
-        return Outline.Generic(path)
     }
 }
 
@@ -236,18 +248,21 @@ internal fun ExpandLayer(
                 } else {
                     width = lerp(bounds.width, size.width, p)
                     val cardH = if (bounds.width > 0f) bounds.height * (width / bounds.width) else lerp(bounds.height, size.height, p)
+                    val boundedCardH = if (bounds.height <= size.height) cardH.coerceAtMost(size.height) else cardH
                     height = when {
-                        exiting && entry.minimizingToOrb -> lerp(cardH, size.height, p.pow(1.2f))
+                        exiting && entry.minimizingToOrb -> lerp(boundedCardH, size.height, p.pow(1.2f))
                         exiting -> {
                             val t = ((p - 0.24f) / 0.76f).coerceIn(0f, 1f)
-                            lerp(cardH, size.height, t.pow(1.6f))
+                            lerp(boundedCardH, size.height, t.pow(1.6f))
                         }
                         else -> lerp(bounds.height, size.height, p)
                     }
                     left = lerp(bounds.left, 0f, p) + dragOffset.x
                     top = lerp(bounds.top, 0f, p) + dragOffset.y
                 }
-                val scale = if (size.width > 0f && width > 0f) width / size.width else 1f
+                val scaleXRatio = if (size.width > 0f && width > 0f) width / size.width else 1f
+                val scaleYRatio = if (size.height > 0f && height > 0f) height / size.height else 1f
+                val scale = maxOf(scaleXRatio, scaleYRatio)
                 transformOrigin = TransformOrigin(0f, 0f)
                 translationX = left
                 translationY = top
@@ -262,7 +277,7 @@ internal fun ExpandLayer(
                 val originWeight = if (entry.minimizingToOrb) SquircleDefaults.WeightNormal else CardDefaults.Weight
                 val cornerWeight = lerp(originWeight, SquircleDefaults.WeightNormal, pClamped)
                 if (p < 1f || dragOffset != Offset.Zero) {
-                    shape = ExpandShape(height / scale, radius, cornerWeight)
+                    shape = ExpandShape(width / scale, height / scale, radius, cornerWeight)
                     clip = true
                 } else {
                     clip = false
@@ -281,7 +296,7 @@ internal fun ExpandLayer(
                 }
                 // 播放页保留顶层卡片淡入以避开原生 UIKitView 视频表面半透明叠层。
                 val cardAlpha = ((0.24f - p.coerceIn(0f, 1f)) / 0.18f).coerceIn(0f, 1f)
-                if (cardAlpha > 0f) drawCardSnapshot(origin.layer, bounds, alpha = cardAlpha, surface = surface)
+                if (cardAlpha > 0f) drawCardSnapshot(origin, bounds, alpha = cardAlpha, surface = surface)
             },
     ) {
         if (platformUsesOffscreenExpandCompositing) {
@@ -307,14 +322,14 @@ internal fun ExpandLayer(
                         val ca = enterContentAlpha()
                         if (p < 1f || ca < 0.999f) {
                             drawRect(surface)
-                            if (ca < 0.999f) drawCardSnapshot(origin.layer, bounds, alpha = 1f, surface = null)
+                            if (ca < 0.999f) drawCardSnapshot(origin, bounds, alpha = 1f, surface = null)
                         }
                     }
                     .drawWithContent {
                         drawContent()
                         if (!entry.expand || origin == null || bounds == null || !exiting || entry.minimizingToOrb) return@drawWithContent
                         val cardAlpha = ((0.24f - frameProgress(progress()).coerceIn(0f, 1f)) / 0.18f).coerceIn(0f, 1f)
-                        if (cardAlpha > 0f) drawCardSnapshot(origin.layer, bounds, alpha = cardAlpha, surface = surface)
+                        if (cardAlpha > 0f) drawCardSnapshot(origin, bounds, alpha = cardAlpha, surface = surface)
                     },
             ) {
                 Box(
@@ -337,11 +352,17 @@ internal fun ExpandLayer(
                 }
             }
         } else {
-            val useBackCardCrossfade = exiting && !entry.minimizingToOrb && !entry.route.isPlayback()
+            val useBackCardCrossfade = exiting && !entry.minimizingToOrb &&
+                (!entry.route.isPlayback() || !platformUsesOffscreenExpandCompositing)
             fun iosContentAlpha(pClamped: Float): Float = when {
                 !exiting -> enterContentAlpha()
                 useBackCardCrossfade -> 1f - ((0.28f - pClamped) / 0.22f).coerceIn(0f, 1f)
                 else -> 1f
+            }
+            val snapshotAlpha = remember(surface) { SnapshotAlphaChannel(surface) }
+            snapshotAlpha.alpha = {
+                if (!entry.expand || origin == null || bounds == null) 1f
+                else iosContentAlpha(frameProgress(progress()).coerceIn(0f, 1f))
             }
             Box(
                 Modifier
@@ -351,9 +372,9 @@ internal fun ExpandLayer(
                         val p = frameProgress(progress())
                         val pClamped = p.coerceIn(0f, 1f)
                         val ca = iosContentAlpha(pClamped)
-                        if (p < 1f || ca < 0.999f) {
+                        if (ca < 0.999f) {
                             drawRect(surface)
-                            if (ca < 0.999f) drawCardSnapshot(origin.layer, bounds, alpha = 1f, surface = null)
+                            drawCardSnapshot(origin, bounds, alpha = 1f, surface = null)
                         }
                     },
             )
@@ -367,25 +388,51 @@ internal fun ExpandLayer(
                             return@graphicsLayer
                         }
                         val pClamped = frameProgress(progress()).coerceIn(0f, 1f)
-                        alpha = iosContentAlpha(pClamped)
+                        alpha = if (snapshotAlpha.handlesAlpha) 1f else iosContentAlpha(pClamped)
                         translationY = -statusBarTop * (1f - pClamped)
                     },
             ) {
-                CompositionLocalProvider(LocalPlayerSurfaceAlpha provides surfaceAlphaProvider) {
-                    Box(Modifier.fillMaxSize().background(surface)) { content() }
+                CompositionLocalProvider(
+                    LocalPlayerSurfaceAlpha provides surfaceAlphaProvider,
+                    LocalSnapshotAlphaChannel provides snapshotAlpha,
+                ) {
+                    // 仅当 ExitSnapshotHost 未接管渐变透明度时才绘制底层容器底色，避免退出交叉淡出时底色锁在 alpha=1 盖住底层卡片快照。
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .drawBehind {
+                                if (!snapshotAlpha.handlesAlpha) drawRect(surface)
+                            },
+                    ) { content() }
                 }
             }
         }
     }
 }
 
-private fun DrawScope.drawCardSnapshot(layer: GraphicsLayer, bounds: Rect, alpha: Float, surface: Color?) {
+private fun DrawScope.drawCardSnapshot(origin: ExpandOrigin, bounds: Rect, alpha: Float, surface: Color?) {
+    val layer = origin.layer
     val layerSize = layer.size
-    if (layerSize.width <= 0 || layerSize.height <= 0 || bounds.width <= 0f) return
-    val k = size.width / bounds.width
+    if (layerSize.width <= 0 || layerSize.height <= 0 || bounds.width <= 0f || bounds.height <= 0f) return
+    if (origin.rasterBitmap == null || origin.rasterKey != origin.refreshKey) {
+        origin.rasterBitmap = rasterizeLayerToImageBitmap(layer)
+        origin.rasterKey = origin.refreshKey
+    }
+    val bmp = origin.rasterBitmap
+    val k = minOf(size.width / bounds.width, size.height / bounds.height)
     withTransform({ scale(k, k, pivot = Offset.Zero) }) {
         clipRect(0f, 0f, bounds.width, bounds.height) {
-            if (platformUsesOffscreenExpandCompositing) {
+            if (bmp != null) {
+                if (surface != null) {
+                    drawRect(surface.copy(alpha = alpha), size = bounds.size)
+                }
+                drawImage(
+                    image = bmp,
+                    dstOffset = IntOffset.Zero,
+                    dstSize = IntSize(bounds.width.roundToInt().coerceAtLeast(1), bounds.height.roundToInt().coerceAtLeast(1)),
+                    alpha = alpha,
+                )
+            } else if (platformUsesOffscreenExpandCompositing) {
                 if (surface == null) {
                     drawLayer(layer)
                 } else {
@@ -424,6 +471,7 @@ internal fun rememberLayerPipelineWarmup(nav: NavState): LayerPipelineWarmup {
     LaunchedEffect(warmup) {
         delay(450L)
         if (nav.stack.size != 1) return@LaunchedEffect
+        warmupExitSnapshotter()
         warmup.active = true
         repeat(2) {
             withFrameNanos { }
@@ -469,96 +517,11 @@ internal fun finishPredictivePop(
     }
 }
 
-@Composable
-internal fun ExitSnapshotHost(
-    exiting: Boolean,
-    hasSurfaceView: Boolean,
-    content: @Composable () -> Unit,
-) {
-    val exitLayer = rememberGraphicsLayer()
-    val recordedRef = remember { BooleanArray(1) }
-    val active = exiting && !hasSurfaceView
-    if (!active) {
-        recordedRef[0] = false
-    }
-    Box(
-        Modifier
-            .fillMaxSize()
-            .then(
-                if (active) {
-                    Modifier.drawWithContent {
-                        if (!recordedRef[0]) {
-                            exitLayer.record { this@drawWithContent.drawContent() }
-                            recordedRef[0] = true
-                        }
-                        drawLayer(exitLayer)
-                    }
-                } else {
-                    Modifier
-                },
-            ),
-    ) {
-        content()
-    }
-}
-
-/**
- * 卡片所在列表的取用面：单列是 [LazyListState]，双列是 [LazyGridState]。
- * 返回落点只用得到「这行还在不在屏幕上」和「滚一点」，两边各自实现一份。
- */
-@Stable
-class RowScrollState(
-    val visibleKeys: () -> List<Any?>,
-    val scrollBy: suspend (Float) -> Float,
-)
-
-fun LazyListState.asRowScrollState(): RowScrollState =
-    RowScrollState({ layoutInfo.visibleItemsInfo.map { it.key } }, { scrollBy(it) })
-
-fun LazyGridState.asRowScrollState(): RowScrollState =
-    RowScrollState({ layoutInfo.visibleItemsInfo.map { it.key } }, { scrollBy(it) })
-
-fun LazyStaggeredGridState.asRowScrollState(): RowScrollState =
-    RowScrollState({ layoutInfo.visibleItemsInfo.map { it.key } }, { scrollBy(it) })
-
-fun ExpandOrigin.attachToRow(
-    listState: RowScrollState?,
-    rowKey: Any?,
-    topBar: TopBarBounds?,
-    itemKey: Any? = null,
-) {
-    this.listState = listState
-    this.rowKey = rowKey
-    this.topBar = topBar
-    this.itemKey = itemKey
-}
-
-internal suspend fun alignCardBelowBar(origin: ExpandOrigin?) {
-    if (origin == null) return
-    val state = origin.listState ?: return
-    val bar = origin.topBar ?: return
-    repeat(4) {
-        val onScreen = origin.rowKey?.let { key -> state.visibleKeys().any { it == key } } ?: false
-        if (!onScreen) return
-        val bounds = origin.bounds ?: return
-        val topLine = bar.bottom
-        val topSafe = topLine + origin.clearancePx
-        val topDelta = if (topLine > 0f) topSafe - bounds.top else 0f
-
-        val bottomLine = bar.bottomBarTop
-        val bottomSafe = bottomLine - origin.clearancePx
-        val rawBottomDelta = if (bottomLine > 0f) bounds.bottom - bottomSafe else 0f
-        val maxUpShift = if (topLine > 0f) (bounds.top - topSafe).coerceAtLeast(0f) else Float.MAX_VALUE
-        val bottomDelta = rawBottomDelta.coerceAtMost(maxUpShift)
-
-        val scrollDelta = when {
-            topDelta > 0.5f -> -topDelta
-            bottomDelta > 0.5f -> bottomDelta
-            else -> return
-        }
-        if (state.scrollBy(scrollDelta) == 0f) return
-        withFrameNanos { }
-        withFrameNanos { }
+internal fun GraphicsLayer.setOffscreenCaching(enabled: Boolean) {
+    if (isReleased) return
+    val target = if (enabled) LayerCompositingStrategy.Offscreen else LayerCompositingStrategy.Auto
+    if (compositingStrategy != target) {
+        compositingStrategy = target
     }
 }
 

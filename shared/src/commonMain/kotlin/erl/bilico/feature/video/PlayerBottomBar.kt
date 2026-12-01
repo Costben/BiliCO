@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -106,6 +107,7 @@ internal fun BoxScope.PlayerBottomChrome(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xCC000000))))
+                .then(if (LocalStageSplitLandscape.current) Modifier.navigationBarsPadding() else Modifier)
                 .padding(horizontal = horizontalBarPad, vertical = 6.dp),
         ) {
             val currentPosMs = positionMsProvider?.invoke() ?: positionMs

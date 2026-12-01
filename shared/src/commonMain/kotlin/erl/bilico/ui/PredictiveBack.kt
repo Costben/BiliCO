@@ -9,10 +9,12 @@ import erl.bilico.platform.PlatformPredictiveBackHandler
 import io.github.suqi8.coui.kmp.utils.PredictiveBackDragTracker
 import io.github.suqi8.coui.kmp.utils.PredictiveBackMotionDefaults
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.coroutines.coroutineContext
 
 /** 页面跟着手指往回收的返回动画；根页面不注册，交给系统播退回桌面的动画。 */
 @Composable
@@ -60,12 +62,17 @@ fun BiliCoPredictiveBackHandler(nav: NavState, enabled: Boolean = true) {
             }
             // 松手太早：让页面顺着手指弹回去。
             withContext(NonCancellable) {
+                val job = coroutineContext[Job]
+                entry.transitionJob = job
                 coroutineScope {
                     launch { entry.progress.animateTo(1f, ExpandCancelSpringSpec) }
                     if (entry.expand) launch { entry.fade.animateTo(1f, tween(200, easing = LinearEasing)) }
                     if (entry.offset.value != Offset.Zero) launch { entry.returnFlingOffset() }
                 }
-                nav.cancelPredictivePop(entry)
+                if (entry.transitionJob === job) {
+                    entry.transitionJob = null
+                    nav.cancelPredictivePop(entry)
+                }
             }
             throw cancelled
         }

@@ -9,7 +9,11 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -247,10 +251,11 @@ internal fun VideoPlayer(
         }
     }
     val showStageComposer = fullscreen && !portraitFullscreen && danmakuComposer != null
-    val portraitTopPad = if (portraitFullscreen) {
-        with(LocalDensity.current) { rememberStableStatusBarHeightPx().toDp() }
-    } else {
-        0.dp
+    val splitLandscape = LocalStageSplitLandscape.current
+    val portraitTopPad = when {
+        portraitFullscreen -> with(LocalDensity.current) { rememberStableStatusBarHeightPx().toDp() }
+        splitLandscape -> WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+        else -> 0.dp
     }
 
     val captureMenuBackdrop = BlurEffectsEnabled && fullscreen && !hdrVideo

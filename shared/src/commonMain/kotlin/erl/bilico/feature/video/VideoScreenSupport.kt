@@ -20,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import erl.bilico.data.model.FavoriteFolder
 import erl.bilico.data.model.FeedVideo
 import erl.bilico.data.model.PlaybackEndMode
@@ -30,8 +31,11 @@ import erl.bilico.data.repository.BlockSnapshot
 import erl.bilico.data.settings.DanmakuSettings
 import erl.bilico.data.settings.SettingsRepository
 import erl.bilico.di.AppContainer
+import erl.bilico.di.LocalAppContainer
 import erl.bilico.platform.LocalScreenConfig
 import erl.bilico.platform.PlatformContext
+import erl.bilico.platform.PlatformOrientation
+import erl.bilico.platform.currentWindowLandscapeOrientation
 import erl.bilico.platform.rememberDeviceOrientationSide
 import erl.bilico.platform.shareText
 import erl.bilico.platform.uptimeMillis
@@ -45,8 +49,90 @@ import erl.bilico.ui.Route
 import io.github.suqi8.coui.kmp.basic.Text
 import io.github.suqi8.coui.kmp.squircle.SquircleShape
 import io.github.suqi8.coui.kmp.theme.COUITheme
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 
 internal const val MANUAL_FULLSCREEN_COOLDOWN_MS = 3000L
+
+internal fun currentLandscapeSide(context: PlatformContext): Int =
+    if (currentWindowLandscapeOrientation(context) == PlatformOrientation.LandscapeLeft) -1 else 1
+
+internal fun submitDanmaku(
+    draft: String,
+    aid: Long,
+    cid: Long,
+    positionMs: Long,
+    container: AppContainer,
+    scope: CoroutineScope,
+    viewModel: VideoViewModel,
+    danmakuController: DanmakuController,
+    currentPosition: () -> Long?,
+    onSent: () -> Unit,
+) {
+    val text = draft.trim()
+    when {
+        text.isEmpty() -> Unit
+        !container.session.isLoggedIn() -> viewModel.showLoginHint()
+        else -> scope.launch {
+            container.danmaku.send(aid, cid, text, positionMs)
+                .onSuccess { dmid ->
+                    onSent()
+                    val showAtMs = maxOf(positionMs, currentPosition() ?: positionMs)
+                    danmakuController.appendSelf(content = text, timeMs = showAtMs, serverId = dmid)
+                    danmakuController.reload(positionMs)
+                    viewModel.showMessage("弹幕已发送")
+                }
+                .onFailure { viewModel.showMessage(it.message ?: "发送弹幕失败") }
+        }
+    }
+}
+
+internal data class SplitVideoHistoryEntry(
+    val route: Route.Video,
+    val cachedState: VideoUiState?,
+)
+
+@Stable
+internal class SplitVideoHistoryController(
+    val entries: androidx.compose.runtime.snapshots.SnapshotStateList<SplitVideoHistoryEntry>,
+) {
+    var restoredState by mutableStateOf<VideoUiState?>(null)
+
+    fun pushOrOpen(
+        windowLandscape: Boolean,
+        nav: NavState,
+        currentBvid: String,
+        currentCid: Long,
+        positionMs: Long,
+        offline: Boolean,
+        promoted: Boolean,
+        cachedState: VideoUiState?,
+        onBeforeSwitch: (Long) -> Unit,
+        nextRoute: Route.Video,
+    ) {
+        if (!windowLandscape) {
+            nav.push(nextRoute)
+            return
+        }
+        val posSec = positionMs / 1000L
+        onBeforeSwitch(posSec)
+        entries.add(
+            SplitVideoHistoryEntry(
+                route = Route.Video(currentBvid, posSec, currentCid, offline = offline, promoted = promoted),
+                cachedState = cachedState,
+            ),
+        )
+        nav.replaceTop(nextRoute)
+    }
+
+    fun popToPrevious(nav: NavState, positionMs: Long, onBeforeSwitch: (Long) -> Unit): Boolean {
+        val prev = entries.removeLastOrNull() ?: return false
+        onBeforeSwitch(positionMs / 1000L)
+        restoredState = prev.cachedState
+        nav.replaceTop(prev.route)
+        return true
+    }
+}
 
 internal fun VideoUiState.qualityLabel(): String? {
     val source = source ?: return null
@@ -71,10 +157,16 @@ internal fun rememberPlayerFullscreenController(
     inPipMode: Boolean,
     orientationEnabled: Boolean = true,
 ): PlayerFullscreenController {
-    var fullscreen by rememberSaveable { mutableStateOf(false) }
     val windowLandscape = LocalScreenConfig.current.isLandscape
+    val settings = LocalAppContainer.current?.settings
+    val allowLandscape = settings?.allowLandscape?.collectAsStateWithLifecycle()?.value ?: true
+    val landscapeAutoFullscreen = settings?.landscapeAutoFullscreen?.collectAsStateWithLifecycle()?.value ?: false
+    var fullscreen by rememberSaveable {
+        mutableStateOf(windowLandscape && allowLandscape && landscapeAutoFullscreen)
+    }
     val portraitStage = isPortraitVideoStage(videoAspect, fullscreen && windowLandscape)
     val allowAutoLandscape = videoAspect >= 1f
+    val autoFullscreenOnSensor = landscapeAutoFullscreen || !allowLandscape
     val deviceSide = rememberDeviceOrientationSide(if (orientationEnabled) autoRotateMode else 0)
     var manualFullscreenExit by rememberSaveable { mutableStateOf(false) }
     var lastManualActionTime by remember { mutableLongStateOf(0L) }
@@ -92,6 +184,7 @@ internal fun rememberPlayerFullscreenController(
         manualFullscreenExit,
         manualEnterAwaitingLandscape,
         allowAutoLandscape,
+        autoFullscreenOnSensor,
         inPipMode,
     ) {
         if (inPipMode) return@LaunchedEffect
@@ -106,7 +199,7 @@ internal fun rememberPlayerFullscreenController(
         if (deviceSide != 0) {
             if (manualEnterAwaitingLandscape) manualEnterAwaitingLandscape = false
             if (manualFullscreenExit && !inCooldown) manualFullscreenExit = false
-            if (!manualFullscreenExit && !inCooldown && !fullscreen) fullscreen = true
+            if (autoFullscreenOnSensor && !manualFullscreenExit && !inCooldown && !fullscreen) fullscreen = true
         } else {
             if (manualFullscreenExit) manualFullscreenExit = false
             if (wasLandscape && !inCooldown && !manualEnterAwaitingLandscape && fullscreen) {

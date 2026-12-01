@@ -157,18 +157,25 @@ internal fun VideoPlaybackEffects(
         onDispose { sponsorController.restoreMuteIfNeeded(player) }
     }
 
-    LaunchedEffect(player, bvid, isTop) {
+    var loadedCid by remember(bvid) { mutableStateOf<Long?>(null) }
+    var interruptedByNavPush by remember(bvid) { mutableStateOf(false) }
+    LaunchedEffect(isTop, player) {
+        if (!isTop) {
+            loadedCid = null
+            if (player.isPlaying || player.playWhenReady) {
+                interruptedByNavPush = true
+            }
+        }
+    }
+
+    LaunchedEffect(player, bvid, state.source, isTop) {
         if (!isTop) return@LaunchedEffect
-        if (PlaybackBridge.consumeRouteSwitchMute(player)) {
+        val switchedFromOrb = PlaybackBridge.consumeRouteSwitchMute(player)
+        if (switchedFromOrb) {
             player.stop()
             player.clearMediaItems()
             PlaybackBridge.activeMediaId = ""
         }
-    }
-
-    var loadedCid by remember(bvid) { mutableStateOf<Long?>(null) }
-    LaunchedEffect(player, bvid, state.source, isTop) {
-        if (!isTop) return@LaunchedEffect
         val source = state.source ?: return@LaunchedEffect
         val currentAttempts = attempts ?: return@LaunchedEffect
         val mediaId = playbackMediaId(bvid, state.selectedCid, source.videoUrl)
@@ -177,6 +184,10 @@ internal fun VideoPlaybackEffects(
         ) {
             loadedCid = state.selectedCid
             currentAttempts.adopt(source, headers, mediaId)
+            if (interruptedByNavPush && !player.playWhenReady) {
+                player.play()
+            }
+            interruptedByNavPush = false
             return@LaunchedEffect
         }
         if (state.resumePositionMs <= 0L && source.lastPlayTimeMs >= 3_000L) {
@@ -187,12 +198,14 @@ internal fun VideoPlaybackEffects(
         if (isAutoAdvance) pendingAutoPlayBvid = null
         val shouldPlay = when {
             isAutoAdvance -> true
+            interruptedByNavPush -> true
             loadedCid == null || player.playbackState == PlayerStates.STATE_IDLE ->
                 container.settings.detailAutoPlay.value
             loadedCid != state.selectedCid && player.playbackState == PlayerStates.STATE_ENDED ->
                 true
             else -> player.playWhenReady
         }
+        interruptedByNavPush = false
         loadedCid = state.selectedCid
         onClearError()
         PlaybackBridge.activeMediaId = mediaId

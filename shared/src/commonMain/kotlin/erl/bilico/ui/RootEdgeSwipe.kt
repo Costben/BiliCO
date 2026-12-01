@@ -20,6 +20,7 @@ import io.github.suqi8.coui.kmp.utils.PredictiveBackDragTracker
 import io.github.suqi8.coui.kmp.utils.PredictiveBackMotionDefaults
 import kotlin.math.abs
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 
@@ -62,7 +63,7 @@ internal fun EdgeSwipeBackOverlay(
                         if (abs(dy) > touchSlop && abs(dy) > abs(dx) * 1.15f) {
                             return@awaitEachGesture
                         }
-                        if (dx > touchSlop && dx >= abs(dy) * 0.7f) {
+                        if (dx > touchSlop && dx >= abs(dy) * 1.4f) {
                             started = true
                             change.consume()
                         }
@@ -84,6 +85,7 @@ internal fun EdgeSwipeBackOverlay(
                     var prevX = lastChange.position.x
                     var prevT = lastChange.uptimeMillis
                     var lastVx = 0f
+                    var snapJob: Job? = null
 
                     fun applyPointer(pos: Offset, uptimeMs: Long) {
                         val dt = (uptimeMs - prevT).coerceAtLeast(1L)
@@ -101,7 +103,8 @@ internal fun EdgeSwipeBackOverlay(
                         if (value < 0.98f) moved = true
                         lastProgress = value
                         val followOffset = dragTracker?.record(pos.x, pos.y, uptimeMs)
-                        scope.launch {
+                        snapJob?.cancel()
+                        snapJob = scope.launch {
                             entry.progress.snapTo(value)
                             if (entry.expand) entry.fade.snapTo(value)
                             if (followOffset != null) entry.offset.snapTo(followOffset)
@@ -131,6 +134,7 @@ internal fun EdgeSwipeBackOverlay(
                         }
                     }
 
+                    snapJob?.cancel()
                     val commitVelocity = dragTracker?.velocityPxPerSec(maxFlingSpeedPx) ?: Offset.Zero
                     val shouldCommit = !canceled && (
                         lastProgress <= 0.68f ||
@@ -140,7 +144,9 @@ internal fun EdgeSwipeBackOverlay(
                     if (shouldCommit || (landed && moved)) {
                         finishPredictivePop(nav, entry, lastProgress, moved, commitVelocity)
                     } else {
-                        scope.launch {
+                        entry.transitionJob?.cancel()
+                        entry.transitionJob = scope.launch {
+                            val job = coroutineContext[Job]
                             coroutineScope {
                                 launch { entry.progress.animateTo(1f, ExpandCancelSpringSpec) }
                                 if (entry.expand) {
@@ -150,7 +156,10 @@ internal fun EdgeSwipeBackOverlay(
                                     launch { entry.returnFlingOffset() }
                                 }
                             }
-                            nav.cancelPredictivePop(entry)
+                            if (entry.transitionJob === job) {
+                                entry.transitionJob = null
+                                nav.cancelPredictivePop(entry)
+                            }
                         }
                     }
                 }

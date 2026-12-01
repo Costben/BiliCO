@@ -217,6 +217,10 @@ internal fun CouiPopupMenu(
     maxHeight: Dp? = null,
     headerContent: (@Composable () -> Unit)? = null,
 ) {
+    var mounted by remember { mutableStateOf(show) }
+    if (show) mounted = true
+    if (!mounted) return
+
     val hasSubmenus = remember(items) { items.any { !it.children.isNullOrEmpty() } }
     if (hasSubmenus) {
         val entries = remember(items) { buildGroupedEntries(items) }
@@ -224,6 +228,7 @@ internal fun CouiPopupMenu(
             show = show,
             entries = entries,
             onDismissRequest = onDismiss,
+            onDismissFinished = { if (!show) mounted = false },
             alignment = PopupPositionProvider.Align.End,
             maxHeight = maxHeight,
         )
@@ -233,6 +238,7 @@ internal fun CouiPopupMenu(
         show = show,
         alignment = alignment,
         onDismissRequest = onDismiss,
+        onDismissFinished = { if (!show) mounted = false },
         maxHeight = maxHeight,
         preciseClickState = preciseClickState,
     ) {

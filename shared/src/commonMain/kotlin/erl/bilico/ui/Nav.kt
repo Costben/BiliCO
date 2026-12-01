@@ -7,34 +7,21 @@ import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
-import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.layer.GraphicsLayer
-import androidx.compose.ui.graphics.layer.drawLayer
-import androidx.compose.ui.graphics.rememberGraphicsLayer
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInRoot
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
 import erl.bilico.player.PlaybackBridge
-import io.github.suqi8.coui.kmp.basic.AppBarBlurOverlayDefaults
 import io.github.suqi8.coui.kmp.utils.PredictiveBackMotionDefaults
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import kotlin.coroutines.coroutineContext
 
 val ExpandEasing = CubicBezierEasing(0.3f, 0f, 0.1f, 1f)
 
@@ -50,88 +37,6 @@ const val RouteParallaxDivisor = 4f
 const val FEED_TAB_INDEX = 0
 const val DYNAMIC_TAB_INDEX = 1
 const val ME_TAB_INDEX = 2
-
-/**
- * 当前路由在自己的登场动画里走了多远：0 还没到，1 已就位。
- * 只给图层和绘制块读，动画进行时不会让整页重组。
- */
-@Stable
-class RouteTransition(val progress: () -> Float, val exiting: () -> Boolean)
-
-val LocalRouteTransition = staticCompositionLocalOf<RouteTransition?> { null }
-
-/** 当前路由是否在栈顶。窗口级的状态（比如状态栏图标颜色）只该由栈顶页面接管。 */
-val LocalRouteIsTop = compositionLocalOf { true }
-
-/** 当前路由是否继续持有视频播放表面：栈顶、跟手预览以及退场动画（未被另一视频页接管）期间均保持可见。 */
-val LocalRouteKeepSurface = compositionLocalOf { true }
-
-/** 当前路由是否已最小化收进底栏融合球。收起期间只保活音频与会话，跳过画布与视频纹理渲染。 */
-val LocalRouteMinimized = compositionLocalOf { false }
-
-/**
- * 详情页从哪张卡片长出来。卡片在 [expandOrigin] 里把这一帧录进图层，
- * [NavState.push] 带着它走，详情页就从卡片矩形长大，而不是从右边滑进来。
- */
-@Stable
-class ExpandOrigin(
-    val layer: GraphicsLayer,
-    val cornerRadius: Dp = 17.dp,
-) {
-    var bounds by mutableStateOf<Rect?>(null)
-
-    /** 拍一下让卡片重画并重录 [layer]。快照取的是点击那一刻的卡片样子。 */
-    var refreshKey by mutableIntStateOf(0)
-
-    /** 仅在点击进场与退场瞬间置 true，空闲滚动时跳过每帧离屏录制。 */
-    var recording by mutableStateOf(false)
-
-    /** 卡片所在的列表。返回时用它把行挪出浮动栏，落点才不会被栏压住。 */
-    var listState: RowScrollState? = null
-
-    /** 浮在 [listState] 上方的栏，它的下沿就是卡片要让开的线。 */
-    var topBar: TopBarBounds? = null
-
-    /** 卡片在 [listState] 里的 key，用来确认它还在屏幕上。 */
-    var rowKey: Any? = null
-
-    /** 同一行内多张卡片（如搜索 UP 主卡片里的两条视频、双列网格行）的独立标识。 */
-    var itemKey: Any? = null
-
-    /** 栏自身的材质往下多画的像素。 */
-    var clearancePx: Float = 0f
-}
-
-@Composable
-fun rememberExpandOrigin(cornerRadius: Dp = 17.dp): ExpandOrigin {
-    val layer = rememberGraphicsLayer()
-    val clearance = with(LocalDensity.current) { AppBarBlurOverlayDefaults.ExtraHeight.toPx() }
-    return remember(layer, cornerRadius, clearance) {
-        ExpandOrigin(layer, cornerRadius).apply { clearancePx = clearance }
-    }
-}
-
-@Composable
-fun Modifier.expandOrigin(origin: ExpandOrigin): Modifier {
-    val visibility = LocalExpandOriginVisibility.current
-    val currentEntry = LocalNavEntry.current
-    return onGloballyPositioned {
-        origin.bounds = Rect(
-            it.positionInRoot(),
-            Size(it.size.width.toFloat(), it.size.height.toFloat()),
-        )
-    }
-        .drawWithContent {
-            val hidden = visibility?.isHidden(origin, currentEntry) == true
-            if (origin.recording || hidden) {
-                origin.refreshKey
-                origin.layer.record { this@drawWithContent.drawContent() }
-                if (!hidden) drawLayer(origin.layer)
-            } else {
-                drawContent()
-            }
-        }
-}
 
 val LocalNavState = staticCompositionLocalOf<NavState?> { null }
 
@@ -206,6 +111,20 @@ class NavState {
             restoreMinimized()
             return
         }
+        // 新开页面时立刻收尾旧的普通退场条目（最小化进融合球除外），避免残留退场页继续冻结底层列表或抢占驱动层。
+        val staleExiting = stack.filter { it.exiting && !it.minimizingToOrb }
+        if (staleExiting.isNotEmpty()) {
+            staleExiting.forEach { stale ->
+                stale.transitionJob?.cancel()
+                stale.transitionJob = null
+                stale.animating = false
+                stale.belowFrozen = false
+                stale.origin?.recording = false
+                stale.orbOverrideOrigin?.recording = false
+            }
+            stack.removeAll(staleExiting)
+            staleExiting.forEach { it.discard() }
+        }
         // 球里那条视频要在这里让位。先停掉会话、把新页压进栈，再决定旧页什么时候释放：
         // 新页还没进栈时就不算「还有别的视频页」，旧页出栈会当场同步 release 播放器，
         // 那一下在真机上要卡三四百毫秒，正好压在手势起手的那一帧上。
@@ -229,6 +148,11 @@ class NavState {
         val entry = NavEntry(route, origin, initialProgress = 0f, initialFade = 0f)
         if (!entry.expand && host != null) {
             entry.animating = true
+        }
+        val freezeBelowOnPush = entry.route.isPlayback() || !entry.expand
+        if (host != null && freezeBelowOnPush) {
+            // 仅对无法自身快照的播放页或横滑页冻结底层列表，避免与前景复用同类 GPU 开销。
+            entry.belowFrozen = true
         }
         stack.add(entry)
         entry.origin?.let {
@@ -254,17 +178,19 @@ class NavState {
         val scope = host
         if (scope == null) {
             entry.origin?.recording = false
+            entry.belowFrozen = false
             deferredDiscard?.discard()
             return
         }
-        scope.launch {
+        entry.transitionJob = scope.launch {
+            val job = coroutineContext[Job]
             repeat(2) { withFrameNanos { } }
             val expand = entry.expand
             if (!expand) entry.fade.snapTo(1f)
             if (expand) entry.progress.snapTo(0.002f)
             val millis = if (expand) ExpandEnterMillis else RouteSlideMillis
             entry.animating = true
-            entry.belowFrozen = true
+            entry.belowFrozen = freezeBelowOnPush
             try {
                 coroutineScope {
                     launch {
@@ -283,11 +209,14 @@ class NavState {
                     }
                 }
             } finally {
-                entry.animating = false
-                entry.belowFrozen = false
-                entry.origin?.recording = false
-                if (sameVideoPlayer && !sameBvid && (entry.exiting || stack.lastOrNull() !== entry)) {
-                    appContext?.let(PlaybackBridge::stopForRouteSwitch)
+                if (entry.transitionJob === job) {
+                    entry.transitionJob = null
+                    entry.animating = false
+                    entry.belowFrozen = false
+                    entry.origin?.recording = false
+                    if (sameVideoPlayer && !sameBvid && (entry.exiting || stack.lastOrNull() !== entry)) {
+                        appContext?.let(PlaybackBridge::stopForRouteSwitch)
+                    }
                 }
             }
             alignCardBelowBar(entry.origin)
@@ -313,9 +242,21 @@ class NavState {
         stack[stack.lastIndex] = NavEntry(route)
     }
 
+    /** 退场期间用户一旦触碰底层页面（如立刻上下滑动态流），立即解除底层静态快照冻结以便零延迟交互。 */
+    fun releaseFrozenBelowOnTouch() {
+        for (i in stack.lastIndex downTo 0) {
+            val e = stack[i]
+            if (e.exiting && !e.minimizingToOrb && e.belowFrozen) {
+                e.belowFrozen = false
+            }
+        }
+    }
+
     fun pop(initialProgressVelocity: Float = 0f, initialOffsetVelocity: Offset = Offset.Zero) {
         if (stack.count { !it.exiting } <= 1) return
         val entry = stack.lastOrNull { !it.exiting } ?: return
+        entry.transitionJob?.cancel()
+        entry.transitionJob = null
         val targetOrb = if (shouldMinimizeOnPop(entry)) minimizeTargetOrigin(entry) else null
         val minimize = targetOrb?.bounds != null
         if (minimize) {
@@ -327,11 +268,15 @@ class NavState {
             if (entry.route.isPlayback()) {
                 appContext?.let(PlaybackBridge::pauseAndStopSession)
             }
-            if (entry.expand) entry.origin?.let { it.recording = true; it.refreshKey++ }
         }
         val wasPreviewing = entry.previewing
         entry.exiting = true
-        entry.belowFrozen = true
+        val needAlignBeforeFreeze = !minimize && entry.expand && !wasPreviewing && originNeedsBarAlignment(entry.origin)
+        if (!minimize && entry.expand && !needAlignBeforeFreeze) {
+            entry.origin?.let { it.recording = true; it.refreshKey++ }
+        }
+        val freezeBelowOnExit = minimize || !entry.expand
+        entry.belowFrozen = freezeBelowOnExit && !needAlignBeforeFreeze
         val scope = host
         if (scope == null) {
             entry.origin?.recording = false
@@ -346,9 +291,16 @@ class NavState {
             if (!minimize) entry.discard()
             return
         }
-        scope.launch {
+        entry.transitionJob = scope.launch {
+            val job = coroutineContext[Job]
             if (minimize && !wasPreviewing) withFrameNanos { }
-            if (!minimize && entry.expand) alignCardBelowBar(entry.origin)
+            if (needAlignBeforeFreeze) {
+                alignCardBelowBar(entry.origin)
+                entry.origin?.let {
+                    it.recording = true
+                    it.refreshKey++
+                }
+            }
             val expand = entry.expand
             val baseMillis = when {
                 minimize && expand -> OrbMinimizeMillis
@@ -364,8 +316,16 @@ class NavState {
                 else -> baseRemaining
             }
             entry.animating = true
-            entry.belowFrozen = true
-            if (!wasPreviewing) withFrameNanos { }
+            if (freezeBelowOnExit && !wasPreviewing && !needAlignBeforeFreeze) {
+                // belowFrozen 已在帧 0 提前置位；仅当刚对齐完卡片才同步开启冻结并让出 1 帧完成录制。
+                entry.belowFrozen = true
+                withFrameNanos { }
+            } else if (freezeBelowOnExit && needAlignBeforeFreeze) {
+                entry.belowFrozen = true
+                withFrameNanos { }
+            } else if (!wasPreviewing) {
+                withFrameNanos { }
+            }
             try {
                 coroutineScope {
                     launch {
@@ -400,10 +360,13 @@ class NavState {
                     }
                 }
             } finally {
-                entry.animating = false
-                entry.belowFrozen = false
-                entry.origin?.recording = false
-                entry.orbOverrideOrigin?.recording = false
+                if (entry.transitionJob === job) {
+                    entry.transitionJob = null
+                    entry.animating = false
+                    entry.belowFrozen = false
+                    entry.origin?.recording = false
+                    entry.orbOverrideOrigin?.recording = false
+                }
             }
             if (minimize && entry.minimizingToOrb) {
                 finalizeMinimize(entry)
@@ -415,6 +378,9 @@ class NavState {
     }
 
     fun preparePredictivePop(entry: NavEntry) {
+        entry.transitionJob?.cancel()
+        entry.transitionJob = null
+        entry.animating = false
         val targetOrb = if (shouldMinimizeOnPop(entry)) minimizeTargetOrigin(entry) else null
         if (targetOrb?.bounds != null) {
             targetOrb.recording = true
@@ -423,10 +389,16 @@ class NavState {
             entry.minimizingToOrb = true
             entry.belowFrozen = true
         } else if (entry.expand) {
-            entry.origin?.let { it.recording = true; it.refreshKey++ }
-            host?.launch {
-                alignCardBelowBar(entry.origin)
-                if (entry.previewing && !entry.exiting) entry.belowFrozen = true
+            if (!originNeedsBarAlignment(entry.origin)) {
+                entry.origin?.let { it.recording = true; it.refreshKey++ }
+            } else {
+                host?.launch {
+                    alignCardBelowBar(entry.origin)
+                    entry.origin?.let {
+                        it.recording = true
+                        it.refreshKey++
+                    }
+                }
             }
         } else {
             entry.belowFrozen = true
@@ -445,6 +417,8 @@ class NavState {
     fun restoreMinimized() {
         val entry = minimizedEntry ?: return
         if (entry.exiting || stack.lastOrNull() === entry) return
+        entry.transitionJob?.cancel()
+        entry.transitionJob = null
         val origin = if (stack.lastOrNull()?.route == Route.Main) {
             orbOrigin
         } else {
@@ -456,9 +430,11 @@ class NavState {
         entry.minimizingToOrb = false
         entry.exiting = false
         entry.previewing = false
+        entry.belowFrozen = true
         stack.add(entry)
         val scope = host ?: return
-        scope.launch {
+        entry.transitionJob = scope.launch {
+            val job = coroutineContext[Job]
             entry.progress.snapTo(0f)
             entry.fade.snapTo(0f)
             repeat(2) { withFrameNanos { } }
@@ -485,10 +461,13 @@ class NavState {
                     }
                 }
             } finally {
-                entry.animating = false
-                entry.belowFrozen = false
-                origin?.recording = false
-                entry.orbOverrideOrigin = null
+                if (entry.transitionJob === job) {
+                    entry.transitionJob = null
+                    entry.animating = false
+                    entry.belowFrozen = false
+                    origin?.recording = false
+                    entry.orbOverrideOrigin = null
+                }
             }
         }
     }

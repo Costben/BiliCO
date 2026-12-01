@@ -1,11 +1,14 @@
 package erl.bilico.platform
 
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import platform.UIKit.UIDevice
+import platform.UIKit.UIUserInterfaceIdiomPad
 
 actual val platformSupportsAv1Dash: Boolean = false
 
@@ -22,7 +25,12 @@ actual val platformMobileWebUserAgent: String =
         "AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1"
 
 @Composable
-actual fun rememberPlatformScreenCornerRadius(): Dp = 52.dp
+actual fun rememberPlatformScreenCornerRadius(): Dp {
+    val density = LocalDensity.current
+    val hasHomeIndicator = WindowInsets.navigationBars.getBottom(density) > 0
+    if (!hasHomeIndicator) return 0.dp
+    return if (UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPad) 18.dp else 52.dp
+}
 
 @Composable
 actual fun rememberPlatformStatusBarTopPx(): Float {

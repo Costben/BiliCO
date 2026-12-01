@@ -18,12 +18,15 @@ import platform.Foundation.NSDate
 import platform.Foundation.NSError
 import platform.Foundation.NSHTTPCookie
 import platform.Foundation.NSHTTPCookieDomain
+import platform.Foundation.NSHTTPCookieExpires
 import platform.Foundation.NSHTTPCookieName
 import platform.Foundation.NSHTTPCookiePath
 import platform.Foundation.NSHTTPCookieValue
 import platform.Foundation.NSURL
 import platform.Foundation.NSURLRequest
+import platform.Foundation.dateWithTimeIntervalSinceNow
 import platform.Foundation.timeIntervalSince1970
+import platform.UIKit.UIScrollViewContentInsetAdjustmentBehavior
 import platform.WebKit.WKHTTPCookieStore
 import platform.WebKit.WKHTTPCookieStoreObserverProtocol
 import platform.WebKit.WKNavigation
@@ -31,6 +34,8 @@ import platform.WebKit.WKNavigationAction
 import platform.WebKit.WKNavigationActionPolicy
 import platform.WebKit.WKNavigationDelegateProtocol
 import platform.WebKit.WKUIDelegateProtocol
+import platform.WebKit.WKUserScript
+import platform.WebKit.WKUserScriptInjectionTime
 import platform.WebKit.WKWebView
 import platform.WebKit.WKWebViewConfiguration
 import platform.WebKit.WKWebsiteDataStore
@@ -44,6 +49,106 @@ private class IosWebViewHolder {
     var cookieStore: WKHTTPCookieStore? = null
     var latestCookies: Map<String, String> = emptyMap()
     var disposed: Boolean = false
+}
+
+private val JS_CLIENT_COOKIE_NAMES = setOf(
+    "bili_jct",
+    "DedeUserID",
+    "DedeUserID__ckMd5",
+    "buvid3",
+    "buvid4",
+    "b_nut",
+    "sid",
+)
+
+private fun escapeJsSingleQuoted(value: String): String = value
+    .replace("\\", "\\\\")
+    .replace("'", "\\'")
+    .replace("\r", "")
+    .replace("\n", "")
+
+/** 生成 DocumentStart 脚本：把 bili_jct 等客户端可读 Cookie 同步到 document.cookie，清理同域旧影射值以防 CSRF 校验不一致。 */
+private fun buildJsCookieSyncScript(cookies: Map<String, String>): String? {
+    val entries = cookies.entries.filter { (name, value) ->
+        name in JS_CLIENT_COOKIE_NAMES && value.isNotBlank()
+    }
+    if (entries.isEmpty()) return null
+    val pairsLiteral = entries.joinToString(",") { (name, value) ->
+        "['${escapeJsSingleQuoted(name)}','${escapeJsSingleQuoted(value)}']"
+    }
+    return """
+        (function(){
+            try {
+                var h = (location && location.hostname || '').toLowerCase();
+                if (h !== 'bilibili.com' && h.slice(-13) !== '.bilibili.com') return;
+                var pairs = [$pairsLiteral];
+                for (var i = 0; i < pairs.length; i++) {
+                    var k = pairs[i][0], v = pairs[i][1];
+                    document.cookie = k + '=; path=/; max-age=0';
+                    document.cookie = k + '=' + v + '; domain=.bilibili.com; path=/; max-age=2592000; SameSite=Lax';
+                }
+            } catch (e) {}
+        })();
+    """.trimIndent()
+}
+
+@OptIn(ExperimentalForeignApi::class)
+private fun isBilibiliCookieDomain(rawDomain: String): Boolean {
+    val domain = rawDomain.lowercase().trimStart('.')
+    return domain == "bilibili.com" || domain.endsWith(".bilibili.com")
+}
+
+@OptIn(ExperimentalForeignApi::class)
+private fun applyInitialCookiesAndLoad(
+    store: WKHTTPCookieStore,
+    webView: WKWebView,
+    targetUrl: NSURL,
+    cookiesToSet: List<NSHTTPCookie>,
+    cookieNames: Set<String>,
+    isDisposed: () -> Boolean,
+) {
+    fun setAllAndLoad() {
+        if (isDisposed()) return
+        if (cookiesToSet.isEmpty()) {
+            webView.loadRequest(NSURLRequest.requestWithURL(targetUrl))
+            return
+        }
+        var remaining = cookiesToSet.size
+        cookiesToSet.forEach { cookie ->
+            store.setCookie(cookie) {
+                dispatch_async(dispatch_get_main_queue()) {
+                    remaining--
+                    if (remaining == 0 && !isDisposed()) {
+                        webView.loadRequest(NSURLRequest.requestWithURL(targetUrl))
+                    }
+                }
+            }
+        }
+    }
+
+    store.getAllCookies { list ->
+        dispatch_async(dispatch_get_main_queue()) {
+            if (isDisposed()) return@dispatch_async
+            val stale = list.orEmpty()
+                .mapNotNull { it as? NSHTTPCookie }
+                .filter { isBilibiliCookieDomain(it.domain) && it.name in cookieNames }
+            if (stale.isEmpty()) {
+                setAllAndLoad()
+                return@dispatch_async
+            }
+            var pendingDeletes = stale.size
+            stale.forEach { oldCookie ->
+                store.deleteCookie(oldCookie) {
+                    dispatch_async(dispatch_get_main_queue()) {
+                        pendingDeletes--
+                        if (pendingDeletes == 0) {
+                            setAllAndLoad()
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 @OptIn(ExperimentalForeignApi::class)
@@ -318,6 +423,17 @@ private fun IosRichBiliWebViewInstance(
                     WKWebsiteDataStore.defaultDataStore()
                 }
                 allowsInlineMediaPlayback = true
+                if (!clearCookiesOnInit && initialCookies.isNotEmpty()) {
+                    buildJsCookieSyncScript(initialCookies)?.let { js ->
+                        userContentController.addUserScript(
+                            WKUserScript(
+                                source = js,
+                                injectionTime = WKUserScriptInjectionTime.WKUserScriptInjectionTimeAtDocumentStart,
+                                forMainFrameOnly = false,
+                            ),
+                        )
+                    }
+                }
             }
             val store = config.websiteDataStore.httpCookieStore
             holder.cookieStore = store
@@ -328,39 +444,36 @@ private fun IosRichBiliWebViewInstance(
                 navigationDelegate = navDelegate
                 UIDelegate = uiDelegate
                 allowsBackForwardNavigationGestures = false
+                scrollView.contentInsetAdjustmentBehavior =
+                    UIScrollViewContentInsetAdjustmentBehavior.UIScrollViewContentInsetAdjustmentNever
             }
             holder.webView = webView
 
             val targetUrl = NSURL.URLWithString(url)
             if (targetUrl != null) {
-                val cookiesToSet = if (clearCookiesOnInit) {
-                    emptyList()
+                if (clearCookiesOnInit || initialCookies.isEmpty()) {
+                    webView.loadRequest(NSURLRequest.requestWithURL(targetUrl))
                 } else {
-                    initialCookies.mapNotNull { (name, value) ->
+                    val expiry = NSDate.dateWithTimeIntervalSinceNow(30.0 * 24.0 * 3600.0)
+                    val cookiesToSet = initialCookies.mapNotNull { (name, value) ->
                         if (name.isBlank() || value.isBlank()) return@mapNotNull null
                         val props: Map<Any?, *> = mapOf(
                             NSHTTPCookieName to name,
                             NSHTTPCookieValue to value,
                             NSHTTPCookieDomain to ".bilibili.com",
                             NSHTTPCookiePath to "/",
+                            NSHTTPCookieExpires to expiry,
                         )
                         NSHTTPCookie.cookieWithProperties(props)
                     }
-                }
-                if (cookiesToSet.isEmpty()) {
-                    webView.loadRequest(NSURLRequest.requestWithURL(targetUrl))
-                } else {
-                    var remaining = cookiesToSet.size
-                    cookiesToSet.forEach { cookie ->
-                        store.setCookie(cookie) {
-                            dispatch_async(dispatch_get_main_queue()) {
-                                remaining--
-                                if (remaining == 0 && !holder.disposed) {
-                                    webView.loadRequest(NSURLRequest.requestWithURL(targetUrl))
-                                }
-                            }
-                        }
-                    }
+                    applyInitialCookiesAndLoad(
+                        store = store,
+                        webView = webView,
+                        targetUrl = targetUrl,
+                        cookiesToSet = cookiesToSet,
+                        cookieNames = initialCookies.keys,
+                        isDisposed = { holder.disposed },
+                    )
                 }
             }
             webView

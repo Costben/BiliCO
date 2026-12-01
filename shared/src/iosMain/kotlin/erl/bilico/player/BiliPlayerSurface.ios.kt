@@ -1,14 +1,31 @@
 package erl.bilico.player
 
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toComposeImageBitmap
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.viewinterop.UIKitInteropProperties
 import androidx.compose.ui.viewinterop.UIKitView
+import erl.bilico.ui.LocalNavEntry
+import erl.bilico.ui.LocalRouteIsTop
+import erl.bilico.ui.LocalRouteKeepSurface
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
 import kotlinx.cinterop.ByteVar
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.get
@@ -105,8 +122,27 @@ actual fun BiliPlayerSurface(
     resizeMode: VideoResizeMode,
     modifier: Modifier,
 ) {
+    val isTop = LocalRouteIsTop.current
+    val keepSurface = LocalRouteKeepSurface.current
+    val navEntry = LocalNavEntry.current
+    val exitingCommitted = navEntry != null && navEntry.exiting && !navEntry.previewing
+    var wasExitingCommitted by remember(player) { mutableStateOf(false) }
+    var frozenFrame by remember(player) { mutableStateOf<ImageBitmap?>(null) }
+    if (exitingCommitted && !wasExitingCommitted) {
+        wasExitingCommitted = true
+        frozenFrame = player.captureCurrentFrame()
+    } else if (!exitingCommitted && wasExitingCommitted) {
+        wasExitingCommitted = false
+        frozenFrame = null
+    }
+    val hasSnapshotFallback = exitingCommitted && frozenFrame != null
     val playerLayer = remember(player) {
         AVPlayerLayer.playerLayerWithPlayer(player.avPlayer)
+    }
+    LaunchedEffect(player, playerLayer, keepSurface, isTop) {
+        if (keepSurface || isTop) {
+            IosMediaSession.attachPlayerLayer(player, playerLayer)
+        }
     }
     DisposableEffect(player, playerLayer) {
         IosMediaSession.attachPlayerLayer(player, playerLayer)
@@ -115,37 +151,73 @@ actual fun BiliPlayerSurface(
         }
     }
     val alphaProvider = LocalPlayerSurfaceAlpha.current
-    UIKitView(
-        factory = {
-            PlayerContainerView(playerLayer).apply {
-                playerLayer.videoGravity = when (resizeMode) {
+    Box(modifier = modifier.background(Color.Black)) {
+        UIKitView(
+            factory = {
+                PlayerContainerView(playerLayer).apply {
+                    playerLayer.videoGravity = when (resizeMode) {
+                        VideoResizeMode.FIT -> AVLayerVideoGravityResizeAspect
+                        VideoResizeMode.ZOOM -> AVLayerVideoGravityResizeAspectFill
+                        VideoResizeMode.FILL -> AVLayerVideoGravityResize
+                    }
+                    val nativeAlpha = if (hasSnapshotFallback) 0f else alphaProvider().coerceIn(0f, 1f)
+                    alpha = nativeAlpha.toDouble()
+                    hidden = nativeAlpha <= 0.01f
+                }
+            },
+            update = { view ->
+                val gravity = when (resizeMode) {
                     VideoResizeMode.FIT -> AVLayerVideoGravityResizeAspect
                     VideoResizeMode.ZOOM -> AVLayerVideoGravityResizeAspectFill
                     VideoResizeMode.FILL -> AVLayerVideoGravityResize
                 }
-                val nativeAlpha = alphaProvider().coerceIn(0f, 1f)
-                alpha = nativeAlpha.toDouble()
-                hidden = nativeAlpha <= 0.01f
+                if (playerLayer.videoGravity != gravity) playerLayer.videoGravity = gravity
+                val nativeAlpha = if (hasSnapshotFallback) 0.0 else alphaProvider().coerceIn(0f, 1f).toDouble()
+                if (view.alpha != nativeAlpha) view.alpha = nativeAlpha
+                val hide = hasSnapshotFallback || nativeAlpha <= 0.01
+                if (view.hidden != hide) view.hidden = hide
+            },
+            properties = UIKitInteropProperties(
+                interactionMode = null,
+                isNativeAccessibilityEnabled = false,
+            ),
+            modifier = Modifier.fillMaxSize(),
+        )
+        val snapshot = if (hasSnapshotFallback) frozenFrame else null
+        if (snapshot != null) {
+            Canvas(Modifier.fillMaxSize()) {
+                val cw = size.width
+                val ch = size.height
+                val sw = snapshot.width.toFloat().coerceAtLeast(1f)
+                val sh = snapshot.height.toFloat().coerceAtLeast(1f)
+                val dstW: Int
+                val dstH: Int
+                when (resizeMode) {
+                    VideoResizeMode.FILL -> {
+                        dstW = cw.roundToInt().coerceAtLeast(1)
+                        dstH = ch.roundToInt().coerceAtLeast(1)
+                    }
+                    VideoResizeMode.ZOOM -> {
+                        val s = max(cw / sw, ch / sh)
+                        dstW = (sw * s).roundToInt().coerceAtLeast(1)
+                        dstH = (sh * s).roundToInt().coerceAtLeast(1)
+                    }
+                    VideoResizeMode.FIT -> {
+                        val s = min(cw / sw, ch / sh)
+                        dstW = (sw * s).roundToInt().coerceAtLeast(1)
+                        dstH = (sh * s).roundToInt().coerceAtLeast(1)
+                    }
+                }
+                val dstX = ((cw - dstW) * 0.5f).roundToInt()
+                val dstY = ((ch - dstH) * 0.5f).roundToInt()
+                drawImage(
+                    image = snapshot,
+                    dstOffset = IntOffset(dstX, dstY),
+                    dstSize = IntSize(dstW, dstH),
+                )
             }
-        },
-        update = { view ->
-            val gravity = when (resizeMode) {
-                VideoResizeMode.FIT -> AVLayerVideoGravityResizeAspect
-                VideoResizeMode.ZOOM -> AVLayerVideoGravityResizeAspectFill
-                VideoResizeMode.FILL -> AVLayerVideoGravityResize
-            }
-            if (playerLayer.videoGravity != gravity) playerLayer.videoGravity = gravity
-            val nativeAlpha = alphaProvider().coerceIn(0f, 1f).toDouble()
-            if (view.alpha != nativeAlpha) view.alpha = nativeAlpha
-            val hide = nativeAlpha <= 0.01
-            if (view.hidden != hide) view.hidden = hide
-        },
-        properties = UIKitInteropProperties(
-            interactionMode = null,
-            isNativeAccessibilityEnabled = false,
-        ),
-        modifier = modifier,
-    )
+        }
+    }
 }
 
 @OptIn(ExperimentalForeignApi::class)
@@ -164,8 +236,12 @@ internal fun captureBiliPlayerFrame(
     val output = videoOutput ?: return null
     val item = avPlayer.currentItem ?: return null
     if (item.status != AVPlayerItemStatusReadyToPlay) return null
-    val time = avPlayer.currentTime()
-    val pixelBuffer = output.copyPixelBufferForItemTime(time, itemTimeForDisplay = null) ?: return null
+    val hostTime = platform.QuartzCore.CACurrentMediaTime()
+    val hostItemTime = output.itemTimeForHostTime(hostTime)
+    val currentTime = avPlayer.currentTime()
+    val pixelBuffer = output.copyPixelBufferForItemTime(hostItemTime, itemTimeForDisplay = null)
+        ?: output.copyPixelBufferForItemTime(currentTime, itemTimeForDisplay = null)
+        ?: return null
     try {
         if (CVPixelBufferLockBaseAddress(pixelBuffer, kCVPixelBufferLock_ReadOnly) != 0) return null
         try {

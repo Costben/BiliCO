@@ -3,8 +3,6 @@ package erl.bilico.ui.components
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -13,7 +11,6 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -52,9 +49,13 @@ private val IN_APP_COOKIE_DOMAINS = listOf(
     "https://m.bilibili.com",
     "https://t.bilibili.com",
     "https://api.bilibili.com",
+    "https://api.live.bilibili.com",
+    "https://passport.bilibili.com",
     "https://mall.bilibili.com",
     "https://live.bilibili.com",
     "https://space.bilibili.com",
+    "https://member.bilibili.com",
+    "https://message.bilibili.com",
 )
 
 /** 通用应用内 H5 WebView 页面：自动同步 B 站登录 Cookie，支持互动抽奖、活动网页链接等直接访问。 */
@@ -76,8 +77,10 @@ fun InAppWebScreen(
     }
 
     val pageColor = pageContainerColor()
-    val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-    val topBarHeight = statusBarTop + pinnedHeight(TopAppBarDefaults.SmallTopAppBarCenterHeight)
+    val topBarHeight = pinnedHeight(TopAppBarDefaults.SmallTopAppBarCenterHeight)
+    val initialCookies = remember(url, container.session.mid(), container.session.csrf()) {
+        container.session.webCookies()
+    }
 
     Box(
         modifier = Modifier
@@ -108,7 +111,7 @@ fun InAppWebScreen(
             }
             RichBiliWebView(
                 url = url,
-                initialCookies = remember(container) { container.session.webCookies() },
+                initialCookies = initialCookies,
                 cookieDomains = IN_APP_COOKIE_DOMAINS,
                 userAgent = platformMobileWebUserAgent,
                 controller = controller,

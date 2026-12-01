@@ -12,6 +12,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.Constraints
@@ -41,6 +42,7 @@ import erl.bilico.feature.settings.AboutScreen
 import erl.bilico.feature.settings.BlockManagerScreen
 import erl.bilico.feature.settings.SettingsScreen
 import erl.bilico.feature.settings.StatsOverlaySettingsScreen
+import erl.bilico.feature.settings.WideScreenSettingsScreen
 import erl.bilico.feature.space.SpaceCollectionScreen
 import erl.bilico.feature.space.SpaceScreen
 import erl.bilico.feature.update.UpdateScreen
@@ -48,6 +50,7 @@ import erl.bilico.feature.video.VideoScreen
 import erl.bilico.feature.watchlater.WatchLaterScreen
 import erl.bilico.platform.LocalScreenConfig
 import erl.bilico.platform.ScreenConfig
+import erl.bilico.platform.platformUsesOffscreenExpandCompositing
 import erl.bilico.ui.components.InAppWebScreen
 import io.github.suqi8.coui.kmp.basic.LocalTransitionFastGlass
 import io.github.suqi8.coui.kmp.squircle.SquircleShape
@@ -74,9 +77,12 @@ internal fun RouteLayer(
             !(entry.route is Route.Video && activeTop?.route is Route.Video)
         )
     val belowTop = !isMinimized && entry === activeBelowTop
-    val slideDriver = nav.stack.lastOrNull { it.exiting } ?: activeTop
+    val slideDriver = activeTop?.takeIf { it.animating || it.previewing } ?: nav.stack.lastOrNull { it.exiting } ?: activeTop
     val topProgress: () -> Float = { slideDriver?.progress?.value ?: 1f }
     val slide = !isMinimized && !entry.expand && (entry === slideDriver || (slideDriver != null && !slideDriver.expand))
+    val slideDriverIndex = if (slideDriver != null) nav.stack.indexOf(slideDriver) else -1
+    val belowSlideDriver = !isMinimized && index >= 0 && slideDriverIndex > 0 && index == slideDriverIndex - 1
+    val driverTransitioning = slideDriver != null && (slideDriver.exiting || slideDriver.animating || slideDriver.previewing)
     val cornerShape = remember(screenCorner) { SquircleShape(screenCorner) }
 
     val covered by remember(isMinimized, index, nav.stack.size) {
@@ -92,7 +98,18 @@ internal fun RouteLayer(
         .zIndex(if (isMinimized) -1f else 1f + index * 0.01f)
         .then(
             if (isTop) {
-                Modifier.pointerInput(Unit) { detectTapGestures { } }
+                Modifier
+                    .pointerInput(nav, entry) {
+                        awaitPointerEventScope {
+                            while (true) {
+                                val event = awaitPointerEvent(PointerEventPass.Initial)
+                                if (event.changes.any { it.pressed }) {
+                                    nav.releaseFrozenBelowOnTouch()
+                                }
+                            }
+                        }
+                    }
+                    .pointerInput(Unit) { detectTapGestures { } }
             } else {
                 Modifier
             },
@@ -132,7 +149,7 @@ internal fun RouteLayer(
         )
     }
 
-    val freeze = if (!isTop) frozen else null
+    val freeze = if (!entry.route.isPlayback() || !isTop) frozen else null
     val layerConfig = freeze?.configuration ?: screenConfig
     val freezeLayout = Modifier.layout { measurable, constraints ->
         val inner = if (freeze != null) Constraints.fixed(freeze.width, freeze.height) else constraints
@@ -149,6 +166,22 @@ internal fun RouteLayer(
         routeDispatcherOwner.navigationEventDispatcher.isEnabled = isTop
     }
 
+    val freezePlaybackOnIosExit = !platformUsesOffscreenExpandCompositing && entry.exiting && !entry.previewing
+    val bypassExitSnapshot = entry.hasSurfaceView || (entry.route.isPlayback() && !freezePlaybackOnIosExit)
+    val freezeSelf = !bypassExitSnapshot && (
+        (!entry.route.isPlayback() && entry.expand && entry.animating) ||
+            (entry.exiting && !entry.previewing) ||
+            (!entry.route.isPlayback() && entry.previewing)
+        )
+    val freezeBelow = belowSlideDriver && !bypassExitSnapshot && slideDriver != null && slideDriver.belowFrozen
+    val freezeSnapshot = freezeSelf || freezeBelow
+    val hasPlatformView = entry.route.isPlayback() ||
+        entry.hasSurfaceView ||
+        entry.route is Route.WebPage ||
+        entry.route is Route.WebLogin ||
+        entry.route is Route.WebProfileEdit
+    val allowPointerThroughWhenFrozen = entry.exiting && !entry.previewing && !hasPlatformView
+
     CompositionLocalProvider(
         LocalRouteTransition provides transition,
         LocalRouteIsTop provides isTop,
@@ -157,23 +190,29 @@ internal fun RouteLayer(
         LocalNavEntry provides entry,
         LocalScreenConfig provides layerConfig,
         LocalNavigationEventDispatcherOwner provides routeDispatcherOwner,
-        LocalTransitionFastGlass provides (platformReduceExitRouteBlur && !entry.expand && (entry.exiting || entry.animating)),
+        LocalTransitionFastGlass provides (
+            platformReduceExitRouteBlur &&
+                !freezeSnapshot &&
+                (entry.exiting || entry.animating || entry.previewing || (belowSlideDriver && driverTransitioning))
+            ),
     ) {
-        val bypassExitSnapshot = entry.hasSurfaceView || entry.route.isPlayback()
-        val slideDriverIndex = if (slideDriver != null) nav.stack.indexOf(slideDriver) else -1
-        val belowSlideDriver = !isMinimized && index >= 0 && slideDriverIndex > 0 && index == slideDriverIndex - 1
-        val freezeSelf = !bypassExitSnapshot && ((entry.expand && entry.animating) || entry.exiting || entry.previewing)
-        val freezeBelow = belowSlideDriver && !bypassExitSnapshot && slideDriver != null && slideDriver.belowFrozen
-        val freezeSnapshot = freezeSelf || freezeBelow
         Box(layer.then(freezeLayout)) {
             if (entry.hasExpandOrigin || entry.route.isPlayback() || entry.route is Route.Opus) {
                 ExpandLayer(entry, screenCorner, progress, { entry.fade.value }, { entry.offset.value }) {
-                    ExitSnapshotHost(exiting = freezeSnapshot, hasSurfaceView = bypassExitSnapshot) {
+                    ExitSnapshotHost(
+                        exiting = freezeSnapshot,
+                        hasSurfaceView = bypassExitSnapshot,
+                        allowPointerThroughWhenFrozen = allowPointerThroughWhenFrozen,
+                    ) {
                         RouteContent(entry.route, nav, container)
                     }
                 }
             } else {
-                ExitSnapshotHost(exiting = freezeSnapshot, hasSurfaceView = bypassExitSnapshot) {
+                ExitSnapshotHost(
+                    exiting = freezeSnapshot,
+                    hasSurfaceView = bypassExitSnapshot,
+                    allowPointerThroughWhenFrozen = allowPointerThroughWhenFrozen,
+                ) {
                     RouteContent(entry.route, nav, container)
                 }
             }
@@ -217,6 +256,7 @@ private fun RouteContent(route: Route, nav: NavState, container: AppContainer) {
         Route.Following -> FollowingScreen(container, nav)
         Route.Settings -> SettingsScreen(container, nav)
         Route.StatsOverlaySettings -> StatsOverlaySettingsScreen(container, nav)
+        Route.WideScreenSettings -> WideScreenSettingsScreen(container, nav)
         Route.BlockManager -> BlockManagerScreen(container, nav)
         Route.About -> AboutScreen(container, nav)
         is Route.Pgc -> PgcScreen(container, nav, route.seasonId, route.epId, route.startSec * 1000, route.offline)

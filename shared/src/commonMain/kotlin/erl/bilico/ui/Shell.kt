@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
@@ -209,7 +210,7 @@ fun MainShell(nav: NavState, container: AppContainer) {
     val feedScrollStates = rememberFeedScrollStates()
     val dynamicScrollStates = rememberDynamicScrollStates()
     val meListState = rememberLazyListState()
-    val searchListState = rememberLazyListState()
+    val searchListState = rememberLazyGridState()
 
     val titleHeightPx = with(LocalDensity.current) { TitleRowHeight.toPx() }
     val collapsePx = when (tab) {
@@ -254,29 +255,34 @@ fun MainShell(nav: NavState, container: AppContainer) {
             tab == 0 && searchExpanded && panelAlpha.value >= 0.999f && panelProgress.value >= 0.999f
         }
     }
+    val searchPanelSettled by remember {
+        derivedStateOf { panelAlpha.value >= 0.999f && panelProgress.value >= 0.999f }
+    }
 
     val context = LocalPlatformContext.current
     Box(Modifier.fillMaxSize()) {
-        // Layer 1~3：首页内容 + 常态顶栏 + 悬浮底栏。搜索面板展开/收起过渡期间冻结为单张快照，
-        // 避免底层首页与上层搜索面板 5 层模糊管线同帧并发导致 iOS 展开/退出掉帧。
-        ExitSnapshotHost(
-            exiting = feedPanelCovering && !searchFullyCovered,
-            hasSurfaceView = false,
+        // Layer 1~3：首页内容 + 常态顶栏 + 悬浮底栏。整个搜索面板覆盖周期只冻结一次快照：
+        // 完全遮盖后在外层跳过 blit，关闭首帧直接复用已缓存快照，避免收起首帧重复录制整屏。
+        Box(
+            Modifier
+                .fillMaxSize()
+                .drawWithContent { if (!searchFullyCovered) drawContent() },
         ) {
-            Box(Modifier.fillMaxSize()) {
-                // Layer 1: 页面主内容。搜索面板完全不透明覆盖时跳过重绘底层首页/顶栏/底栏，大幅降低搜索页滚动 GPU 开销。
-                CompositionLocalProvider(LocalTopBarBounds provides topBarBounds) {
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .drawWithContent {
-                        if (!searchFullyCovered) drawContent()
-                    }
-                    .graphicsLayer {}
-                    .layerBackdropIf(BlurEffectsEnabled, backdrop)
-                    .background(pageContainerColor())
-                    .then(if (feedPanelCovering) Modifier.clearAndSetSemantics {} else Modifier),
+            ExitSnapshotHost(
+                exiting = feedPanelCovering,
+                hasSurfaceView = false,
             ) {
+                Box(Modifier.fillMaxSize()) {
+                    // Layer 1: 页面主内容
+                    CompositionLocalProvider(LocalTopBarBounds provides topBarBounds) {
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {}
+                        .layerBackdropIf(BlurEffectsEnabled, backdrop)
+                        .background(pageContainerColor())
+                        .then(if (feedPanelCovering) Modifier.clearAndSetSemantics {} else Modifier),
+                ) {
                 Crossfade(
                     targetState = tab,
                     animationSpec = tween(MainTabFadeMillis),
@@ -355,7 +361,6 @@ fun MainShell(nav: NavState, container: AppContainer) {
                     modifier = Modifier
                         .align(Alignment.TopCenter)
                         .fillMaxWidth()
-                        .drawWithContent { if (!searchFullyCovered) drawContent() }
                         .graphicsLayer {},
                 )
             }
@@ -394,33 +399,38 @@ fun MainShell(nav: NavState, container: AppContainer) {
                     onOrbStop = { nav.dismissMinimized(pausePlayback = true) },
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
-                        .drawWithContent { if (!searchFullyCovered) drawContent() }
                         .then(if (feedPanelCovering) Modifier.clearAndSetSemantics {} else Modifier),
                 )
             }
         }
             }
+            }
         }
 
-        // Layer 4: 首页搜索整屏面板（从屏幕顶 0 铺满到屏幕底部，位于常态顶栏与底栏之上、搜索胶囊之下）
+        // Layer 4: 首页搜索整屏面板（退场淡出时冻结快照，避免每帧重绘列表与裁切）
         if (feedPanelCovering) {
-            HomeSearchOverlay(
-                topBarHeight = topBarHeight,
-                searchBackdrop = searchBackdrop,
-                searchExpanded = searchExpanded,
-                panelProgress = { panelProgress.value },
-                panelAlpha = { panelAlpha.value },
-                state = searchState,
-                transitionState = searchTransition,
-                history = searchHistory,
-                viewModel = searchViewModel,
-                container = container,
-                nav = nav,
-                barBounds = topBarBounds,
-                onSelectKeyword = submitHomeSearch,
-                modifier = Modifier.fillMaxSize(),
-                listState = searchListState,
-            )
+            ExitSnapshotHost(
+                exiting = !searchExpanded,
+                hasSurfaceView = false,
+            ) {
+                HomeSearchOverlay(
+                    topBarHeight = topBarHeight,
+                    searchBackdrop = searchBackdrop,
+                    searchExpanded = searchExpanded,
+                    panelProgress = { panelProgress.value },
+                    panelAlpha = { panelAlpha.value },
+                    state = searchState,
+                    transitionState = searchTransition,
+                    history = searchHistory,
+                    viewModel = searchViewModel,
+                    container = container,
+                    nav = nav,
+                    barBounds = topBarBounds,
+                    onSelectKeyword = submitHomeSearch,
+                    modifier = Modifier.fillMaxSize(),
+                    listState = searchListState,
+                )
+            }
         }
 
         // Layer 4.5: 搜索面板之上的融合球。面板铺满整屏，会盖住底栏上的那颗，
@@ -461,7 +471,9 @@ fun MainShell(nav: NavState, container: AppContainer) {
                 null
             },
             LocalEdgeToEdge provides true,
-            LocalTransitionFastGlass provides (platformReduceExitRouteBlur && feedPanelCovering && !searchExpanded),
+            LocalTransitionFastGlass provides (
+                platformReduceExitRouteBlur && feedPanelCovering && (!searchExpanded || !searchPanelSettled)
+                ),
         ) {
             PinnedBarDensity {
                 val searchBarDensity = LocalDensity.current

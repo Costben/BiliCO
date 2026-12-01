@@ -24,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -31,6 +32,7 @@ import erl.bilico.data.settings.HomeTabType
 import erl.bilico.feature.dynamic.DynamicFilters
 import erl.bilico.feature.dynamic.DynamicScrollStates
 import erl.bilico.feature.feed.FeedScrollStates
+import erl.bilico.platform.rememberHorizontalSafePadding
 import io.github.suqi8.coui.kmp.basic.AppBarBlurOverlayDefaults
 import io.github.suqi8.coui.kmp.basic.TabRowWithContour
 import io.github.suqi8.coui.kmp.blur.LocalBackdrop
@@ -125,6 +127,9 @@ internal fun MainBarUnderlay(
                     ) {
                         val barDensity = LocalDensity.current.density
                         val pageDensity = barDensity
+                        val safePad = rememberHorizontalSafePadding()
+                        val layoutDir = LocalLayoutDirection.current
+                        val baseMargin = CapsuleSideMargin * (pageDensity / barDensity)
                         // 高光块跟着翻页的落点走：拖动越过翻页阈值、或者松手后的惯性还没停，
                         // 它就开始滑，不等停稳后回写选中态。点标签时 pager 的动画目标也会立刻更新。
                         val selectedTabIndex = if (tab == 0) feedPager.targetPage else dynamicPager.targetPage
@@ -141,7 +146,10 @@ internal fun MainBarUnderlay(
                             backdrop = LocalBackdrop.current,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = CapsuleSideMargin * (pageDensity / barDensity)),
+                                .padding(
+                                    start = baseMargin + safePad.calculateLeftPadding(layoutDir),
+                                    end = baseMargin + safePad.calculateRightPadding(layoutDir),
+                                ),
                         )
                     }
                 }

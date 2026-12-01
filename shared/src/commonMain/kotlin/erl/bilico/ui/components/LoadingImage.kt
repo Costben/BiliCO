@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import coil3.compose.AsyncImagePainter
 import erl.bilico.ui.LocalRouteIsTop
+import erl.bilico.ui.LocalRouteTransition
 import io.github.suqi8.coui.kmp.basic.CircularProgressIndicator
 import io.github.suqi8.coui.kmp.basic.ProgressIndicatorDefaults
 import io.github.suqi8.coui.kmp.theme.COUITheme
@@ -41,12 +42,15 @@ fun LoadingImage(
 ) {
     val hasUrl = !url.isNullOrBlank()
     val isTop = LocalRouteIsTop.current
+    val transition = LocalRouteTransition.current
     var loaded by remember(url) { mutableStateOf(false) }
     var showSpinner by remember(url) { mutableStateOf(false) }
-    LaunchedEffect(url, hasUrl) {
-        if (!hasUrl || loaded) return@LaunchedEffect
+    LaunchedEffect(url, hasUrl, isTop) {
+        if (!hasUrl || loaded || !isTop) return@LaunchedEffect
         delay(SPINNER_DELAY_MS)
-        if (!loaded) showSpinner = true
+        if (!loaded && (transition == null || (!transition.exiting() && transition.progress() >= 0.999f))) {
+            showSpinner = true
+        }
     }
 
     Box(modifier.background(backgroundColor), contentAlignment = Alignment.Center) {

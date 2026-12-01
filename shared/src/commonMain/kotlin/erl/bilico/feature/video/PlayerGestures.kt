@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import io.github.suqi8.coui.kmp.squircle.SquircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -43,6 +44,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import erl.bilico.data.model.VideoChapter
+import erl.bilico.platform.LocalScreenConfig
 import erl.bilico.ui.components.BrightnessIcon
 import erl.bilico.ui.components.FullscreenExitIcon
 import erl.bilico.ui.components.FullscreenIcon
@@ -451,6 +453,7 @@ internal fun PlayerGestureLayer(
             // 亮度贴左 1/3，音量贴右 1/3，各自居中显示
             DragMode.BRIGHTNESS, DragMode.VOLUME -> {
                 val isBrightness = dragMode == DragMode.BRIGHTNESS
+                val isLandscapeWindow = LocalScreenConfig.current.isLandscape
                 Box(
                     modifier = Modifier
                         .fillMaxHeight()
@@ -461,7 +464,8 @@ internal fun PlayerGestureLayer(
                     LevelIndicator(
                         isBrightness = isBrightness,
                         fraction = levelFraction,
-                        isCompact = !currentFullscreen,
+                        isFullscreen = currentFullscreen,
+                        isLandscapeWindow = isLandscapeWindow,
                     )
                 }
             }
@@ -514,22 +518,59 @@ private const val BrightnessSteps = 20
 private fun LevelIndicator(
     isBrightness: Boolean,
     fraction: Float,
-    isCompact: Boolean,
+    isFullscreen: Boolean,
+    isLandscapeWindow: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val percent = (fraction * 100).roundToInt().coerceIn(0, 100)
-    val cardWidth = if (isCompact) 40.dp else 54.dp
-    val cardPaddingH = if (isCompact) 8.dp else 10.dp
-    val cardPaddingV = if (isCompact) 8.dp else 14.dp
-    val itemSpacing = if (isCompact) 4.dp else 8.dp
-    val iconSize = if (isCompact) 16.dp else 20.dp
-    val trackWidth = if (isCompact) 4.dp else 5.dp
-    val trackHeight = if (isCompact) 44.dp else 96.dp
-    val cornerRadius = if (isCompact) 12.dp else 18.dp
+    val screen = LocalScreenConfig.current
+    val landscapeLayout = isFullscreen || isLandscapeWindow
+    // 以平板短边（约 834dp）为基准：平板保持原尺寸，手机按短边等比缩小，最低 0.7。
+    val scale = if (landscapeLayout) {
+        (minOf(screen.screenWidthDp, screen.screenHeightDp) / 834f).coerceIn(0.7f, 1f)
+    } else {
+        1f
+    }
+    // 文字缩得比图形温和一些，避免手机上百分比过小。
+    val textScale = scale.coerceAtLeast(0.85f)
+    val minCardWidth = when {
+        isFullscreen -> (72f * scale).dp
+        landscapeLayout -> (64f * scale).dp
+        else -> 54.dp
+    }
+    val cardPaddingH = if (landscapeLayout) (12f * scale).dp else 10.dp
+    val cardPaddingV = if (isFullscreen) {
+        (16f * scale).dp
+    } else if (landscapeLayout) {
+        (14f * scale).dp
+    } else {
+        10.dp
+    }
+    val itemSpacing = if (landscapeLayout) (10f * scale).dp else 6.dp
+    val iconSize = if (isFullscreen) {
+        (24f * scale).dp
+    } else if (landscapeLayout) {
+        (22f * scale).dp
+    } else {
+        17.dp
+    }
+    val trackWidth = if (landscapeLayout) (6f * scale).dp else 4.dp
+    val trackHeight = when {
+        isFullscreen -> (124f * scale).dp
+        landscapeLayout -> (96f * scale).dp
+        else -> 52.dp
+    }
+    val cornerRadius = if (isFullscreen) {
+        (20f * scale).dp
+    } else if (landscapeLayout) {
+        (16f * scale).dp
+    } else {
+        13.dp
+    }
 
     Column(
         modifier = modifier
-            .width(cardWidth)
+            .widthIn(min = minCardWidth)
             .clip(SquircleShape(cornerRadius))
             .background(Color(0xCC000000))
             .padding(horizontal = cardPaddingH, vertical = cardPaddingV),
@@ -560,14 +601,27 @@ private fun LevelIndicator(
         }
         Text(
             text = "$percent%",
-            style = if (isCompact) {
-                COUITheme.textStyles.footnote2.copy(fontSize = 10.sp, lineHeight = 12.sp)
-            } else {
-                COUITheme.textStyles.footnote2
+            style = when {
+                isFullscreen -> COUITheme.textStyles.footnote1.copy(
+                    fontSize = (13f * textScale).sp,
+                    lineHeight = (15.92f * textScale).sp,
+                    fontFeatureSettings = "tnum",
+                )
+                landscapeLayout -> COUITheme.textStyles.footnote2.copy(
+                    fontSize = (13f * textScale).sp,
+                    lineHeight = (16f * textScale).sp,
+                    fontFeatureSettings = "tnum",
+                )
+                else -> COUITheme.textStyles.footnote2.copy(
+                    fontSize = 11.sp,
+                    lineHeight = 14.sp,
+                    fontFeatureSettings = "tnum",
+                )
             },
             fontWeight = FontWeight.Medium,
             color = Color.White,
             maxLines = 1,
+            softWrap = false,
         )
     }
 }

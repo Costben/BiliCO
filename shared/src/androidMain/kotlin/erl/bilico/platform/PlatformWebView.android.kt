@@ -175,7 +175,11 @@ private fun syncAndroidWebCookies(cookies: Map<String, String>, domains: List<St
         domains.forEach { domainUrl ->
             cookies.forEach { (name, value) ->
                 if (name.isNotBlank() && value.isNotEmpty()) {
-                    manager.setCookie(domainUrl, "$name=$value; Domain=.bilibili.com; Path=/")
+                    manager.setCookie(domainUrl, "$name=; Max-Age=0; Path=/")
+                    manager.setCookie(
+                        domainUrl,
+                        "$name=$value; Domain=.bilibili.com; Path=/; Max-Age=2592000; SameSite=Lax",
+                    )
                 }
             }
         }

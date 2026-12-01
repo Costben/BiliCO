@@ -56,6 +56,7 @@ import erl.bilico.platform.LocalBackDispatcher
 import erl.bilico.platform.LocalPlatformContext
 import erl.bilico.platform.LocalScreenConfig
 import erl.bilico.platform.PlatformContext
+import erl.bilico.platform.PlatformOrientation
 import erl.bilico.platform.PlatformToastHost
 import erl.bilico.platform.ScreenConfig
 import erl.bilico.platform.SyncPictureInPictureParams
@@ -63,8 +64,11 @@ import erl.bilico.platform.configurePlatformImageLoader
 import erl.bilico.platform.currentTimeMillis
 import erl.bilico.platform.imageCacheDirectoryPath
 import erl.bilico.platform.openExternalUrl
+import erl.bilico.platform.platformMaxScreenWidthDp
 import erl.bilico.platform.platformNeedsBackdropHoleFill
+import erl.bilico.platform.WideScreenMinWidthDp
 import erl.bilico.platform.rememberPlatformSystemBarsApplier
+import erl.bilico.platform.setScreenOrientation
 import erl.bilico.platform.showToast
 import erl.bilico.platform.useEdgeSwipeBackOverlay
 import erl.bilico.player.LocalInPipMode
@@ -187,6 +191,8 @@ fun BiliCoRoot(
     val returnBounce by container.settings.returnBounce.collectAsStateWithLifecycle()
     val predictiveBackFollow by container.settings.predictiveBackFollow.collectAsStateWithLifecycle()
     val darkMode by container.settings.darkMode.collectAsStateWithLifecycle()
+    val allowLandscape by container.settings.allowLandscape.collectAsStateWithLifecycle()
+    val foldableMode by container.settings.foldableMode.collectAsStateWithLifecycle()
     val account by container.session.account.collectAsStateWithLifecycle()
     val dark = isDarkTheme(darkMode)
 
@@ -325,11 +331,13 @@ fun BiliCoRoot(
             val widthPx = constraints.maxWidth.toFloat()
             val widthDp = with(density) { maxWidth.value.toInt() }
             val heightDp = with(density) { maxHeight.value.toInt() }
-            val screenConfig = remember(widthDp, heightDp) {
+            val maxScreenWidthDp = remember(widthDp, heightDp) { platformMaxScreenWidthDp(context) }
+            val screenConfig = remember(widthDp, heightDp, maxScreenWidthDp) {
                 ScreenConfig(
                     screenWidthDp = widthDp,
                     screenHeightDp = heightDp,
                     isLandscape = widthDp > heightDp,
+                    maxScreenWidthDp = maxScreenWidthDp,
                 )
             }
 
@@ -344,17 +352,37 @@ fun BiliCoRoot(
             val gpuWarmup = rememberLayerPipelineWarmup(nav)
             val cornerPx = with(density) { screenCorner.toPx() }
             val warmupExitLayer = rememberGraphicsLayer()
+            val topEntry = nav.stack.lastOrNull { !it.exiting }
+            val topRoute = topEntry?.route
+            val inPipMode = LocalInPipMode.current
+            val activePlayback = topRoute?.isPlayback() == true
+            // 折叠屏模式：外屏（最大宽度较窄）强制竖屏，展开后才允许非视频页面横屏。
+            val nonVideoLandscapeAllowed = allowLandscape &&
+                (!foldableMode || screenConfig.maxScreenWidthDp >= WideScreenMinWidthDp)
+            LaunchedEffect(activePlayback, nonVideoLandscapeAllowed, inPipMode) {
+                if (!activePlayback && !inPipMode) {
+                    setScreenOrientation(
+                        context,
+                        if (nonVideoLandscapeAllowed) PlatformOrientation.Unspecified else PlatformOrientation.Portrait,
+                    )
+                }
+            }
 
             CompositionLocalProvider(LocalScreenConfig provides screenConfig) {
                 // 两层节点常驻，预热只切换图形层属性、不动组合树，提前编好 ExpandLayer / ExitSnapshotHost / Squircle 裁切管线，
                 // 避免第一次看完视频返回时临时编译 Metal 离屏圆角管线掉帧。
+                val showSecondaryOrb = !inPipMode &&
+                    (nav.minimizedEntry != null || nav.isMinimizingToOrb) &&
+                    topRoute != null &&
+                    topRoute != Route.Main &&
+                    topRoute.supportsOrbOverlay()
                 Box(
                     Modifier
                         .fillMaxSize()
                         .graphicsLayer {
                             val warming = gpuWarmup.active && size.height > 0f
                             clip = warming
-                            shape = if (warming) ExpandShape(size.height, cornerPx) else RectangleShape
+                            shape = if (warming) ExpandShape(size.width, size.height, cornerPx) else RectangleShape
                         },
                 ) {
                     Box(
@@ -387,7 +415,11 @@ fun BiliCoRoot(
                                     nav = nav,
                                     container = container,
                                     screenConfig = screenConfig,
-                                    frozen = if (windowPortrait || !frozenPortrait.ready) null else frozenPortrait,
+                                    frozen = if (windowPortrait || !frozenPortrait.ready || nonVideoLandscapeAllowed) {
+                                        null
+                                    } else {
+                                        frozenPortrait
+                                    },
                                 )
                             }
                         }
@@ -463,10 +495,6 @@ fun BiliCoRoot(
                         },
                 )
 
-                val topEntry = nav.stack.lastOrNull { !it.exiting }
-                val topRoute = topEntry?.route
-                val inPipMode = LocalInPipMode.current
-                val activePlayback = topRoute?.isPlayback() == true
                 PlayerWindowBrightnessEffect(active = activePlayback && !inPipMode)
                 SyncPictureInPictureParams(
                     activePlayback = activePlayback,
@@ -474,11 +502,6 @@ fun BiliCoRoot(
                     autoPip = autoPip,
                 )
 
-                val showSecondaryOrb = !inPipMode &&
-                    (nav.minimizedEntry != null || nav.isMinimizingToOrb) &&
-                    topRoute != null &&
-                    topRoute != Route.Main &&
-                    topRoute.supportsOrbOverlay()
                 if (showSecondaryOrb) {
                     Box(
                         modifier = Modifier.fillMaxSize().zIndex(4f),

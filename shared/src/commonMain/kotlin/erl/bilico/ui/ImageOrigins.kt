@@ -3,6 +3,7 @@ package erl.bilico.ui
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
@@ -14,9 +15,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalDensity
@@ -51,8 +52,25 @@ val LocalImageOriginRowKey = staticCompositionLocalOf<Any?> { null }
 fun rememberImageOriginScope(
     listState: LazyListState,
     topBar: TopBarBounds? = LocalTopBarBounds.current,
+): ImageOriginScope = rememberImageOriginScope(
+    rowState = remember(listState) { listState.asRowScrollState() },
+    topBar = topBar,
+)
+
+@Composable
+fun rememberImageOriginScope(
+    listState: LazyStaggeredGridState,
+    topBar: TopBarBounds? = LocalTopBarBounds.current,
+): ImageOriginScope = rememberImageOriginScope(
+    rowState = remember(listState) { listState.asRowScrollState() },
+    topBar = topBar,
+)
+
+@Composable
+private fun rememberImageOriginScope(
+    rowState: RowScrollState,
+    topBar: TopBarBounds?,
 ): ImageOriginScope {
-    val rowState = remember(listState) { listState.asRowScrollState() }
     val clearance = with(LocalDensity.current) { AppBarBlurOverlayDefaults.ExtraHeight.toPx() }
     return remember(rowState, topBar, clearance) {
         ImageOriginScope(rowState, topBar, clearance)
@@ -215,8 +233,10 @@ fun Modifier.imageOrigin(
             slot.coordinates = it
             origins.put(normalizedUrl, slot)
         }
-        .graphicsLayer {
-            alpha = if (origins.viewing == normalizedUrl) 0f else 1f
+        .drawWithContent {
+            if (origins.viewing != normalizedUrl) {
+                drawContent()
+            }
         }
 }
 
