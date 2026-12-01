@@ -43,7 +43,7 @@ Kotlin · Jetpack Compose · COUI
 
 - **JDK 21**
 - **Android SDK**（项目配置为 `compileSdk 37` / `targetSdk 37` / `minSdk 26`）
-- **COUI 17 本地构件**：界面组件库 `io.github.suqi8.coui.kmp:*-android:1.2.0-SNAPSHOT` 从仓库上级目录读取，按 `../coui-local-repo` → `../coui/build/repository/local` 顺序解析，需先拉取并构建 [Costben/coui17](https://github.com/Costben/coui17)
+- **COUI 17 本地构件**：界面组件库 `io.github.costben.coui17:*:1.2.0-SNAPSHOT` 从仓库上级目录读取，按 `../coui/build/repository/local` 顺序解析，需先拉取并构建 [Costben/coui17](https://github.com/Costben/coui17)
 
 ### 编译 APK
 

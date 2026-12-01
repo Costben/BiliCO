@@ -42,8 +42,18 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 }
 
 final class BiliCoRootViewController: UIViewController {
+    private static func initialOrientationMask() -> UIInterfaceOrientationMask {
+        let defaults = UserDefaults.standard
+        let key = "bilico.allow_landscape"
+        let allowLandscape = defaults.object(forKey: key) == nil ? true : defaults.bool(forKey: key)
+        if allowLandscape {
+            return UIDevice.current.userInterfaceIdiom == .pad ? .all : .allButUpsideDown
+        }
+        return .portrait
+    }
+
     private let composeVC = MainViewControllerKt.MainViewController()
-    private var orientationMask: UIInterfaceOrientationMask = .portrait
+    private var orientationMask: UIInterfaceOrientationMask = BiliCoRootViewController.initialOrientationMask()
     private var systemBarsVisible: Bool = true
     private var statusBarDarkIcons: Bool? = nil
 
