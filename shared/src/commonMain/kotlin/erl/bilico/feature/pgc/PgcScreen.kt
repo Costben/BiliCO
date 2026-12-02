@@ -45,6 +45,7 @@ import erl.bilico.feature.video.rememberPlayerFullscreenController
 import erl.bilico.feature.video.rememberSeekPreviewController
 import erl.bilico.feature.video.rememberVideoBarBackdrops
 import erl.bilico.feature.video.resolveLongPressSpeedMode
+import erl.bilico.feature.video.togglePlaybackOrReplay
 import erl.bilico.platform.LocalPlatformContext
 import erl.bilico.platform.PlatformBackHandler
 import erl.bilico.platform.canEnterPip
@@ -427,9 +428,7 @@ fun PgcScreen(
                 speed = speed,
                 fullscreen = fullscreen,
                 portraitFullscreen = fullscreen && fsController.portraitStage,
-                onPlayPause = {
-                    if (player.isPlaying) player.pause() else player.play()
-                },
+                onPlayPause = { player.togglePlaybackOrReplay { positionMs = 0L } },
                 onSeek = { positionMs = it; player.seekTo(it) },
                 onToggleFullscreen = { applyFullscreen(!fullscreen) },
                 onFullscreenChange = applyFullscreen,
@@ -571,7 +570,7 @@ fun PgcScreen(
                 isPlaying = isPlaying,
                 onBack = { nav.pop() },
                 onHome = returnHome,
-                onPlayPause = { if (player.isPlaying) player.pause() else player.play() },
+                onPlayPause = { player.togglePlaybackOrReplay { positionMs = 0L } },
                 onExpand = { slotHeight.floatValue = 0f },
                 playbackEndMode = playbackEndMode,
                 onSelectPlaybackEndMode = container.settings::setPlaybackEndMode,

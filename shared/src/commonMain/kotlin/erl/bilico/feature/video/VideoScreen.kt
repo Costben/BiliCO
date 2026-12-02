@@ -544,7 +544,7 @@ fun VideoScreen(
         portraitCollapsedBar = {
             VideoCollapsedBarSlot(
                 player = player, isPlaying = isPlaying, container = container, nav = nav,
-                bvid = bvid, state = state, backdrop = barBackdrops.barMaterial,
+                bvid = bvid, state = state, backdrop = barBackdrops.barMaterial, clock = clock,
                 onCast = openCast, onDownload = openDownload, onReportVideo = openReportVideo,
             )
         },

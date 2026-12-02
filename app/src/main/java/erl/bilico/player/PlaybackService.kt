@@ -91,6 +91,13 @@ class PlaybackService : MediaSessionService() {
         mediaSession?.release()
         boundPlayer = player
         val wrapped = object : ForwardingPlayer(player) {
+            override fun play() {
+                if (playbackState == Player.STATE_ENDED) {
+                    seekTo(0L)
+                }
+                super.play()
+            }
+
             override fun getMediaMetadata(): MediaMetadata {
                 val builder = super.getMediaMetadata().buildUpon()
                     .setTitle(PlaybackBridge.activeTitle.ifBlank { "正在后台播放" })
