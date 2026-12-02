@@ -3,6 +3,9 @@ package erl.bilico.feature.video
 import erl.bilico.platform.readScreenBrightness
 import erl.bilico.platform.writeScreenBrightness
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
@@ -16,11 +19,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import io.github.suqi8.coui.kmp.squircle.SquircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -39,16 +40,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import erl.bilico.data.model.VideoChapter
 import erl.bilico.platform.LocalScreenConfig
-import erl.bilico.ui.components.BrightnessIcon
 import erl.bilico.ui.components.FullscreenExitIcon
 import erl.bilico.ui.components.FullscreenIcon
-import erl.bilico.ui.components.VolumeIcon
 import io.github.suqi8.coui.kmp.basic.Icon
 import io.github.suqi8.coui.kmp.basic.Text
 import io.github.suqi8.coui.kmp.theme.COUITheme
@@ -135,6 +132,8 @@ internal fun PlayerGestureLayer(
     var seekPreviewMs by remember { mutableLongStateOf(0L) }
     var seekBaseMs by remember { mutableLongStateOf(0L) }
     var levelFraction by remember { mutableFloatStateOf(0f) }
+    /** 亮度/音量指示框淡出期间要继续显示的图标：true = 亮度，false = 音量。 */
+    var levelIsBrightness by remember { mutableStateOf(true) }
     /** 全屏手势的方向：1 上滑进全屏，-1 下滑退全屏，0 还没甩够。 */
     var fullscreenIntent by remember { mutableIntStateOf(0) }
     /** 触发切换后短暂淡入淡出的提示：true = 进入全屏，false = 退出全屏，null = 不显示。 */
@@ -332,6 +331,9 @@ internal fun PlayerGestureLayer(
 
                                 if (activeMode != DragMode.NONE) {
                                     dragMode = activeMode
+                                    if (activeMode == DragMode.BRIGHTNESS || activeMode == DragMode.VOLUME) {
+                                        levelIsBrightness = activeMode == DragMode.BRIGHTNESS
+                                    }
                                     // 记录基准位移，后续调节只算判定后的相对增量
                                     baseDx = totalDx
                                     baseDy = totalDy
@@ -450,10 +452,21 @@ internal fun PlayerGestureLayer(
                 )
             }
 
-            // 亮度贴左 1/3，音量贴右 1/3，各自居中显示
-            DragMode.BRIGHTNESS, DragMode.VOLUME -> {
-                val isBrightness = dragMode == DragMode.BRIGHTNESS
-                val isLandscapeWindow = LocalScreenConfig.current.isLandscape
+            else -> Unit
+        }
+
+        // 亮度贴左 1/3，音量贴右 1/3，各自居中显示。
+        // 用常驻的 AnimatedVisibility 承载淡入淡出：拖动结束后 dragMode 立刻变 NONE，
+        // 但指示框要保留到淡出动画播完，所以不能直接挂在 when(dragMode) 分支上。
+        AnimatedVisibility(
+            visible = dragMode == DragMode.BRIGHTNESS || dragMode == DragMode.VOLUME,
+            enter = fadeIn(tween(durationMillis = 140, easing = LinearOutSlowInEasing)),
+            exit = fadeOut(tween(durationMillis = 220, easing = FastOutLinearInEasing)),
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            val isBrightness = levelIsBrightness
+            val isLandscapeWindow = LocalScreenConfig.current.isLandscape
+            Box(Modifier.fillMaxSize()) {
                 Box(
                     modifier = Modifier
                         .fillMaxHeight()
@@ -469,8 +482,6 @@ internal fun PlayerGestureLayer(
                     )
                 }
             }
-
-            DragMode.FULLSCREEN, DragMode.NONE -> Unit
         }
 
         // 仅在成功触发进入/退出全屏后短暂淡入淡出，拖动过程中保持画面干净无遮挡
@@ -510,118 +521,3 @@ internal fun PlayerGestureLayer(
     }
 }
 
-/** 亮度按 5% 一档震动，音量按系统音量档震动。 */
-private const val BrightnessSteps = 20
-
-/** 竖着的电平条：上面图标、中间轨道、下面百分比，轨道用主题色填充。 */
-@Composable
-private fun LevelIndicator(
-    isBrightness: Boolean,
-    fraction: Float,
-    isFullscreen: Boolean,
-    isLandscapeWindow: Boolean,
-    modifier: Modifier = Modifier,
-) {
-    val percent = (fraction * 100).roundToInt().coerceIn(0, 100)
-    val screen = LocalScreenConfig.current
-    val landscapeLayout = isFullscreen || isLandscapeWindow
-    // 以平板短边（约 834dp）为基准：平板保持原尺寸，手机按短边等比缩小，最低 0.7。
-    val scale = if (landscapeLayout) {
-        (minOf(screen.screenWidthDp, screen.screenHeightDp) / 834f).coerceIn(0.7f, 1f)
-    } else {
-        1f
-    }
-    // 文字缩得比图形温和一些，避免手机上百分比过小。
-    val textScale = scale.coerceAtLeast(0.85f)
-    val minCardWidth = when {
-        isFullscreen -> (72f * scale).dp
-        landscapeLayout -> (64f * scale).dp
-        else -> 54.dp
-    }
-    val cardPaddingH = if (landscapeLayout) (12f * scale).dp else 10.dp
-    val cardPaddingV = if (isFullscreen) {
-        (16f * scale).dp
-    } else if (landscapeLayout) {
-        (14f * scale).dp
-    } else {
-        10.dp
-    }
-    val itemSpacing = if (landscapeLayout) (10f * scale).dp else 6.dp
-    val iconSize = if (isFullscreen) {
-        (24f * scale).dp
-    } else if (landscapeLayout) {
-        (22f * scale).dp
-    } else {
-        17.dp
-    }
-    val trackWidth = if (landscapeLayout) (6f * scale).dp else 4.dp
-    val trackHeight = when {
-        isFullscreen -> (124f * scale).dp
-        landscapeLayout -> (96f * scale).dp
-        else -> 52.dp
-    }
-    val cornerRadius = if (isFullscreen) {
-        (20f * scale).dp
-    } else if (landscapeLayout) {
-        (16f * scale).dp
-    } else {
-        13.dp
-    }
-
-    Column(
-        modifier = modifier
-            .widthIn(min = minCardWidth)
-            .clip(SquircleShape(cornerRadius))
-            .background(Color(0xCC000000))
-            .padding(horizontal = cardPaddingH, vertical = cardPaddingV),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(itemSpacing),
-    ) {
-        Icon(
-            imageVector = if (isBrightness) BrightnessIcon else VolumeIcon,
-            contentDescription = if (isBrightness) "亮度" else "音量",
-            modifier = Modifier.size(iconSize),
-            tint = Color.White,
-        )
-        Box(
-            modifier = Modifier
-                .width(trackWidth)
-                .height(trackHeight)
-                .clip(SquircleShape(trackWidth / 2))
-                .background(Color.White.copy(alpha = 0.22f)),
-            contentAlignment = Alignment.BottomCenter,
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .fillMaxHeight(fraction.coerceIn(0f, 1f))
-                    .clip(SquircleShape(trackWidth / 2))
-                    .background(COUITheme.colorScheme.primary),
-            )
-        }
-        Text(
-            text = "$percent%",
-            style = when {
-                isFullscreen -> COUITheme.textStyles.footnote1.copy(
-                    fontSize = (13f * textScale).sp,
-                    lineHeight = (15.92f * textScale).sp,
-                    fontFeatureSettings = "tnum",
-                )
-                landscapeLayout -> COUITheme.textStyles.footnote2.copy(
-                    fontSize = (13f * textScale).sp,
-                    lineHeight = (16f * textScale).sp,
-                    fontFeatureSettings = "tnum",
-                )
-                else -> COUITheme.textStyles.footnote2.copy(
-                    fontSize = 11.sp,
-                    lineHeight = 14.sp,
-                    fontFeatureSettings = "tnum",
-                )
-            },
-            fontWeight = FontWeight.Medium,
-            color = Color.White,
-            maxLines = 1,
-            softWrap = false,
-        )
-    }
-}
