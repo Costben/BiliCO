@@ -523,7 +523,7 @@ actual fun rememberDeviceOrientationSide(mode: Int): Int {
                     pendingTarget = target
                     val task = Runnable { side = target; pendingRunnable = null; pendingTarget = null }
                     pendingRunnable = task
-                    mainHandler.postDelayed(task, 300L)
+                    mainHandler.postDelayed(task, 500L)
                 }
             }
             override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
