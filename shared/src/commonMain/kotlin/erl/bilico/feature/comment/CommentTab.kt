@@ -45,6 +45,7 @@ import erl.bilico.data.model.CommentSort
 import erl.bilico.data.model.DynamicImage
 import erl.bilico.di.AppContainer
 import erl.bilico.feature.dynamic.DynamicImageViewer
+import erl.bilico.feature.video.LocalDetailBottomShiftPx
 import erl.bilico.ui.LocalImageOriginRowKey
 import erl.bilico.ui.LocalImageOriginScope
 import erl.bilico.ui.LocalTopBarBounds
@@ -328,10 +329,12 @@ fun CommentTab(
                     },
                 )
             }
+            val detailBottomShiftPx = LocalDetailBottomShiftPx.current
             val fabBottomInset = minOf(bottomInset, compactNavBarBottomPadding())
             Box(
                 modifier = Modifier
                     .fillMaxSize()
+                    .graphicsLayer { translationY = -detailBottomShiftPx() }
                     .padding(bottom = fabBottomInset),
             ) {
                 PinnedBarDensity {

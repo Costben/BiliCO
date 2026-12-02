@@ -295,6 +295,8 @@ internal fun VideoFullscreenStage(
     }
 
     val currentFreezeDetailHeight by rememberUpdatedState(freezeDetailHeight)
+    val currentPlaying by rememberUpdatedState(playing)
+    val currentPortraitResizable by rememberUpdatedState(portraitResizable)
     val danmakuCompensation = remember {
         StageDanmakuCompensation(
             activeProvider = {
@@ -315,12 +317,10 @@ internal fun VideoFullscreenStage(
     }
     val detailBottomShiftPx: () -> Float = remember(minSlotPx) {
         {
-            if (!portraitResizable || !currentFreezeDetailHeight || currentLandscapeForLayer) {
+            if (!currentPortraitResizable || !currentFreezeDetailHeight || currentLandscapeForLayer) {
                 0f
             } else {
-                val h = slotHeight.floatValue
-                val floor = slotFloor[0].takeIf { it > 0f } ?: minSlotPx
-                if (h <= 0f) 0f else (h - floor).coerceAtLeast(0f)
+                computeDetailBottomShiftPx(portraitWidth, portraitHeight, currentAspect, minSlotPx, currentPlaying, slotHeight.floatValue)
             }
         }
     }
@@ -338,7 +338,7 @@ internal fun VideoFullscreenStage(
                             drawContent()
                         } else if (!windowLandscape && progress.value < 0.9995f) {
                             val hideTop = if (portraitResizable && collapseAlpha() <= 0.001f) {
-                                val currentVideoH = slotMetrics[1]
+                                val currentVideoH = slotHeight.floatValue.takeIf { it > 0f } ?: slotMetrics[1]
                                 val currentDetailTop = (currentVideoH - minSlotPx).roundToInt().coerceAtLeast(0)
                                 (statusBarPx + currentVideoH - currentDetailTop).coerceIn(0f, size.height)
                             } else {
@@ -371,7 +371,7 @@ internal fun VideoFullscreenStage(
                 progress = { progress.value },
                 portraitResizable = portraitResizable,
                 collapseAlpha = collapseAlpha,
-                slotHeightPx = slotMetrics[1],
+                slotHeightPx = { slotHeight.floatValue.takeIf { it > 0f } ?: slotMetrics[1] },
                 statusBarPx = statusBarPx,
             )
 
@@ -513,11 +513,7 @@ internal fun VideoFullscreenStage(
             val full = maxOf(sixteenNine, min(portW / aspect, portH * 0.7f))
             val initial = sixteenNine
             slotMetrics[0] = full
-            val floor = if (playing) {
-                maxOf(minSlotPx, min(initial, portH * 0.3f))
-            } else {
-                minSlotPx
-            }.coerceAtMost(full)
+            val floor = computePortraitSlotFloor(portW, portH, aspect, minSlotPx, playing)
             slotFloor[0] = floor
             val wanted = slotHeight.floatValue.takeIf { it > 0f } ?: initial
             val clamped = wanted.coerceIn(floor, full)

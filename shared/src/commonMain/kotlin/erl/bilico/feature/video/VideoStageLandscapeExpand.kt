@@ -21,6 +21,44 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import kotlin.math.min
+import kotlin.math.roundToInt
+
+/** 计算竖屏半屏播放器在不同播放状态下的最小折叠槽位高度。 */
+internal fun computePortraitSlotFloor(
+    portW: Int,
+    portH: Int,
+    aspect: Float,
+    minSlotPx: Float,
+    playing: Boolean,
+): Float {
+    val sixteenNine = min(portW * 9f / 16f, portH * 0.7f)
+    val full = maxOf(sixteenNine, min(portW / aspect, portH * 0.7f))
+    return if (playing) {
+        maxOf(minSlotPx, min(sixteenNine, portH * 0.3f))
+    } else {
+        minSlotPx
+    }.coerceAtMost(full)
+}
+
+/** 计算详情区底部悬浮控件相对冻结测量高度所需上移的像素差。 */
+internal fun computeDetailBottomShiftPx(
+    portW: Int,
+    portH: Int,
+    aspect: Float,
+    minSlotPx: Float,
+    playing: Boolean,
+    rawSlotHeight: Float,
+): Float {
+    if (portW <= 0 || portH <= 0) return 0f
+    val sixteenNine = min(portW * 9f / 16f, portH * 0.7f)
+    val full = maxOf(sixteenNine, min(portW / aspect, portH * 0.7f))
+    val floor = computePortraitSlotFloor(portW, portH, aspect, minSlotPx, playing)
+    val videoH = (rawSlotHeight.takeIf { it > 0f } ?: sixteenNine).coerceIn(floor, full)
+    val detailTop = (videoH - minSlotPx).roundToInt().coerceAtLeast(0)
+    val detailMeasureTop = (floor - minSlotPx).roundToInt().coerceAtLeast(0)
+    return (detailTop - detailMeasureTop).coerceAtLeast(0).toFloat()
+}
 
 internal const val COLOROS_VIDEO_ROTATE_DURATION_MS = 450
 
@@ -77,7 +115,7 @@ internal fun StageScrimLayer(
     progress: () -> Float,
     portraitResizable: Boolean,
     collapseAlpha: () -> Float,
-    slotHeightPx: Float,
+    slotHeightPx: () -> Float,
     statusBarPx: Float,
 ) {
     Box(
@@ -86,11 +124,12 @@ internal fun StageScrimLayer(
             val p = if (windowLandscape) 1f else progress()
             if (p < 0.9995f) {
                 val slotAlpha = if (portraitResizable) (1f - collapseAlpha()).coerceIn(0f, 1f) else 1f
-                if (slotAlpha > 0.001f) {
+                val h = slotHeightPx()
+                if (slotAlpha > 0.001f && h > 0f) {
                     drawRect(
                         color = Color.Black.copy(alpha = slotAlpha),
                         topLeft = Offset(0f, statusBarPx),
-                        size = Size(size.width, slotHeightPx),
+                        size = Size(size.width, h),
                     )
                 }
             }
