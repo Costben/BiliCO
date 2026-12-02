@@ -265,19 +265,22 @@ internal fun ZoomableImage(
                                 settle()
                             } else {
                                 val host = frame.host
-                                val liveThumb = if (host != null && !frame.zoomed) {
+                                // 放大态也要拿缩略图当落点，否则退场只剩原地淡出；
+                                // 但放大时可见窗口不是静止窗口，长图矩形映射会跳，所以只给普通映射的参数。
+                                val liveThumb = if (host != null) {
                                     origins.boundsOf(keyUrl, host, density.density)
                                         ?.also { frame.thumbs[keyUrl] = it }
                                 } else {
                                     null
                                 }
-                                val thumb = liveThumb ?: keyUrl.takeIf { !frame.zoomed }?.let { frame.thumbs[it] }
+                                val thumb = liveThumb ?: frame.thumbs[keyUrl]
+                                val zoomedNow = scale > 1f + ZoomEpsilon
                                 openFrame(
                                     progress = p,
                                     thumb = thumb,
                                     aspect = frame.aspects[keyUrl] ?: thumb?.aspect,
-                                    imageSize = shown(),
-                                    imageTopLeft = imageTopLeft(),
+                                    imageSize = if (zoomedNow) null else shown(),
+                                    imageTopLeft = if (zoomedNow) null else imageTopLeft(),
                                 )
                             }
                         }
@@ -289,10 +292,21 @@ internal fun ZoomableImage(
                     .fillMaxSize()
                     .onSizeChanged { box = it }
                     .graphicsLayer {
-                        scaleX = scale
-                        scaleY = scale
-                        translationX = offset.x
-                        translationY = offset.y
+                        // 从放大态进出场时，缩放与平移跟着进度回落到静止态：
+                        // 退场才能整幅「缩回缩略图」，而不是放大画面原地淡出。
+                        val p = progress()
+                        val zoomFade = if (p >= 1f) 1f else p
+                        if (zoomFade < 1f && scale > 1f + ZoomEpsilon) {
+                            scaleX = lerp(1f, scale, zoomFade)
+                            scaleY = scaleX
+                            translationX = offset.x * zoomFade
+                            translationY = offset.y * zoomFade
+                        } else {
+                            scaleX = scale
+                            scaleY = scale
+                            translationX = offset.x
+                            translationY = offset.y
+                        }
                     },
             ) {
                 val rest = shown()

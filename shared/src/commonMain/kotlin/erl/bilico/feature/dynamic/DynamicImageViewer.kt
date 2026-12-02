@@ -204,6 +204,9 @@ internal fun ImageViewerOverlay(
         }
     } else {
         // Android 预测返回跟手随手指进度实时缩回原缩略图。
+        // 注意：手势结束时系统会补一个 progress = 1 的终止事件，如果直接 snapTo(0)，
+        // 画面会在一帧内塌到缩略图，in-flight 的收尾就没有任何可动画的剩余距离，
+        // 看起来就是「点了返回、图直接消失」。所以终止事件不跟随，留最后一次真实进度，交给收尾动画补完。
         PlatformPredictiveBackHandler(enabled = !frame.dismiss.exiting) { events ->
             var lastProgress = 1f
             var moved = false
@@ -212,12 +215,17 @@ internal fun ImageViewerOverlay(
                 events.collect { event ->
                     val value = (1f - event.progress).coerceIn(0f, 1f)
                     if (value < 0.98f) moved = true
-                    lastProgress = value
-                    session.progress.snapTo(value)
+                    if (value > 0.02f) {
+                        lastProgress = value
+                        session.progress.snapTo(value)
+                    }
                 }
-                if (lastProgress <= 0.02f && moved) {
+                if (moved && lastProgress < 0.98f) {
+                    // 手指已经带走一段：按剩余距离快速收尾。
                     host.completePredictiveClose(session)
                 } else {
+                    // 快速返回/返回键：回到起点，补一段完整的缩回动画（与点左上角返回一致）。
+                    session.previewing = false
                     host.close(session)
                 }
             } catch (cancelled: CancellationException) {
