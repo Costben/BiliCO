@@ -437,21 +437,10 @@ fun SettingsScreen(
                 key = "about",
                 title = SettingsGroup.About.title,
                 group = SettingsGroup.About,
-                entries = listOf(
-                    SettingsEntry(
-                        id = "about",
-                        title = "关于 BiliCO",
-                        summary = "v$appVersionName",
-                        keywords = "开源 仓库 致谢 版本",
-                    ) { pos ->
-                        SettingsArrowRow(
-                            title = "关于 BiliCO",
-                            modifier = Modifier.testTag("settings_about"),
-                            summary = "v$appVersionName",
-                            cardListPosition = pos,
-                            onClick = { nav.push(Route.About) },
-                        )
-                    },
+                entries = aboutSettingsEntries(
+                    context = context,
+                    versionName = appVersionName,
+                    onOpenAbout = { nav.push(Route.About) },
                 ),
             ),
         )
