@@ -34,6 +34,12 @@ object AppSignUtils {
     fun signForAndroidApi(params: Map<String, String>): Map<String, String> =
         sign(params, ANDROID_APP_SEC)
 
+    fun signForAndroidAppApi(params: Map<String, String>): Map<String, String> =
+        sign(params + ("appkey" to ANDROID_APP_KEY), ANDROID_APP_SEC)
+
+    fun signForAndroidHdAppApi(params: Map<String, String>): Map<String, String> =
+        sign(params + ("appkey" to ANDROID_HD_APP_KEY), ANDROID_HD_APP_SEC)
+
     fun signForAndroidHdLogin(params: Map<String, String>): Map<String, String> =
         signEncoded(params + ("appkey" to ANDROID_HD_APP_KEY), ANDROID_HD_APP_SEC)
 

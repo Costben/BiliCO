@@ -2,6 +2,8 @@ package erl.bilico.data.repository
 
 import erl.bilico.platform.currentTimeMillis
 import erl.bilico.data.model.AppFeedItem
+import erl.bilico.data.model.AppFeedReason
+import erl.bilico.data.model.BaseResponse
 import erl.bilico.data.model.FeedDislikeReason
 import erl.bilico.data.model.FeedVideo
 import erl.bilico.data.model.RecommendItem
@@ -17,8 +19,13 @@ import erl.bilico.data.settings.FeedPreferences
 import erl.bilico.data.settings.SettingsRepository
 import erl.bilico.data.util.Formatters
 import erl.bilico.platform.ioDispatcher
+import erl.bilico.platform.logWarn
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import erl.bilico.platform.SynchronizedMap
 import kotlin.concurrent.Volatile
 
@@ -274,26 +281,52 @@ class FeedRepository(
             require(targetId > 0L) { "无效视频 ID" }
             val goto = video.cardGoto.ifBlank { "av" }
 
-            suspend fun submitWith(accessKey: String) = api.appFeedDislike(
-                AppSignUtils.signForTvApi(
-                    buildMap {
-                        put("goto", goto)
-                        put("id", targetId.toString())
-                        put("access_key", accessKey)
-                        put("build", APP_BUILD)
-                        put("mobi_app", "android")
-                        put("ts", AppSignUtils.getTimestamp().toString())
-                        if (reason.isFeedback) {
-                            put("feedback_id", reason.id.toString())
-                        } else {
-                            put("reason_id", reason.id.toString())
+            val baseParams = buildMap {
+                put("goto", goto)
+                put("id", targetId.toString())
+                put("build", APP_BUILD)
+                put("mobi_app", "android")
+                put("platform", "android")
+                put("ts", AppSignUtils.getTimestamp().toString())
+                // 「UP主」「频道」这两类理由服务端还会校验对应对象，和官方客户端一样带上。
+                video.upMid.takeIf { it > 0L }?.let { put("mid", it.toString()) }
+                video.tid.takeIf { it > 0 }?.let { put("rid", it.toString()) }
+                reason.tagId?.takeIf { it > 0L }?.let { put("tag_id", it.toString()) }
+                if (reason.isFeedback) {
+                    put("feedback_id", reason.id.toString())
+                } else {
+                    put("reason_id", reason.id.toString())
+                }
+            }
+
+            suspend fun submitWith(accessKey: String): BaseResponse {
+                val signers = listOf(
+                    "tv" to AppSignUtils::signForTvApi,
+                    "android" to AppSignUtils::signForAndroidAppApi,
+                    "hd" to AppSignUtils::signForAndroidHdAppApi,
+                )
+                var fallback: BaseResponse? = null
+                for ((name, signer) in signers) {
+                    val resp = api.appFeedDislike(signer(baseParams + ("access_key" to accessKey)))
+                    // 「请求错误」可能是这套 appkey 与 token 对不上，换下一套再试；其余结果直接返回。
+                    val retryOtherAppKey = resp.code == -400 && resp.message.contains("请求")
+                    if (resp.code == 0 || !retryOtherAppKey) {
+                        if (resp.code != 0) {
+                            logWarn("FeedDislike", "appkey=$name code=${resp.code} message=${resp.message}")
                         }
-                    },
-                ),
-            )
+                        return resp
+                    }
+                    logWarn("FeedDislike", "appkey=$name code=${resp.code} message=${resp.message} goto=$goto id=$targetId mid=${video.upMid} rid=${video.tid} tagId=${reason.tagId} feedback=${reason.isFeedback} reasonId=${reason.id}")
+                    fallback = resp
+                }
+                return fallback!!
+            }
 
             var response = submitWith(token)
-            if (response.code == -101) {
+            // 服务端对失效的 access_key 有时回 -400「请求错误」而不是 -101，两种都要尝试续期。
+            val authIssue = response.code == -101 ||
+                (response.code == -400 && response.message.contains("请求"))
+            if (authIssue) {
                 if (tokenRefresh.refreshIfPossible()) {
                     val refreshed = session.readTokens().first
                     if (!refreshed.isNullOrBlank()) response = submitWith(refreshed)
@@ -305,6 +338,9 @@ class FeedRepository(
             }
             if (response.code == -101) {
                 return@runCatching "已隐藏此视频（当前 App 授权已失效，在「我的」重新扫码登录后可同步推荐偏好）"
+            }
+            if (response.code == -400 && response.message.contains("请求")) {
+                return@runCatching "已隐藏此视频（App 授权未通过校验，重新扫码登录后可同步推荐偏好）"
             }
             if (response.code != 0) {
                 error(response.message.ifBlank { "提交失败(${response.code})" })
@@ -319,20 +355,30 @@ class FeedRepository(
             val token = session.ensureAccessToken() ?: error("请先登录")
             val targetId = video.appParam.takeIf { it > 0L } ?: video.aid
             require(targetId > 0L) { "无效视频 ID" }
-            val response = api.appFeedDislikeCancel(
-                AppSignUtils.signForTvApi(
-                    mapOf(
-                        "goto" to video.cardGoto.ifBlank { "av" },
-                        "id" to targetId.toString(),
-                        "access_key" to token,
-                        "build" to APP_BUILD,
-                        "mobi_app" to "android",
-                        "ts" to AppSignUtils.getTimestamp().toString(),
-                    ),
-                ),
+            val params = buildMap {
+                put("goto", video.cardGoto.ifBlank { "av" })
+                put("id", targetId.toString())
+                put("build", APP_BUILD)
+                put("mobi_app", "android")
+                put("platform", "android")
+                put("ts", AppSignUtils.getTimestamp().toString())
+                video.upMid.takeIf { it > 0L }?.let { put("mid", it.toString()) }
+                video.tid.takeIf { it > 0 }?.let { put("rid", it.toString()) }
+            }
+            val signers = listOf(
+                AppSignUtils::signForTvApi,
+                AppSignUtils::signForAndroidAppApi,
+                AppSignUtils::signForAndroidHdAppApi,
             )
-            if (response.code != 0) {
-                error(response.message.ifBlank { "撤销失败(${response.code})" })
+            var response: BaseResponse? = null
+            for (signer in signers) {
+                val attempt = api.appFeedDislikeCancel(signer(params + ("access_key" to token)))
+                response = attempt
+                if (attempt.code == 0 || attempt.code == -101) break
+            }
+            val result = response!!
+            if (result.code != 0) {
+                error(result.message.ifBlank { "撤销失败(${result.code})" })
             }
         }
     }
@@ -364,9 +410,9 @@ class FeedRepository(
             .firstOrNull { it.type == "dislike" }
             ?.reasons
             .orEmpty()
-            .map { FeedDislikeReason(id = it.id, name = it.name, toast = it.toast, isFeedback = false) }
+            .map { FeedDislikeReason(id = it.id, name = it.name, toast = it.toast, isFeedback = false, tagId = it.extendTagId()) }
         val legacyDislike = threePoint?.dislikeReasons.orEmpty()
-            .map { FeedDislikeReason(id = it.id, name = it.name, toast = it.toast, isFeedback = false) }
+            .map { FeedDislikeReason(id = it.id, name = it.name, toast = it.toast, isFeedback = false, tagId = it.extendTagId()) }
         val v2Feedback = threePointV2
             .firstOrNull { it.type == "feedback" }
             ?.reasons
@@ -395,6 +441,7 @@ class FeedRepository(
             cardGoto = cardGoto.ifBlank { goto.ifBlank { "av" } },
             fromAppFeed = true,
             isPromoted = adInfo != null,
+            tid = args?.tid ?: 0,
             dislikeReasons = v2Dislike.ifEmpty { legacyDislike },
             dislikeFeedbacks = v2Feedback.ifEmpty { legacyFeedback },
         )
@@ -424,6 +471,15 @@ class FeedRepository(
             isPromoted = businessInfo != null,
         )
     }
+
+    /** 「频道」类理由把频道 id 放在 `extend` 的 JSON 串里（`{"tid":"..."}`），提交时要用它作 `tag_id`。 */
+    private fun AppFeedReason.extendTagId(): Long? = runCatching {
+        Json.parseToJsonElement(extend)
+            .jsonObject["tid"]
+            ?.jsonPrimitive
+            ?.contentOrNull
+            ?.toLongOrNull()
+    }.getOrNull()
 
     private companion object {
         const val APP_BUILD = "8430300"

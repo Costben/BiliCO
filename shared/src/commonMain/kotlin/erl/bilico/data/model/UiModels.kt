@@ -7,6 +7,8 @@ data class FeedDislikeReason(
     val name: String,
     val toast: String = "",
     val isFeedback: Boolean = false,
+    /** 「频道」类理由对应的分区/频道 id，提交时作为 `tag_id`。 */
+    val tagId: Long? = null,
 )
 
 @kotlinx.serialization.Serializable
@@ -30,6 +32,8 @@ data class FeedVideo(
     val appParam: Long = 0L,
     val cardGoto: String = "av",
     val fromAppFeed: Boolean = false,
+    /** App 端推荐卡片的二级分区 id，提交「频道」类不想看理由时作为 `rid`。 */
+    val tid: Int = 0,
     /** 推荐流下发的商业推广（小火箭）内容。 */
     val isPromoted: Boolean = false,
     val dislikeReasons: List<FeedDislikeReason> = emptyList(),
