@@ -17,6 +17,7 @@ import io.github.suqi8.coui.kmp.basic.DropdownItem
 internal fun playerSettingsEntries(
     quality: Int,
     cdnOption: String,
+    lineSwitchHint: Boolean,
     inAppBackgroundPlay: Boolean,
     backgroundPlay: Boolean,
     autoPip: Boolean,
@@ -36,6 +37,7 @@ internal fun playerSettingsEntries(
     autoNextCountdownSeconds: Int,
     onQualityChange: (Int) -> Unit,
     onPickCdn: () -> Unit,
+    onLineSwitchHintChange: (Boolean) -> Unit,
     onInAppBackgroundPlayChange: (Boolean) -> Unit,
     onBackgroundPlayChange: (Boolean) -> Unit,
     onAutoPipChange: (Boolean) -> Unit,
@@ -104,6 +106,21 @@ internal fun playerSettingsEntries(
                 summary = cdnLabel,
                 cardListPosition = pos,
                 onClick = onPickCdn,
+            )
+        },
+        SettingsEntry(
+            id = "line_switch_hint",
+            title = "播放不流畅时切换线路",
+            summary = "视频卡顿时在右下角询问是否换线；直播会自动切换",
+            keywords = "卡顿 缓冲 换线 CDN 网络 直播 线路",
+        ) { pos ->
+            SettingsSwitchRow(
+                checked = lineSwitchHint,
+                onCheckedChange = onLineSwitchHintChange,
+                title = "播放不流畅时切换线路",
+                summary = "视频卡顿时在右下角询问是否换线；直播会自动切换",
+                modifier = Modifier.testTag("settings_line_switch_hint"),
+                cardListPosition = pos,
             )
         },
         SettingsEntry(

@@ -1,0 +1,238 @@
+package erl.bilico.feature.video
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import erl.bilico.platform.uptimeMillis
+import erl.bilico.player.BiliPlayer
+import erl.bilico.player.PlayerStates
+import io.github.suqi8.coui.kmp.basic.ButtonDefaults
+import io.github.suqi8.coui.kmp.basic.Icon
+import io.github.suqi8.coui.kmp.basic.Text
+import io.github.suqi8.coui.kmp.basic.TextButton
+import io.github.suqi8.coui.kmp.icon.COUIIcons
+import io.github.suqi8.coui.kmp.icon.extended.Refresh
+import io.github.suqi8.coui.kmp.squircle.SquircleShape
+import io.github.suqi8.coui.kmp.theme.COUITheme
+import kotlinx.coroutines.delay
+
+/**
+ * 播放健康度采样：播放位置连续不走、或 30 秒内反复缓冲够多次，就判定这条线路不流畅。
+ *
+ * 只认「用户本来就在播」的情况：暂停、播完、还没真正起播都不计。
+ * 起播阶段单独留了预热窗口，避免打开视频时的正常缓冲直接弹提示。
+ */
+internal class PlaybackHealthSampler {
+    private var lastTickAtMs = 0L
+    private var lastPositionMs = 0L
+    private var warmupUntilMs = 0L
+    private var started = false
+    private var stallMs = 0L
+    private var episodeOpen = false
+    private val episodes = ArrayDeque<Long>()
+    private var unhealthy = false
+
+    fun reset(nowMs: Long) {
+        lastTickAtMs = nowMs
+        lastPositionMs = 0L
+        warmupUntilMs = nowMs + WARMUP_MS
+        started = false
+        stallMs = 0L
+        episodeOpen = false
+        episodes.clear()
+        unhealthy = false
+    }
+
+    fun sample(
+        nowMs: Long,
+        positionMs: Long,
+        playWhenReady: Boolean,
+        playbackState: Int,
+    ): Boolean {
+        if (unhealthy) return true
+        if (lastTickAtMs == 0L) {
+            lastTickAtMs = nowMs
+            lastPositionMs = positionMs
+            return false
+        }
+        val elapsed = nowMs - lastTickAtMs
+        if (elapsed <= 0L) return false
+        val previousPosition = lastPositionMs
+        lastTickAtMs = nowMs
+        lastPositionMs = positionMs
+
+        if (!playWhenReady ||
+            playbackState == PlayerStates.STATE_ENDED ||
+            playbackState == PlayerStates.STATE_IDLE
+        ) {
+            stallMs = 0L
+            episodeOpen = false
+            return false
+        }
+        if (positionMs >= STARTED_POSITION_MS) started = true
+        if (!started || nowMs < warmupUntilMs) {
+            stallMs = 0L
+            episodeOpen = false
+            return false
+        }
+
+        val advanced = positionMs - previousPosition
+        val buffering = playbackState == PlayerStates.STATE_BUFFERING
+        val stalled = buffering || advanced < (elapsed * STALL_RATIO).toLong()
+        if (stalled) {
+            stallMs += elapsed
+            if (!episodeOpen && stallMs >= EPISODE_MS) {
+                episodeOpen = true
+                episodes.addLast(nowMs)
+                while (episodes.isNotEmpty() && nowMs - episodes.first() > EPISODE_WINDOW_MS) {
+                    episodes.removeFirst()
+                }
+            }
+        } else {
+            stallMs = 0L
+            episodeOpen = false
+        }
+        if (stallMs >= CONTINUOUS_STALL_MS || episodes.size >= MAX_EPISODES) {
+            unhealthy = true
+        }
+        return unhealthy
+    }
+
+    private companion object {
+        const val WARMUP_MS = 2_500L
+        const val STARTED_POSITION_MS = 800L
+        const val STALL_RATIO = 0.2
+        const val EPISODE_MS = 2_000L
+        const val EPISODE_WINDOW_MS = 30_000L
+        const val CONTINUOUS_STALL_MS = 6_000L
+        const val MAX_EPISODES = 3
+    }
+}
+
+/**
+ * 监视 [player] 是否不流畅。只有 [active] 且开关打开时才采样；
+ * [resetKey] 变化（换视频、换分 P、切线路）会清空累计状态并重新计时。
+ */
+@Composable
+internal fun rememberPlaybackUnhealthy(
+    player: BiliPlayer?,
+    enabled: Boolean,
+    active: Boolean,
+    resetKey: Any?,
+): Boolean {
+    var unhealthy by remember { mutableStateOf(false) }
+    val sampler = remember(player) { PlaybackHealthSampler() }
+    LaunchedEffect(player, enabled, active, resetKey) {
+        if (player == null) return@LaunchedEffect
+        sampler.reset(uptimeMillis())
+        unhealthy = false
+        if (!enabled || !active) return@LaunchedEffect
+        while (true) {
+            delay(SAMPLE_INTERVAL_MS)
+            val poor = sampler.sample(
+                nowMs = uptimeMillis(),
+                positionMs = player.currentPosition,
+                playWhenReady = player.playWhenReady,
+                playbackState = player.playbackState,
+            )
+            if (poor != unhealthy) unhealthy = poor
+            if (poor) break
+        }
+    }
+    return unhealthy
+}
+
+/** 播放器右下角的换线提示：视频不流畅时由用户决定是否切换。 */
+@Composable
+internal fun BoxScope.PlaybackLineSwitchPrompt(
+    fullscreen: Boolean,
+    bottomPad: Dp,
+    endPad: Dp,
+    onSwitch: () -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val scheme = COUITheme.colorScheme
+    val shape = SquircleShape(14.dp)
+    Column(
+        modifier = modifier
+            .align(Alignment.BottomEnd)
+            .padding(end = endPad, bottom = bottomPad)
+            .width(if (fullscreen) 272.dp else 246.dp)
+            .clip(shape)
+            .background(Color(0xE6141416))
+            .border(0.5.dp, Color.White.copy(alpha = 0.16f), shape)
+            .padding(start = 14.dp, top = 12.dp, end = 10.dp, bottom = 6.dp)
+            .testTag("playback_line_switch_prompt"),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                imageVector = COUIIcons.Refresh,
+                contentDescription = null,
+                tint = scheme.primary,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = "当前播放不流畅",
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = Color.White,
+            )
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = "这条线路可能比较拥挤，切换线路通常会更快",
+            fontSize = 12.sp,
+            lineHeight = 17.sp,
+            color = Color.White.copy(alpha = 0.72f),
+        )
+        Spacer(Modifier.height(2.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            TextButton(
+                text = "暂不",
+                onClick = onDismiss,
+                colors = ButtonDefaults.textButtonColorsBorderless(
+                    textColor = Color.White.copy(alpha = 0.72f),
+                ),
+                modifier = Modifier.testTag("playback_line_switch_dismiss"),
+            )
+            TextButton(
+                text = "切换线路",
+                onClick = onSwitch,
+                colors = ButtonDefaults.textButtonColorsPrimary(),
+                modifier = Modifier.testTag("playback_line_switch_confirm"),
+            )
+        }
+    }
+}
+
+private const val SAMPLE_INTERVAL_MS = 500L

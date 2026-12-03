@@ -23,6 +23,7 @@ import erl.bilico.data.settings.SettingsKeys.KEY_AUTO_PLAY_NEXT
 import erl.bilico.data.settings.SettingsKeys.KEY_AUTO_ROTATE_MODE
 import erl.bilico.data.settings.SettingsKeys.KEY_BACKGROUND_PLAY
 import erl.bilico.data.settings.SettingsKeys.KEY_CDN
+import erl.bilico.data.settings.SettingsKeys.KEY_LINE_SWITCH_HINT
 import erl.bilico.data.settings.SettingsKeys.KEY_DANMAKU_AREA
 import erl.bilico.data.settings.SettingsKeys.KEY_DANMAKU_ENABLED
 import erl.bilico.data.settings.SettingsKeys.KEY_DANMAKU_FONT
@@ -157,6 +158,10 @@ class SettingsRepository(
 
     private val _cdnOption = MutableStateFlow(CdnOption.Auto.id)
     val cdnOption: StateFlow<String> = _cdnOption.asStateFlow()
+
+    /** 播放卡顿时是否提示切换线路；直播按此开关自动换线，视频在右下角询问。 */
+    private val _lineSwitchHint = MutableStateFlow(true)
+    val lineSwitchHint: StateFlow<Boolean> = _lineSwitchHint.asStateFlow()
 
     /** 首页推荐流来源：0 App 端推荐，1 网页端推荐。 */
     // 同步读出：推荐页启动就按它取缓存，异步 restore 晚到再改值会把刚摆出的缓存清掉重拉。
@@ -330,6 +335,7 @@ class SettingsRepository(
             _meIconColorMode.value = (prefs[KEY_ME_ICON_COLOR_MODE] ?: 0).coerceIn(0, 2)
             _defaultQuality.value = DefaultQuality.fromId(prefs[KEY_QUALITY] ?: DefaultQuality.P1080.id).id
             _cdnOption.value = CdnOption.fromId(prefs[KEY_CDN]).id
+            _lineSwitchHint.value = prefs[KEY_LINE_SWITCH_HINT] ?: true
             _feedSource.value = (prefs[KEY_FEED_SOURCE] ?: 0).coerceIn(0, 1)
             _searchHistory.value = prefs[KEY_SEARCH_HISTORY]
                 ?.split('\u0001')
@@ -791,6 +797,11 @@ class SettingsRepository(
         val value = CdnOption.fromId(id).id
         _cdnOption.value = value
         scope.launch { context.biliDataStore.edit { it[KEY_CDN] = value } }
+    }
+
+    fun setLineSwitchHint(enabled: Boolean) {
+        _lineSwitchHint.value = enabled
+        scope.launch { context.biliDataStore.edit { it[KEY_LINE_SWITCH_HINT] = enabled } }
     }
 
     fun setFeedSource(mode: Int) {

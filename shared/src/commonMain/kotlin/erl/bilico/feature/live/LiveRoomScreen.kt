@@ -42,6 +42,7 @@ import erl.bilico.feature.video.VideoMessageToast
 import erl.bilico.feature.video.VideoPlayer
 import erl.bilico.feature.video.copyDanmakuToClipboard
 import erl.bilico.feature.video.describePlaybackError
+import erl.bilico.feature.video.rememberPlaybackUnhealthy
 import erl.bilico.feature.video.rememberPlayerFullscreenController
 import erl.bilico.feature.video.rememberStableNavBarBottomDp
 import erl.bilico.platform.KeyValueStore
@@ -141,6 +142,10 @@ fun LiveRoomScreen(
     var errorEvent by remember { mutableStateOf<String?>(null) }
     var candidateIndex by remember { mutableIntStateOf(0) }
     var refetched by remember { mutableIntStateOf(0) }
+
+    val lineSwitchHintEnabled by container.settings.lineSwitchHint.collectAsStateWithLifecycle()
+    var lineSwitchGeneration by remember(roomId) { mutableIntStateOf(0) }
+    var lastAutoSwitchAt by remember(roomId) { mutableLongStateOf(0L) }
 
     val overlayItems = remember { mutableStateListOf<DanmakuItem>() }
     var consumedDanmakuSeq by remember { mutableLongStateOf(0L) }
@@ -274,6 +279,31 @@ fun LiveRoomScreen(
             return@LaunchedEffect
         }
         playerError = describePlaybackError(error)
+    }
+
+    val playbackUnhealthy = rememberPlaybackUnhealthy(
+        player = player,
+        enabled = lineSwitchHintEnabled,
+        active = state.detail?.isLive == true &&
+            !state.isPlaybackLoading &&
+            state.playbackError == null &&
+            playerError == null,
+        resetKey = listOf(roomId, state.playbackGeneration, lineSwitchGeneration),
+    )
+    LaunchedEffect(playbackUnhealthy) {
+        if (!playbackUnhealthy) return@LaunchedEffect
+        val candidates = state.playback?.candidates.orEmpty()
+        if (candidates.size <= 1) return@LaunchedEffect
+        val now = uptimeMillis()
+        if (now - lastAutoSwitchAt < LIVE_AUTO_SWITCH_COOLDOWN_MS) return@LaunchedEffect
+        val nextIndex = (candidateIndex + 1) % candidates.size
+        val next = candidates[nextIndex]
+        lastAutoSwitchAt = now
+        candidateIndex = nextIndex
+        viewModel.updateActiveSelection(next.selection)
+        prepareCandidate(next)
+        lineSwitchGeneration++
+        liveMessage = "线路卡顿，已自动切换线路"
     }
 
     LaunchedEffect(blockSnapshot) {
@@ -595,3 +625,4 @@ fun LiveRoomScreen(
 }
 
 private const val MAX_OVERLAY_DANMAKU = 600
+private const val LIVE_AUTO_SWITCH_COOLDOWN_MS = 20_000L

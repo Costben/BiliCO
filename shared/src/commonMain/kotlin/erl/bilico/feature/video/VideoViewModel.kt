@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import erl.bilico.data.model.FeedVideo
 import erl.bilico.data.model.PlaybackSource
 import erl.bilico.data.model.VideoDetail
+import erl.bilico.data.repository.CdnOption
 import erl.bilico.data.repository.DownloadRepository
 import erl.bilico.data.repository.HeartbeatReporter
 import erl.bilico.data.repository.InteractionRepository
@@ -270,6 +271,23 @@ class VideoViewModel(
         )
     }
 
+    /**
+     * 播放卡顿时手动换一条 CDN 镜像：按固定顺序轮换并重新取流，位置保持不变。
+     * 只影响这一次播放，不修改用户设置的默认线路。
+     */
+    fun switchPlaybackCdn(positionMs: Long) {
+        val current = _state.value
+        if (current.offlineMode || current.selectedCid <= 0L || current.source == null) return
+        val next = nextCdnOption(settings.cdnOption.value)
+        loadPlayback(
+            qn = current.requestedQuality,
+            cid = current.selectedCid,
+            notifyDowngrade = false,
+            positionMs = positionMs.coerceAtLeast(0L),
+            cdnOptionId = next.id,
+        )
+    }
+
     fun markPlaybackStarted() {
         startTs = currentTimeMillis() / 1000
         lastHeartbeatAt = 0L
@@ -345,6 +363,7 @@ class VideoViewModel(
         cid: Long,
         notifyDowngrade: Boolean,
         positionMs: Long = _state.value.resumePositionMs,
+        cdnOptionId: String? = null,
     ) {
         if (cid <= 0) return
         playbackJob?.cancel()
@@ -363,7 +382,7 @@ class VideoViewModel(
                 qn = qn,
                 offlineMode = _state.value.offlineMode,
                 notifyDowngrade = notifyDowngrade,
-                cdnOptionId = settings.cdnOption.value,
+                cdnOptionId = cdnOptionId ?: settings.cdnOption.value,
                 repository = repository,
                 downloads = downloads,
             )
@@ -391,5 +410,23 @@ class VideoViewModel(
 
     private companion object {
         const val HEARTBEAT_INTERVAL_MS = 15_000L
+
+        /** 换线时轮换的镜像顺序：都指向普通 CDN 节点，避开自动选择里的 PCDN。 */
+        val CDN_ROTATION = listOf(
+            CdnOption.Coso1,
+            CdnOption.Ali,
+            CdnOption.Cos,
+            CdnOption.Hw,
+            CdnOption.Alib,
+            CdnOption.Hwb,
+            CdnOption.AliOv,
+            CdnOption.HwOv,
+            CdnOption.CosOv,
+        )
+
+        fun nextCdnOption(currentId: String): CdnOption {
+            val index = CDN_ROTATION.indexOfFirst { it.id == currentId }
+            return CDN_ROTATION[(index + 1) % CDN_ROTATION.size]
+        }
     }
 }

@@ -91,6 +91,7 @@ fun SettingsScreen(
     val gestureVolBright by container.settings.gestureVolumeBrightness.collectAsStateWithLifecycle()
     val fullscreenGestureHint by container.settings.fullscreenGestureHint.collectAsStateWithLifecycle()
     val playerConicLight by container.settings.playerConicLight.collectAsStateWithLifecycle()
+    val lineSwitchHint by container.settings.lineSwitchHint.collectAsStateWithLifecycle()
     val showVideoDislike by container.settings.showVideoDislike.collectAsStateWithLifecycle()
     val autoNextRecommendPopup by container.settings.autoNext.recommendPopup.collectAsStateWithLifecycle()
     val autoNextCountdownSec by container.settings.autoNext.countdownSeconds.collectAsStateWithLifecycle()
@@ -217,6 +218,7 @@ fun SettingsScreen(
                 entries = playerSettingsEntries(
                     quality = quality,
                     cdnOption = cdnOption,
+                    lineSwitchHint = lineSwitchHint,
                     inAppBackgroundPlay = inAppBackgroundPlay,
                     backgroundPlay = backgroundPlay,
                     autoPip = autoPip,
@@ -236,6 +238,7 @@ fun SettingsScreen(
                     autoNextCountdownSeconds = autoNextCountdownSec,
                     onQualityChange = container.settings::setDefaultQuality,
                     onPickCdn = { pickCdn = true },
+                    onLineSwitchHintChange = container.settings::setLineSwitchHint,
                     onInAppBackgroundPlayChange = container.settings::setInAppBackgroundPlay,
                     onBackgroundPlayChange = container.settings::setBackgroundPlay,
                     onAutoPipChange = container.settings::setAutoPip,

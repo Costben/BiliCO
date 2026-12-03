@@ -2,6 +2,7 @@ package erl.bilico.feature.video
 
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -9,6 +10,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -17,6 +19,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import erl.bilico.data.model.FavoriteFolder
@@ -30,6 +35,7 @@ import erl.bilico.platform.LocalScreenConfig
 import erl.bilico.platform.PlatformBackHandler
 import erl.bilico.platform.canEnterPip
 import erl.bilico.platform.enterPipNow
+import erl.bilico.platform.uptimeMillis
 import erl.bilico.player.LocalInPipMode
 import erl.bilico.player.PlaybackBridge
 import erl.bilico.player.PlayerStates
@@ -254,6 +260,48 @@ fun VideoScreen(
         bvid, isTop, inPipMode, container, nav,
     )
 
+    val lineSwitchHintEnabled by container.settings.lineSwitchHint.collectAsStateWithLifecycle()
+    var lineSwitchVisible by remember(bvid, state.selectedCid) { mutableStateOf(false) }
+    var lineSwitchGeneration by remember(bvid, state.selectedCid) { mutableIntStateOf(0) }
+    var lineSwitchCooldownUntil by remember(bvid, state.selectedCid) { mutableLongStateOf(0L) }
+    val playbackUnhealthy = rememberPlaybackUnhealthy(
+        player = player,
+        enabled = lineSwitchHintEnabled,
+        active = isTop && !inPipMode && !state.isPlaybackLoading && playerError == null,
+        resetKey = listOf(bvid, state.selectedCid, state.source?.videoUrl, lineSwitchGeneration),
+    )
+    LaunchedEffect(playbackUnhealthy, lineSwitchCooldownUntil) {
+        if (!playbackUnhealthy || lineSwitchVisible) return@LaunchedEffect
+        val waitMs = lineSwitchCooldownUntil - uptimeMillis()
+        if (waitMs > 0L) delay(waitMs)
+        lineSwitchVisible = true
+    }
+    LaunchedEffect(lineSwitchVisible) {
+        if (!lineSwitchVisible) return@LaunchedEffect
+        delay(LINE_SWITCH_PROMPT_TIMEOUT_MS)
+        if (lineSwitchVisible) {
+            lineSwitchVisible = false
+            lineSwitchCooldownUntil = uptimeMillis() + LINE_SWITCH_COOLDOWN_MS
+            lineSwitchGeneration++
+        }
+    }
+    val switchPlaybackLine: () -> Unit = {
+        lineSwitchVisible = false
+        lineSwitchGeneration++
+        val position = player?.currentPosition?.coerceAtLeast(0L) ?: 0L
+        if (playbackAttempts?.next() == true) {
+            viewModel.showMessage("已切换播放线路")
+        } else {
+            viewModel.switchPlaybackCdn(position)
+            viewModel.showMessage("正在切换播放线路")
+        }
+    }
+    val dismissLineSwitch: () -> Unit = {
+        lineSwitchVisible = false
+        lineSwitchCooldownUntil = uptimeMillis() + LINE_SWITCH_COOLDOWN_MS
+        lineSwitchGeneration++
+    }
+
     if (player != null) {
         VideoPlaybackEffects(
             player = player, bvid = bvid, isTop = isTop, isActiveRoute = isActiveRoute,
@@ -466,6 +514,15 @@ fun VideoScreen(
                     showAutoNextInPlayer = fullscreen || playbackEntry?.collapsedBarVisible != true,
                 )
             }
+            if (fullscreen && lineSwitchVisible && !inPipMode) {
+                PlaybackLineSwitchPrompt(
+                    fullscreen = true,
+                    bottomPad = 104.dp,
+                    endPad = 24.dp,
+                    onSwitch = switchPlaybackLine,
+                    onDismiss = dismissLineSwitch,
+                )
+            }
         },
         detailContent = {
             VideoDetailSection(
@@ -537,6 +594,16 @@ fun VideoScreen(
         },
         portraitOverlay = {
             VideoMessageToast(message = message, inPipMode = inPipMode, inFullscreen = false)
+            if (!fullscreen && lineSwitchVisible && !inPipMode) {
+                PlaybackLineSwitchPrompt(
+                    fullscreen = false,
+                    bottomPad = 24.dp,
+                    endPad = 12.dp,
+                    onSwitch = switchPlaybackLine,
+                    onDismiss = dismissLineSwitch,
+                    modifier = Modifier.navigationBarsPadding(),
+                )
+            }
             if (!fullscreen && playbackEntry?.collapsedBarVisible == true) {
                 PortraitCollapsedAutoNextOverlay(autoNextController, nav)
             }
@@ -596,3 +663,6 @@ fun VideoScreen(
         },
     )
 }
+
+private const val LINE_SWITCH_PROMPT_TIMEOUT_MS = 12_000L
+private const val LINE_SWITCH_COOLDOWN_MS = 120_000L

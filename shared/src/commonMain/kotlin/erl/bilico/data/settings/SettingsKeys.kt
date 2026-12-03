@@ -20,6 +20,7 @@ internal object SettingsKeys {
     val KEY_ME_LANDSCAPE_SECTIONS = stringPreferencesKey("me_landscape_sections")
     val KEY_QUALITY = intPreferencesKey("default_quality")
     val KEY_CDN = stringPreferencesKey("playback_cdn")
+    val KEY_LINE_SWITCH_HINT = booleanPreferencesKey("playback_line_switch_hint")
     val KEY_FEED_SOURCE = intPreferencesKey("feed_source")
     val KEY_SEARCH_HISTORY = stringPreferencesKey("search_history")
     val KEY_SEARCH_HOT_GRID = booleanPreferencesKey("search_hot_grid")
