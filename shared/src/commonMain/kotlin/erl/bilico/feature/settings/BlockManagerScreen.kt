@@ -43,7 +43,6 @@ import erl.bilico.ui.Route
 import erl.bilico.ui.components.Avatar
 import erl.bilico.ui.components.EmptyState
 import erl.bilico.ui.components.KeywordBlockDialog
-import erl.bilico.ui.components.PageTabRow
 import erl.bilico.ui.components.PreferenceDivider
 import erl.bilico.ui.components.RegexHelpButton
 import erl.bilico.ui.components.RegexHelpDialog
@@ -51,7 +50,6 @@ import erl.bilico.ui.components.SecondaryPagerPage
 import erl.bilico.ui.components.SectionTitle
 import erl.bilico.ui.components.SingleInputDialog
 import erl.bilico.ui.components.navBottomPadding
-import erl.bilico.ui.rememberPagerTopBarScrollBehavior
 import erl.bilico.ui.topBarScrollPx
 import io.github.suqi8.coui.kmp.basic.BindScrollToTop
 import io.github.suqi8.coui.kmp.basic.Card
@@ -85,11 +83,6 @@ fun BlockManagerScreen(
 
     val pagerState = rememberPagerState(pageCount = { BLOCK_MANAGER_TABS.size })
     val pageListStates = List(BLOCK_MANAGER_TABS.size) { rememberLazyListState() }
-    val scrollBehavior = rememberPagerTopBarScrollBehavior(
-        pagerState = pagerState,
-        pageCount = BLOCK_MANAGER_TABS.size,
-        scrollPxForPage = { idx -> pageListStates.getOrNull(idx)?.topBarScrollPx() ?: 0f },
-    )
     var keywordDialogScope by remember { mutableStateOf<BlockKeywordScope?>(null) }
     var customThresholdKind by remember { mutableStateOf<String?>(null) }
     var showRegexHelp by remember { mutableStateOf(false) }
@@ -104,22 +97,14 @@ fun BlockManagerScreen(
         title = "屏蔽管理",
         onBack = nav::pop,
         pagerState = pagerState,
-        scrollBehavior = scrollBehavior,
+        tabs = BLOCK_MANAGER_TABS,
+        onTabSelected = { index ->
+            scope.launch { pagerState.animateScrollToPage(index) }
+        },
         actions = {
             RegexHelpButton(onClick = { showRegexHelp = true })
         },
-        header = {
-            PageTabRow(
-                tabs = BLOCK_MANAGER_TABS,
-                selectedTabIndex = pagerState.currentPage,
-                onTabSelected = { index ->
-                    scope.launch { pagerState.animateScrollToPage(index) }
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp),
-            )
-        },
+        scrollPxForPage = { index -> pageListStates.getOrNull(index)?.topBarScrollPx() ?: 0f },
     ) { pageIndex, contentTop ->
         val listState = pageListStates[pageIndex]
         BindScrollToTop(listState, enabled = pageIndex == pagerState.currentPage)

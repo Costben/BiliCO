@@ -60,7 +60,7 @@ import erl.bilico.data.model.DynamicVideoCard
 import erl.bilico.data.repository.DynamicFeedType
 import erl.bilico.di.AppContainer
 import erl.bilico.feature.comment.CommentComposerSheet
-import erl.bilico.feature.feed.FeedSegmentRowHeight
+import erl.bilico.feature.feed.feedSegmentRowHeight
 import erl.bilico.ui.ExpandOrigin
 import erl.bilico.ui.LocalImageOriginRowKey
 import erl.bilico.ui.LocalImageOriginScope
@@ -406,7 +406,7 @@ private fun DynamicContent(
             modifier = Modifier.fillMaxSize(),
             state = pullState,
             // 和列表一样让出分段胶囊高度，刷新球才不会被胶囊压住。
-            contentPadding = PaddingValues(top = segmentTop + FeedSegmentRowHeight),
+            contentPadding = PaddingValues(top = segmentTop + feedSegmentRowHeight()),
             colors = fullPagePullToRefreshColors(backgroundColor = pageContainerColor()),
             refreshTexts = FullPageRefreshTexts,
             completeHoldDurationMillis = FullPageRefreshHoldMillis,
@@ -432,7 +432,7 @@ private fun DynamicContent(
                     .graphicsLayer { alpha = listAlpha.value },
                 contentPadding = PaddingValues(
                     start = horizontalPadding.calculateLeftPadding(layoutDirection),
-                    top = segmentTop + FeedSegmentRowHeight,
+                    top = segmentTop + feedSegmentRowHeight(),
                     end = horizontalPadding.calculateRightPadding(layoutDirection),
                     bottom = 66.dp + navBottomPadding(),
                 ),

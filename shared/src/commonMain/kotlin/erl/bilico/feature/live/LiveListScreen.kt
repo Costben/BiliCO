@@ -29,7 +29,7 @@ import erl.bilico.platform.rememberHorizontalSafePadding
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import erl.bilico.di.AppContainer
-import erl.bilico.feature.feed.FeedSegmentRowHeight
+import erl.bilico.feature.feed.feedSegmentRowHeight
 import erl.bilico.ui.NavState
 import erl.bilico.ui.Route
 import erl.bilico.ui.TitleRowHeight
@@ -66,7 +66,7 @@ fun LiveListScreen(
     val titleHeightPx = with(LocalDensity.current) { TitleRowHeight.toPx() }
 
     // 顶上这一条胶囊的高度要一起让出去，否则第一排卡会钻到胶囊底下。
-    val contentTop = topInset + FeedSegmentRowHeight
+    val contentTop = topInset + feedSegmentRowHeight()
 
     // 嵌在推荐页里时，滚动要把顶栏一起折起来。
     LaunchedEffect(gridState, onCollapse) {

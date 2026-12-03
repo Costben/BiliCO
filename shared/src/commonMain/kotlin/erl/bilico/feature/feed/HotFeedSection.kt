@@ -226,7 +226,7 @@ internal fun HotFeedSection(
         onRefresh = { scope.launch { viewModel.refresh() } },
         modifier = Modifier.fillMaxSize(),
         state = pullState,
-        contentPadding = PaddingValues(top = topInset + FeedSegmentRowHeight),
+        contentPadding = PaddingValues(top = topInset + feedSegmentRowHeight()),
         colors = fullPagePullToRefreshColors(backgroundColor = pageContainerColor()),
         refreshTexts = FullPageRefreshTexts,
         completeHoldDurationMillis = FullPageRefreshHoldMillis,
@@ -237,7 +237,7 @@ internal fun HotFeedSection(
             modifier = Modifier.fillMaxSize().scrollEndHaptic(),
             contentPadding = PaddingValues(
                 start = 12.dp + safePadding.calculateLeftPadding(layoutDirection),
-                top = topInset + FeedSegmentRowHeight,
+                top = topInset + feedSegmentRowHeight(),
                 end = 12.dp + safePadding.calculateRightPadding(layoutDirection),
                 bottom = 66.dp + navBottomPadding(),
             ),

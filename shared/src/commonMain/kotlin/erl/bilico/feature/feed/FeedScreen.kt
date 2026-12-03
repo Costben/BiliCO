@@ -20,6 +20,9 @@ import erl.bilico.feature.pgc.BangumiRankSection
 import erl.bilico.feature.pgc.CinemaRankSection
 import erl.bilico.feature.rank.RankingSection
 import erl.bilico.ui.NavState
+import erl.bilico.ui.pinnedDp
+import io.github.suqi8.coui.kmp.basic.TabRowDefaults
+import io.github.suqi8.coui.kmp.basic.TwoRowTopAppBarDefaults
 import kotlinx.coroutines.flow.distinctUntilChanged
 
 /**
@@ -167,8 +170,17 @@ fun FeedScreen(
     }
 }
 
-/** 分类胶囊占掉的一条高度；列表和下拉刷新都要把它让出来。 */
-internal val FeedSegmentRowHeight = 44.dp
+/**
+ * 双行顶栏第二行（分类胶囊）在页面坐标系里占掉的高度：行间距 11dp + 胶囊 40dp + 行下留白 6dp。
+ * 行高钉在 360dp 密度上，这里换算回页面密度；列表和下拉刷新都要把它让出来，
+ * 首项才不会钻到胶囊底下。
+ */
+@Composable
+internal fun feedSegmentRowHeight(): Dp = pinnedDp(
+    TwoRowTopAppBarDefaults.SecondRowGap +
+        TabRowDefaults.TabRowWithContourHeight +
+        TwoRowTopAppBarDefaults.SecondRowBottom,
+)
 
 /** 热门与排行榜的列数：竖屏一律两列，和番剧榜对齐。 */
 internal const val FeedColumns = 2

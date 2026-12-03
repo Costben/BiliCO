@@ -29,7 +29,7 @@ import erl.bilico.platform.rememberHorizontalSafePadding
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import erl.bilico.di.AppContainer
-import erl.bilico.feature.feed.FeedSegmentRowHeight
+import erl.bilico.feature.feed.feedSegmentRowHeight
 import erl.bilico.feature.live.LiveListViewModel
 import erl.bilico.feature.live.LiveRoomCard
 import erl.bilico.ui.NavState
@@ -127,7 +127,7 @@ internal fun DynamicLiveTab(
         modifier = Modifier.fillMaxSize(),
         state = pullState,
         // 和网格一样让出分段胶囊高度，刷新球才不会被胶囊压住。
-        contentPadding = PaddingValues(top = segmentTop + FeedSegmentRowHeight),
+        contentPadding = PaddingValues(top = segmentTop + feedSegmentRowHeight()),
         colors = fullPagePullToRefreshColors(backgroundColor = pageContainerColor()),
         refreshTexts = FullPageRefreshTexts,
         completeHoldDurationMillis = FullPageRefreshHoldMillis,
@@ -138,7 +138,7 @@ internal fun DynamicLiveTab(
             modifier = Modifier.fillMaxSize().scrollEndHaptic(),
             contentPadding = PaddingValues(
                 start = 12.dp + safePadding.calculateLeftPadding(layoutDirection),
-                top = segmentTop + FeedSegmentRowHeight,
+                top = segmentTop + feedSegmentRowHeight(),
                 end = 12.dp + safePadding.calculateRightPadding(layoutDirection),
                 bottom = 66.dp + navBottomPadding(),
             ),

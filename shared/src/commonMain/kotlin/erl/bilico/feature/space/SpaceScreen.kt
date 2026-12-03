@@ -11,16 +11,22 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
 import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -39,7 +45,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -54,8 +59,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import erl.bilico.di.AppContainer
-import erl.bilico.ui.AppBarSurface
-import erl.bilico.ui.rememberAppBarVeiledBackdrop
 import erl.bilico.ui.BlurEffectsEnabled
 import erl.bilico.ui.NavState
 import erl.bilico.ui.PinnedBarDensity
@@ -65,31 +68,42 @@ import erl.bilico.ui.components.CouiMenuItem
 import erl.bilico.ui.components.CouiPopupMenu
 import erl.bilico.ui.components.ErrorState
 import erl.bilico.ui.components.LoadingState
-import erl.bilico.ui.components.PageTabRow
 import erl.bilico.ui.components.SearchClearButton
 import erl.bilico.ui.components.UserMoreMenu
-import erl.bilico.ui.glassBarContentTop
 import erl.bilico.ui.layerBackdropIf
 import erl.bilico.ui.pageContainerColor
 import erl.bilico.ui.pinnedHeight
+import erl.bilico.ui.rememberAppBarVeiledBackdrop
 import erl.bilico.ui.topBarScrollPx
 import io.github.suqi8.coui.kmp.basic.AppBarBlurOverlayDefaults
 import io.github.suqi8.coui.kmp.basic.HighlightedIconButton
 import io.github.suqi8.coui.kmp.basic.Icon
 import io.github.suqi8.coui.kmp.basic.LocalEdgeToEdge
 import io.github.suqi8.coui.kmp.basic.PopupPositionProvider
+import io.github.suqi8.coui.kmp.basic.StickySegmentTabBarOverlay
+import io.github.suqi8.coui.kmp.basic.StickyTwoRowBarUnderlay
+import io.github.suqi8.coui.kmp.basic.TabRowDefaults
 import io.github.suqi8.coui.kmp.basic.Text
 import io.github.suqi8.coui.kmp.basic.TopAppBarDefaults
 import io.github.suqi8.coui.kmp.basic.TopAppBarSearchBar
+import io.github.suqi8.coui.kmp.basic.TwoRowTopAppBarDefaults
+import io.github.suqi8.coui.kmp.basic.TwoStageHeaderCollapseMath
 import io.github.suqi8.coui.kmp.basic.couiTopAppBarActionItem
 import io.github.suqi8.coui.kmp.blur.LocalBackdrop
 import io.github.suqi8.coui.kmp.blur.rememberLayerBackdrop
 import io.github.suqi8.coui.kmp.icon.COUIIcons
 import io.github.suqi8.coui.kmp.icon.extended.Sort
 import io.github.suqi8.coui.kmp.theme.COUITheme
+import io.github.suqi8.coui.kmp.utils.rememberGalleryDensity
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
+
+/** 资料卡与分段胶囊之间的间距。 */
+private val SpaceTabBandTop = 8.dp
+
+/** 资料卡顶在顶栏下沿再留一点呼吸。 */
+private val SpaceHeaderTopGap = 8.dp
 
 @Composable
 fun SpaceScreen(
@@ -112,13 +126,21 @@ fun SpaceScreen(
     val currentMid = account?.mid ?: container.session.mid()
     val context = LocalPlatformContext.current
     val density = LocalDensity.current
+    val galleryDensity = rememberGalleryDensity()
     val scope = rememberCoroutineScope()
     var sortMenuVisible by remember { mutableStateOf(false) }
 
     val pageColor = pageContainerColor()
     val backdrop = rememberLayerBackdrop()
-    val topBarHeight = pinnedHeight(TopAppBarDefaults.SmallTopAppBarCenterHeight)
-    val contentTop = glassBarContentTop(topBarHeight, 10.dp)
+    val firstRowHeight = TwoRowTopAppBarDefaults.FirstRowHeight
+    val topBarHeight = pinnedHeight(firstRowHeight)
+    val statusBarPx = WindowInsets.statusBars.getTop(density).toFloat()
+    val tabDockedTopPx = statusBarPx + with(galleryDensity) {
+        (firstRowHeight + TwoRowTopAppBarDefaults.SecondRowGap).toPx()
+    }
+    val tabDockedBottomPx = tabDockedTopPx + with(galleryDensity) {
+        (TabRowDefaults.TabRowWithContourHeight + TwoRowTopAppBarDefaults.SecondRowBottom).toPx()
+    }
     val gridSpacing = spaceOpusGridSpacing(opusColumns)
     val opusColWidthPx = rememberOpusColWidthPx(opusColumns, gridSpacing)
 
@@ -132,46 +154,123 @@ fun SpaceScreen(
     val opusGridState = rememberLazyStaggeredGridState()
     val likesListState = rememberLazyListState()
 
-    var profileHeightPx by remember { mutableIntStateOf(0) }
-    var tabRowHeightPx by remember { mutableIntStateOf(0) }
-    val contentTopPx = with(density) { contentTop.toPx() }
-    val tabDockedTopPx = with(density) { (topBarHeight + 8.dp).toPx() }
-    val gapPx = with(density) { 8.dp.toPx() }
-    val tabExpandedTopPx = contentTopPx + profileHeightPx + (if (profileHeightPx > 0) gapPx else 0f)
-    val maxCollapsePx = (tabExpandedTopPx - tabDockedTopPx).coerceAtLeast(0f)
-    var headerOffsetPx by remember { mutableFloatStateOf(0f) }
+    val headerTopPad = topBarHeight + SpaceHeaderTopGap
+    val headerTopPadPx = with(density) { headerTopPad.toPx() }
+    val tabBandTopPx = with(density) { SpaceTabBandTop.toPx() }
+    val rampPx = with(galleryDensity) { TwoRowTopAppBarDefaults.ScrollAlphaRampDistance.toPx() }
 
-    LaunchedEffect(maxCollapsePx) {
-        headerOffsetPx = headerOffsetPx.coerceIn(-maxCollapsePx, 0f)
+    var profileContentHeightPx by remember { mutableIntStateOf(0) }
+    var headerCollapsePx by remember { mutableFloatStateOf(0f) }
+    var headerTailOffsetPx by remember { mutableFloatStateOf(0f) }
+    val baseHeaderHeightPx = if (profileContentHeightPx > 0) headerTopPadPx + profileContentHeightPx else 0f
+    val dockCollapsePx = (baseHeaderHeightPx + tabBandTopPx - tabDockedTopPx).coerceAtLeast(0f)
+    val tailCollapsePx = (baseHeaderHeightPx - dockCollapsePx).coerceAtLeast(0f)
+    val listContentTop = with(density) { tabDockedBottomPx.toDp() } + 4.dp
+
+    fun scrollPxForTab(tab: SpaceTab?): Float = when (tab) {
+        SpaceTab.VIDEOS -> videosListState.topBarScrollPx()
+        SpaceTab.SEASONS -> collectionsListState.topBarScrollPx()
+        SpaceTab.DYNAMICS -> dynamicsListState.topBarScrollPx()
+        SpaceTab.OPUS -> opusGridState.topBarScrollPx()
+        SpaceTab.LIKES -> likesListState.topBarScrollPx()
+        null -> 0f
     }
 
-    val consumeHeaderScroll = remember(maxCollapsePx) {
-        { deltaY: Float ->
-            if (maxCollapsePx <= 0f) {
-                0f
-            } else {
-                val prev = headerOffsetPx
-                val next = (prev + deltaY).coerceIn(-maxCollapsePx, 0f)
-                headerOffsetPx = next
-                next - prev
+    fun isTabScrolling(tab: SpaceTab?): Boolean = when (tab) {
+        SpaceTab.VIDEOS -> videosListState.isScrollInProgress
+        SpaceTab.SEASONS -> collectionsListState.isScrollInProgress
+        SpaceTab.DYNAMICS -> dynamicsListState.isScrollInProgress
+        SpaceTab.OPUS -> opusGridState.isScrollInProgress
+        SpaceTab.LIKES -> likesListState.isScrollInProgress
+        null -> false
+    }
+
+    val activeTab = visibleTabs.getOrNull(pagerState.currentPage)
+    val scrollAlpha: () -> Float = {
+        val listScroll = scrollPxForTab(activeTab)
+        val scrolled = maxOf(headerCollapsePx + headerTailOffsetPx, headerCollapsePx + listScroll)
+        AppBarBlurOverlayDefaults.scrollAlpha(scrolled, density)
+    }
+    val dockFraction: () -> Float = {
+        TwoStageHeaderCollapseMath.dockFraction(
+            headerCollapsePx = headerCollapsePx,
+            dockCollapsePx = dockCollapsePx,
+            rampPx = rampPx,
+        )
+    }
+    val row2Alpha: () -> Float = { (scrollAlpha() * dockFraction()).coerceIn(0f, 1f) }
+
+    LaunchedEffect(dockCollapsePx, tailCollapsePx) {
+        if (headerCollapsePx > dockCollapsePx) headerCollapsePx = dockCollapsePx
+        if (headerTailOffsetPx > tailCollapsePx) headerTailOffsetPx = tailCollapsePx
+    }
+
+    // 吸顶之后继续上滑：把资料卡剩余一截彻底推出屏幕顶部（bottom <= 0）。
+    LaunchedEffect(activeTab, dockCollapsePx, tailCollapsePx) {
+        var prevScrollPx: Float? = null
+        snapshotFlow { scrollPxForTab(activeTab) }.collect { scrollPx ->
+            val prev = prevScrollPx
+            prevScrollPx = scrollPx
+            if (prev == null || scrollPx == prev) return@collect
+            if (headerCollapsePx < dockCollapsePx - 1f || tailCollapsePx <= 0f) return@collect
+            if (scrollPx > prev) {
+                headerTailOffsetPx = maxOf(headerTailOffsetPx, scrollPx).coerceIn(0f, tailCollapsePx)
+            } else if (isTabScrolling(activeTab)) {
+                headerTailOffsetPx = minOf(headerTailOffsetPx, scrollPx).coerceIn(0f, tailCollapsePx)
             }
         }
     }
 
-    val nestedScrollConnection = remember(consumeHeaderScroll, maxCollapsePx) {
+    val nestedScrollConnection = remember(dockCollapsePx) {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                if (available.y < 0f && headerOffsetPx > -maxCollapsePx) {
-                    return Offset(0f, consumeHeaderScroll(available.y))
-                }
-                return Offset.Zero
+                if (available.y >= 0f) return Offset.Zero
+                val (next, consumed) = TwoStageHeaderCollapseMath.collapseDelta(
+                    currentCollapsePx = headerCollapsePx,
+                    maxCollapsePx = dockCollapsePx,
+                    deltaY = available.y,
+                )
+                headerCollapsePx = next
+                return Offset(0f, consumed)
             }
 
-            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-                if (available.y > 0f && headerOffsetPx < 0f) {
-                    return Offset(0f, consumeHeaderScroll(available.y))
-                }
-                return Offset.Zero
+            override fun onPostScroll(
+                consumed: Offset,
+                available: Offset,
+                source: NestedScrollSource,
+            ): Offset {
+                if (available.y <= 0f) return Offset.Zero
+                val (nextCollapse, nextTail, consumedY) = TwoStageHeaderCollapseMath.expandTwoStage(
+                    currentCollapsePx = headerCollapsePx,
+                    currentTailOffsetPx = headerTailOffsetPx,
+                    deltaY = available.y,
+                )
+                headerCollapsePx = nextCollapse
+                headerTailOffsetPx = nextTail
+                return Offset(0f, consumedY)
+            }
+        }
+    }
+
+    // 列表本身滑不动时（内容不足一屏），拖动资料卡也能把它收起来。
+    val onHeaderDrag: (Float) -> Unit = { deltaY ->
+        when {
+            deltaY < 0f -> {
+                val (next, _) = TwoStageHeaderCollapseMath.collapseDelta(
+                    currentCollapsePx = headerCollapsePx,
+                    maxCollapsePx = dockCollapsePx,
+                    deltaY = deltaY,
+                )
+                headerCollapsePx = next
+            }
+            deltaY > 0f -> {
+                val (nextCollapse, nextTail, _) = TwoStageHeaderCollapseMath.expandTwoStage(
+                    currentCollapsePx = headerCollapsePx,
+                    currentTailOffsetPx = headerTailOffsetPx,
+                    deltaY = deltaY,
+                )
+                headerCollapsePx = nextCollapse
+                headerTailOffsetPx = nextTail
             }
         }
     }
@@ -195,10 +294,11 @@ fun SpaceScreen(
         if (videosListState.firstVisibleItemIndex > 0) videosListState.scrollToItem(0)
     }
 
-    val tabTopPx = tabExpandedTopPx + headerOffsetPx
-    val listContentTop = with(density) { (tabTopPx + tabRowHeightPx + gapPx).toDp() }
-    val collapseFraction = if (maxCollapsePx > 0f) (-headerOffsetPx / maxCollapsePx).coerceIn(0f, 1f) else 0f
-    val headerAlpha = 1f - ((collapseFraction - 0.72f) / 0.28f).coerceIn(0f, 1f)
+    // 在 offset 阶段读取折叠量，避免拖动过程中每帧重组整页。
+    val tabCurrentTopPx: () -> Float = {
+        (baseHeaderHeightPx + tabBandTopPx - headerCollapsePx).coerceAtLeast(tabDockedTopPx)
+    }
+    val labels = remember(visibleTabs) { visibleTabs.map { it.title } }
 
     Box(Modifier.fillMaxSize().background(pageColor)) {
         Box(
@@ -207,52 +307,55 @@ fun SpaceScreen(
                 .layerBackdropIf(BlurEffectsEnabled, backdrop)
                 .background(pageColor),
         ) {
-            HorizontalPager(
-                state = pagerState,
-                modifier = Modifier.fillMaxSize().nestedScroll(nestedScrollConnection),
-                beyondViewportPageCount = 1,
-                key = { visibleTabs[it].name },
-            ) { page ->
-                val tab = visibleTabs.getOrNull(page) ?: return@HorizontalPager
-                SpaceTabPage(
-                    tab = tab,
-                    active = pagerState.settledPage == page,
-                    mid = mid,
-                    currentMid = currentMid,
-                    state = state,
-                    profile = state.profile,
-                    opusColumns = opusColumns,
-                    gridSpacing = gridSpacing,
-                    opusColWidthPx = opusColWidthPx,
-                    contentTop = listContentTop,
-                    videosListState = videosListState,
-                    collectionsListState = collectionsListState,
-                    dynamicsListState = dynamicsListState,
-                    opusGridState = opusGridState,
-                    likesListState = likesListState,
-                    onHeaderDrag = { consumeHeaderScroll(it) },
-                    viewModel = viewModel,
-                    nav = nav,
-                    container = container,
-                )
-            }
+            CompositionLocalProvider(LocalBackdrop provides if (BlurEffectsEnabled) backdrop else null) {
+                HorizontalPager(
+                    state = pagerState,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .offset { IntOffset(0, (dockCollapsePx - headerCollapsePx).roundToInt()) }
+                        .nestedScroll(nestedScrollConnection),
+                    beyondViewportPageCount = 1,
+                    key = { visibleTabs[it].name },
+                ) { page ->
+                    val tab = visibleTabs.getOrNull(page) ?: return@HorizontalPager
+                    SpaceTabPage(
+                        tab = tab,
+                        active = pagerState.settledPage == page,
+                        mid = mid,
+                        currentMid = currentMid,
+                        state = state,
+                        profile = state.profile,
+                        opusColumns = opusColumns,
+                        gridSpacing = gridSpacing,
+                        opusColWidthPx = opusColWidthPx,
+                        contentTop = listContentTop,
+                        videosListState = videosListState,
+                        collectionsListState = collectionsListState,
+                        dynamicsListState = dynamicsListState,
+                        opusGridState = opusGridState,
+                        likesListState = likesListState,
+                        onHeaderDrag = onHeaderDrag,
+                        viewModel = viewModel,
+                        nav = nav,
+                        container = container,
+                    )
+                }
 
-            if (headerAlpha > 0.01f) {
-                val profile = state.profile
+                // 资料卡整块随折叠位移，吸顶后继续上滑即彻底离开屏幕顶部，不再靠 alpha 淡出。
                 Box(
                     Modifier
                         .fillMaxWidth()
-                        .offset { IntOffset(0, headerOffsetPx.roundToInt()) }
-                        .graphicsLayer { alpha = headerAlpha }
+                        .offset { IntOffset(0, -(headerCollapsePx + headerTailOffsetPx).roundToInt()) }
                         .background(pageColor)
-                        .padding(top = contentTop, start = 12.dp, end = 12.dp)
+                        .padding(top = headerTopPad, start = 12.dp, end = 12.dp)
                         .draggable(
                             orientation = Orientation.Vertical,
-                            enabled = collapseFraction < 1f,
-                            state = rememberDraggableState { consumeHeaderScroll(it) },
+                            enabled = profileContentHeightPx > 0,
+                            state = rememberDraggableState(onHeaderDrag),
                         ),
                 ) {
-                    Box(Modifier.fillMaxWidth().onSizeChanged { profileHeightPx = it.height }) {
+                    Box(Modifier.fillMaxWidth().onSizeChanged { profileContentHeightPx = it.height }) {
+                        val profile = state.profile
                         if (profile == null) {
                             if (state.error != null) ErrorState(state.error.orEmpty(), onRetry = viewModel::retry)
                             else LoadingState()
@@ -276,67 +379,68 @@ fun SpaceScreen(
             }
         }
 
+        // 双行连续玻璃材质与吸顶胶囊都挂在 layerBackdrop 之外，避免自采样递归。
         CompositionLocalProvider(
             LocalBackdrop provides if (BlurEffectsEnabled) backdrop else null,
             LocalEdgeToEdge provides true,
         ) {
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .offset { IntOffset(0, tabTopPx.roundToInt()) }
-                    .onSizeChanged { tabRowHeightPx = it.height }
-                    .padding(horizontal = 12.dp),
-            ) {
-                val labels = remember(visibleTabs) { visibleTabs.map { it.title } }
-                PageTabRow(
+            PinnedBarDensity {
+                StickyTwoRowBarUnderlay(
+                    row1Alpha = scrollAlpha,
+                    row2Alpha = row2Alpha,
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth(),
+                    firstRowHeight = firstRowHeight,
+                    secondRowHeight = TwoRowTopAppBarDefaults.SegmentSecondRowHeight,
+                    containerColor = pageColor,
+                    backdrop = if (BlurEffectsEnabled) backdrop else null,
+                    platformRenderer = false,
+                )
+                StickySegmentTabBarOverlay(
                     tabs = labels,
-                    selectedTabIndex = pagerState.currentPage.coerceIn(0, (visibleTabs.size - 1).coerceAtLeast(0)),
+                    selectedTabIndex = pagerState.currentPage.coerceIn(0, (labels.size - 1).coerceAtLeast(0)),
                     onTabSelected = { index ->
                         visibleTabs.getOrNull(index)?.let { tab ->
                             viewModel.selectTab(tab)
                             scope.launch { pagerState.animateScrollToPage(index) }
                         }
                     },
+                    offsetYPx = tabCurrentTopPx,
+                    modifier = Modifier.align(Alignment.TopCenter),
+                    row2Alpha = row2Alpha,
+                    containerColor = pageColor,
                     backdrop = if (BlurEffectsEnabled) backdrop else null,
-                    modifier = Modifier.fillMaxWidth(),
+                    tabTestTag = "space_tabs",
                 )
             }
+        }
 
+        // 第一行（返回 / 标题 / 排序 / 更多）叠在双行材质之上，按钮采同一块玻璃。
+        val row1Backdrop = rememberAppBarVeiledBackdrop(
+            containerColor = pageColor,
+            scrollFraction = scrollAlpha,
+            upstream = if (BlurEffectsEnabled) backdrop else null,
+        )
+        CompositionLocalProvider(
+            LocalBackdrop provides row1Backdrop,
+            LocalEdgeToEdge provides true,
+        ) {
             PinnedBarDensity {
-                val barDensity = LocalDensity.current
-                val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-                val pageBarHeight = statusBarTop + 44.dp
-                Box(Modifier.fillMaxWidth().align(Alignment.TopCenter)) {
-                    val barScrollFraction: () -> Float = {
-                        val activeTab = visibleTabs.getOrNull(pagerState.currentPage)
-                        val tabScrolled = when (activeTab) {
-                            SpaceTab.VIDEOS -> videosListState.topBarScrollPx()
-                            SpaceTab.SEASONS -> collectionsListState.topBarScrollPx()
-                            SpaceTab.DYNAMICS -> dynamicsListState.topBarScrollPx()
-                            SpaceTab.OPUS -> opusGridState.topBarScrollPx()
-                            SpaceTab.LIKES -> likesListState.topBarScrollPx()
-                            null -> 0f
-                        }
-                        val headerScrolled = (-headerOffsetPx).coerceAtLeast(0f)
-                        val scrolled = maxOf(headerScrolled, tabScrolled)
-                        AppBarBlurOverlayDefaults.scrollAlpha(scrolled, barDensity)
-                    }
-                    val barButtonBackdrop = rememberAppBarVeiledBackdrop(
-                        containerColor = pageColor,
-                        scrollFraction = barScrollFraction,
-                    )
-                    AppBarSurface(
-                        modifier = Modifier.fillMaxWidth(),
-                        containerColor = pageColor,
-                        scrollFraction = barScrollFraction,
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth()
+                        .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
+                        .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Horizontal))
+                        .windowInsetsPadding(WindowInsets.statusBars.only(WindowInsetsSides.Top)),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(firstRowHeight),
+                        contentAlignment = Alignment.Center,
                     ) {
-                        Box(Modifier.fillMaxWidth().height(pageBarHeight))
-                    }
-                    CompositionLocalProvider(LocalBackdrop provides barButtonBackdrop) {
-                        Box(
-                            Modifier.fillMaxWidth().padding(top = statusBarTop).height(44.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
                         TopAppBarSearchBar(
                             query = state.searchKeyword,
                             onQueryChange = viewModel::updateKeyword,
@@ -402,7 +506,6 @@ fun SpaceScreen(
                                 }
                             },
                         )
-                    }
                     }
                 }
             }

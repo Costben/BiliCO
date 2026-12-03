@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -58,8 +59,9 @@ import erl.bilico.ui.components.MailOutlineIcon
 import erl.bilico.ui.components.navBottomPadding
 import erl.bilico.ui.layerBackdropIf
 import erl.bilico.ui.pageContainerColor
-import erl.bilico.ui.rememberPagerTopBarScrollBehavior
 import erl.bilico.ui.topBarScrollPx
+import erl.bilico.ui.twoRowPagerScrollAlpha
+import io.github.suqi8.coui.kmp.basic.AppBarBlurOverlayDefaults
 import io.github.suqi8.coui.kmp.basic.BindScrollToTop
 import io.github.suqi8.coui.kmp.basic.ChipTabData
 import io.github.suqi8.coui.kmp.basic.ChipTabDefaults
@@ -72,9 +74,11 @@ import io.github.suqi8.coui.kmp.basic.SearchResultContainer
 import io.github.suqi8.coui.kmp.basic.SearchResultContainerDefaults
 import io.github.suqi8.coui.kmp.basic.SearchResultsRiseTrigger
 import io.github.suqi8.coui.kmp.basic.ScrollToTopPage
-import io.github.suqi8.coui.kmp.basic.SmallTopAppBar
 import io.github.suqi8.coui.kmp.basic.Text
 import io.github.suqi8.coui.kmp.basic.TextButton
+import io.github.suqi8.coui.kmp.basic.TwoRowTitleBarRow
+import io.github.suqi8.coui.kmp.basic.TwoRowTopAppBar
+import io.github.suqi8.coui.kmp.basic.TwoRowTopAppBarDefaults
 import io.github.suqi8.coui.kmp.basic.rememberSearchResultsTransitionState
 import io.github.suqi8.coui.kmp.blur.LocalBackdrop
 import io.github.suqi8.coui.kmp.blur.rememberLayerBackdrop
@@ -101,11 +105,6 @@ fun MessageScreen(
     }
     val pagerState = rememberPagerState(initialPage = initialPageIndex) { MESSAGE_TABS.size }
     val tabListStates = List(MESSAGE_TABS.size) { rememberLazyListState() }
-    val scrollBehavior = rememberPagerTopBarScrollBehavior(
-        pagerState = pagerState,
-        pageCount = MESSAGE_TABS.size,
-        scrollPxForPage = { idx -> tabListStates.getOrNull(idx)?.topBarScrollPx() ?: 0f },
-    )
     val scope = rememberCoroutineScope()
     val pageColor = pageContainerColor()
     val layerBackdrop = rememberLayerBackdrop()
@@ -227,31 +226,34 @@ fun MessageScreen(
             LocalPlatformAppBarMaterialEnabled provides false,
         ) {
             PinnedBarDensity {
-                SmallTopAppBar(
-                    title = "消息",
+                val barDensity = LocalDensity.current
+                TwoRowTopAppBar(
                     modifier = Modifier
                         .fillMaxWidth()
                         .align(Alignment.TopCenter)
                         .onSizeChanged { size ->
                             with(density) { headerHeight = size.height.toDp() }
                         },
-                    color = pageColor,
-                    showDivider = false,
-                    gradientGlass = BlurEffectsEnabled,
-                    gradientGlassExtraHeight = 16.dp,
-                    scrollBehavior = scrollBehavior,
-                    navigationIcon = { BackIconButton(onClick = nav::pop) },
-                    actions = {
-                        SpinningRefreshButton(
-                            spinning = refreshing && isTop,
-                            onClick = { viewModel.manualRefresh(settledKind) },
-                        )
+                    firstRowHeight = TwoRowTopAppBarDefaults.FirstRowHeight,
+                    secondRowHeight = ChipTabDefaults.Height,
+                    containerColor = pageColor,
+                    backdrop = if (BlurEffectsEnabled) layerBackdrop else null,
+                    scrollFraction = {
+                        twoRowPagerScrollAlpha(
+                            pagerState = pagerState,
+                            pageCount = MESSAGE_TABS.size,
+                            density = barDensity,
+                            contentGap = AppBarBlurOverlayDefaults.ExtraHeight + 4.dp,
+                        ) { idx ->
+                            tabListStates.getOrNull(idx)?.topBarScrollPx() ?: 0f
+                        }
                     },
-                    bottomContent = {
+                    platformRenderer = false,
+                    secondRow = {
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(bottom = 6.dp),
+                                .height(ChipTabDefaults.Height),
                         ) {
                             ChipTabGroup(
                                 tabs = chipTabItems,
@@ -263,8 +265,7 @@ fun MessageScreen(
                                 leadingIcon = COUIIcons.GridView,
                                 onLeadingIconClick = { menuExpanded = true },
                                 contentPadding = PaddingValues(horizontal = 16.dp),
-                                // 页面 backdrop：胶囊里是背景的模糊副本，跟便签那排一样是磨砂玻璃。
-                                // 模糊关闭时 LocalBackdrop 为 null，组件自动退回平涂。
+                                // 双行顶栏已把同源蒙层 backdrop 放进来，胶囊采到的是同一块玻璃。
                                 backdrop = LocalBackdrop.current,
                             )
                             // 菜单按这个盒子的位置定位：盒子正好盖在库画的那颗网格胶囊上。
@@ -299,7 +300,19 @@ fun MessageScreen(
                             }
                         }
                     },
-                )
+                ) {
+                    TwoRowTitleBarRow(
+                        title = "消息",
+                        height = TwoRowTopAppBarDefaults.FirstRowHeight,
+                        navigationIcon = { BackIconButton(onClick = nav::pop) },
+                        actions = {
+                            SpinningRefreshButton(
+                                spinning = refreshing && isTop,
+                                onClick = { viewModel.manualRefresh(settledKind) },
+                            )
+                        },
+                    )
+                }
             }
         }
     }

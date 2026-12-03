@@ -15,12 +15,14 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.suqi8.coui.kmp.basic.AppBarBlurOverlay
 import io.github.suqi8.coui.kmp.basic.AppBarBlurOverlayDefaults
 import io.github.suqi8.coui.kmp.basic.LocalEdgeToEdge
 import io.github.suqi8.coui.kmp.basic.PinnedScrollBehavior
 import io.github.suqi8.coui.kmp.basic.ScrollBehavior
+import io.github.suqi8.coui.kmp.basic.TwoRowTopAppBarDefaults
 import io.github.suqi8.coui.kmp.basic.rememberAppBarVeiledBackdrop as couiRememberAppBarVeiledBackdrop
 import io.github.suqi8.coui.kmp.blur.Backdrop
 import io.github.suqi8.coui.kmp.blur.LayerBackdrop
@@ -52,6 +54,59 @@ fun LazyGridState.topBarScrollPx(): Float =
 /** 瀑布流版本的顶栏滚动像素计算，与 [LazyListState.topBarScrollPx] 口径一致。 */
 fun LazyStaggeredGridState.topBarScrollPx(): Float =
     if (firstVisibleItemIndex > 0) Float.MAX_VALUE else firstVisibleItemScrollOffset.toFloat()
+
+/**
+ * 双行顶栏（`TwoRowTopAppBar` / `TwoRowSegmentTopAppBar` / `StickyTwoRowBarUnderlay`）的
+ * 材质透明度：先跳过胶囊行下方留白，再在 56dp 内平滑渐入。静止在顶部时严格为 `0f`。
+ */
+fun twoRowScrollAlpha(
+    scrollPx: Float,
+    density: Density,
+    contentGap: Dp = AppBarBlurOverlayDefaults.ExtraHeight + 8.dp,
+): Float = TwoRowTopAppBarDefaults.scrollAlpha(
+    scrollPx = scrollPx,
+    density = density,
+    contentGap = contentGap,
+)
+
+/** [twoRowScrollAlpha] 的列表版本，滚动像素取自 [topBarScrollPx]。 */
+fun twoRowListScrollAlpha(
+    listState: LazyListState,
+    density: Density,
+    contentGap: Dp = AppBarBlurOverlayDefaults.ExtraHeight + 8.dp,
+): Float = twoRowScrollAlpha(listState.topBarScrollPx(), density, contentGap)
+
+/** [twoRowScrollAlpha] 的网格版本。 */
+fun twoRowGridScrollAlpha(
+    gridState: LazyGridState,
+    density: Density,
+    contentGap: Dp = AppBarBlurOverlayDefaults.ExtraHeight + 8.dp,
+): Float = twoRowScrollAlpha(gridState.topBarScrollPx(), density, contentGap)
+
+/** [twoRowScrollAlpha] 的瀑布流版本。 */
+fun twoRowStaggeredGridScrollAlpha(
+    gridState: LazyStaggeredGridState,
+    density: Density,
+    contentGap: Dp = AppBarBlurOverlayDefaults.ExtraHeight + 8.dp,
+): Float = twoRowScrollAlpha(gridState.topBarScrollPx(), density, contentGap)
+
+/**
+ * 双行顶栏 + 横向分页容器：翻页时在当前页与相邻页之间线性插值，
+ * 交给 COUI [TwoRowTopAppBarDefaults.pagerScrollAlpha] 统一口径。
+ */
+fun twoRowPagerScrollAlpha(
+    pagerState: PagerState,
+    pageCount: Int,
+    density: Density,
+    contentGap: Dp = AppBarBlurOverlayDefaults.ExtraHeight + 4.dp,
+    scrollPxForPage: (Int) -> Float,
+): Float = TwoRowTopAppBarDefaults.pagerScrollAlpha(
+    pagerState = pagerState,
+    pageCount = pageCount,
+    density = density,
+    contentGap = contentGap,
+    scrollPxForPage = scrollPxForPage,
+)
 
 /**
  * 横向分页容器对应的顶栏滚动透明度：左右滑动翻页时在当前页与相邻页之间线性插值，
@@ -112,25 +167,7 @@ fun rememberGridTopBarScrollBehavior(gridState: LazyGridState): ScrollBehavior {
     return behavior
 }
 
-/** 横向分页页面共用的 [PinnedScrollBehavior]，按当前可见页的滚动量平滑驱动顶栏材质。 */
-@Composable
-fun rememberPagerTopBarScrollBehavior(
-    pagerState: PagerState,
-    pageCount: Int,
-    scrollPxForPage: (Int) -> Float,
-): ScrollBehavior {
-    val behavior = PinnedScrollBehavior(canScroll = { false })
-    val density = LocalDensity.current
-    val thresholdPx = with(density) { AppBarBlurOverlayDefaults.ScrollAlphaThresholdDp.dp.toPx() }
-    LaunchedEffect(pagerState, pageCount, behavior, density, thresholdPx) {
-        snapshotFlow {
-            -pagerTopBarScrollAlpha(pagerState, pageCount, density, scrollPxForPage) * thresholdPx
-        }.collect { target ->
-            behavior.state.contentOffset = target
-        }
-    }
-    return behavior
-}
+
 
 /**
  * 自定义顶栏的材质层：模糊开着走 [AppBarBlurOverlay]，关掉就画整块实色。

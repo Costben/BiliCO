@@ -77,7 +77,6 @@ import io.github.suqi8.coui.kmp.basic.AppBarBlurOverlayDefaults
 import io.github.suqi8.coui.kmp.basic.LocalEdgeToEdge
 import io.github.suqi8.coui.kmp.basic.LocalPlatformBottomBarMaterialEnabled
 import io.github.suqi8.coui.kmp.basic.LocalTransitionFastGlass
-import io.github.suqi8.coui.kmp.basic.TabRowWithContour
 import io.github.suqi8.coui.kmp.basic.rememberSearchResultsTransitionState
 import io.github.suqi8.coui.kmp.blur.LocalBackdrop
 import io.github.suqi8.coui.kmp.blur.rememberLayerBackdrop
@@ -94,12 +93,6 @@ internal val TitleRowHeight = 44.dp
 
 /** 底栏三格：推荐、动态、我的。直播收进推荐页顶部的分段胶囊里。 */
 internal val tabTitles = listOf("推荐", "动态", "我的")
-
-/**
- * 分段胶囊轨道左右各留的边距，和下面卡片列表的 12dp 缩进对齐。
- * 列表跟着系统密度走，顶栏钉在 360dp 密度上，所以这是「页面 dp」，用的时候要换算。
- */
-internal val CapsuleSideMargin = 12.dp
 
 @Composable
 fun MainShell(nav: NavState, container: AppContainer) {
@@ -212,7 +205,8 @@ fun MainShell(nav: NavState, container: AppContainer) {
     val meListState = rememberLazyListState()
     val searchListState = rememberLazyGridState()
 
-    val titleHeightPx = with(LocalDensity.current) { TitleRowHeight.toPx() }
+    val pageDensity = LocalDensity.current
+    val titleHeightPx = with(pageDensity) { TitleRowHeight.toPx() }
     val collapsePx = when (tab) {
         0 -> feedCollapse
         1 -> dynamicCollapse
@@ -358,6 +352,7 @@ fun MainShell(nav: NavState, container: AppContainer) {
                     searchExpanded = searchExpanded,
                     panelCovering = feedPanelCovering,
                     bounds = topBarBounds,
+                    scrollDensity = pageDensity,
                     modifier = Modifier
                         .align(Alignment.TopCenter)
                         .fillMaxWidth()

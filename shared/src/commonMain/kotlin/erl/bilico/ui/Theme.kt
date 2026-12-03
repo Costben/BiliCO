@@ -15,6 +15,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
+import io.github.suqi8.coui.kmp.blur.LocalBlurEnabled
 import io.github.suqi8.coui.kmp.theme.COUITheme
 import io.github.suqi8.coui.kmp.theme.ColorSchemeMode
 import io.github.suqi8.coui.kmp.theme.Colors
@@ -199,6 +200,9 @@ fun BiliCoTheme(
         LocalAccentColor provides accentColor,
         LocalAccentHyperlink provides accentHyperlink,
         LocalMeIconColorMode provides meIconColorMode,
+        // 全局模糊开关：双行顶栏、分段胶囊与玻璃浮层都读它，
+        // 关掉时统一退化成实色，而不是各画各的渐变。
+        LocalBlurEnabled provides BlurEffectsEnabled,
     ) {
         COUITheme(controller = controller, content = content)
     }

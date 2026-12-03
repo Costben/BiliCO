@@ -3,24 +3,19 @@ package erl.bilico.feature.history
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -34,7 +29,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -51,8 +45,6 @@ import erl.bilico.data.model.HistoryStat
 import erl.bilico.di.AppContainer
 import erl.bilico.platform.LocalPlatformContext
 import erl.bilico.platform.showToast
-import erl.bilico.ui.AppBarSurface
-import erl.bilico.ui.rememberAppBarVeiledBackdrop
 import erl.bilico.ui.LocalRouteIsTop
 import erl.bilico.ui.NavState
 import erl.bilico.ui.Route
@@ -65,12 +57,10 @@ import erl.bilico.ui.components.ErrorState
 import erl.bilico.ui.components.FullPageRefreshHoldMillis
 import erl.bilico.ui.components.FullPageRefreshTexts
 import erl.bilico.ui.components.LoadingState
-import erl.bilico.ui.components.PageTabRow
 import erl.bilico.ui.components.SearchClearButton
 import erl.bilico.ui.components.SecondaryPagerPage
 import erl.bilico.ui.components.navBottomPadding
 import erl.bilico.ui.pageContainerColor
-import erl.bilico.ui.pagerTopBarScrollAlpha
 import erl.bilico.ui.topBarScrollPx
 import io.github.suqi8.coui.kmp.basic.BindScrollToTop
 import io.github.suqi8.coui.kmp.basic.Card
@@ -81,10 +71,10 @@ import io.github.suqi8.coui.kmp.basic.Icon
 import io.github.suqi8.coui.kmp.basic.Text
 import io.github.suqi8.coui.kmp.basic.TextButton
 import io.github.suqi8.coui.kmp.basic.TopAppBarSearchBar
+import io.github.suqi8.coui.kmp.basic.TwoRowTopAppBarDefaults
 import io.github.suqi8.coui.kmp.basic.couiTopAppBarActionItem
 import io.github.suqi8.coui.kmp.basic.fullPagePullToRefreshColors
 import io.github.suqi8.coui.kmp.basic.rememberFullPagePullToRefreshState
-import io.github.suqi8.coui.kmp.blur.LocalBackdrop
 import io.github.suqi8.coui.kmp.icon.COUIIcons
 import io.github.suqi8.coui.kmp.icon.extended.More
 import io.github.suqi8.coui.kmp.squircle.SquircleShape
@@ -206,139 +196,103 @@ fun HistoryScreen(
         title = "历史记录",
         onBack = nav::pop,
         pagerState = pagerState,
-        topBar = {
-            val density = LocalDensity.current
-            val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-            val currentTab = HistoryTab.entries[pagerState.currentPage]
-            Box(Modifier.fillMaxWidth()) {
-                val barColor = pageContainerColor()
-                val barScrollFraction: () -> Float = {
-                    pagerTopBarScrollAlpha(pagerState, HistoryTab.entries.size, density) { idx ->
-                        tabListStates[HistoryTab.entries[idx]]?.topBarScrollPx() ?: 0f
-                    }
-                }
-                val barButtonBackdrop = rememberAppBarVeiledBackdrop(
-                    containerColor = barColor,
-                    scrollFraction = barScrollFraction,
-                )
-                AppBarSurface(
-                    modifier = Modifier.matchParentSize(),
-                    containerColor = barColor,
-                    scrollFraction = barScrollFraction,
-                )
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = statusBarTop),
-                ) {
-                    CompositionLocalProvider(LocalBackdrop provides barButtonBackdrop) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(44.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                        TopAppBarSearchBar(
-                            query = state.searchQuery,
-                            onQueryChange = viewModel::onSearchQueryChange,
-                            expanded = state.searchActive,
-                            onExpandedChange = { active ->
-                                if (active) viewModel.openSearch() else viewModel.closeSearch()
-                            },
+        tabs = HistoryTab.entries.map { it.label },
+        onTabSelected = { index ->
+            scope.launch { pagerState.animateScrollToPage(index) }
+        },
+        firstRow = {
+            val currentTab = HistoryTab.entries[pagerState.currentPage.coerceIn(0, HistoryTab.entries.lastIndex)]
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(TwoRowTopAppBarDefaults.FirstRowHeight),
+                contentAlignment = Alignment.Center,
+            ) {
+                TopAppBarSearchBar(
+                    query = state.searchQuery,
+                    onQueryChange = viewModel::onSearchQueryChange,
+                    expanded = state.searchActive,
+                    onExpandedChange = { active ->
+                        if (active) viewModel.openSearch() else viewModel.closeSearch()
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    placeholder = "过滤${currentTab.label}记录",
+                    cancelText = "取消",
+                    onSearch = { /* 实时 filter 过滤，无需额外触发网络搜索 */ },
+                    onCancel = viewModel::closeSearch,
+                    searchButtonContentDescription = "搜索历史记录",
+                    gradientColor = Color.Transparent,
+                    titleContent = {
+                        Row(
                             modifier = Modifier.fillMaxWidth(),
-                            placeholder = "过滤${currentTab.label}记录",
-                            cancelText = "取消",
-                            onSearch = { /* 实时 filter 过滤，无需额外触发网络搜索 */ },
-                            onCancel = viewModel::closeSearch,
-                            searchButtonContentDescription = "搜索历史记录",
-                            gradientColor = Color.Transparent,
-                            titleContent = {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    BackIconButton(onClick = nav::pop)
-                                    Spacer(Modifier.width(8.dp))
-                                    Text(
-                                        text = "历史记录",
-                                        style = COUITheme.textStyles.title2,
-                                        color = COUITheme.colorScheme.onSurface,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                }
-                            },
-                            extraActions = {
-                                Box {
-                                    HighlightedIconButton(
-                                        onClick = { menuExpanded = true },
-                                        modifier = Modifier.couiTopAppBarActionItem(),
-                                    ) {
-                                        Icon(COUIIcons.More, "更多", Modifier.size(24.dp))
-                                    }
-                                    CouiPopupMenu(
-                                        show = menuExpanded,
-                                        onDismiss = { menuExpanded = false },
-                                        items = listOf(
-                                            CouiMenuItem(
-                                                label = "清空历史记录",
-                                                onClick = {
-                                                    if (!container.session.isLoggedIn()) {
-                                                        showToast(context, "登录后可用")
-                                                    } else {
-                                                        confirmClear = true
-                                                    }
-                                                },
-                                            ),
-                                            CouiMenuItem(
-                                                label = if (state.isPaused) "恢复观看记录" else "暂停观看记录",
-                                                onClick = {
-                                                    scope.launch {
-                                                        viewModel.togglePaused()
-                                                            .onSuccess { paused ->
-                                                                showToast(context, if (paused) "已暂停记录观看历史" else "已恢复记录观看历史")
-                                                            }
-                                                            .onFailure { err ->
-                                                                showToast(context, err.message ?: "操作失败")
-                                                            }
-                                                    }
-                                                },
-                                            ),
-                                        ),
-                                    )
-                                }
-                            },
-                            trailingIcon = {
-                                if (state.searchQuery.isNotEmpty()) {
-                                    SearchClearButton(
-                                        onClick = { viewModel.onSearchQueryChange("") },
-                                    )
-                                }
-                            },
-                        )
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            BackIconButton(onClick = nav::pop)
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                text = "历史记录",
+                                style = COUITheme.textStyles.title2,
+                                color = COUITheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
                         }
-                    }
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 10.dp, bottom = 6.dp),
-                    ) {
-                        PageTabRow(
-                            tabs = HistoryTab.entries.map { it.label },
-                            selectedTabIndex = pagerState.currentPage,
-                            onTabSelected = { index ->
-                                scope.launch { pagerState.animateScrollToPage(index) }
-                            },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp),
-                        )
-                    }
-                }
+                    },
+                    extraActions = {
+                        Box {
+                            HighlightedIconButton(
+                                onClick = { menuExpanded = true },
+                                modifier = Modifier.couiTopAppBarActionItem(),
+                            ) {
+                                Icon(COUIIcons.More, "更多", Modifier.size(24.dp))
+                            }
+                            CouiPopupMenu(
+                                show = menuExpanded,
+                                onDismiss = { menuExpanded = false },
+                                items = listOf(
+                                    CouiMenuItem(
+                                        label = "清空历史记录",
+                                        onClick = {
+                                            if (!container.session.isLoggedIn()) {
+                                                showToast(context, "登录后可用")
+                                            } else {
+                                                confirmClear = true
+                                            }
+                                        },
+                                    ),
+                                    CouiMenuItem(
+                                        label = if (state.isPaused) "恢复观看记录" else "暂停观看记录",
+                                        onClick = {
+                                            scope.launch {
+                                                viewModel.togglePaused()
+                                                    .onSuccess { paused ->
+                                                        showToast(context, if (paused) "已暂停记录观看历史" else "已恢复记录观看历史")
+                                                    }
+                                                    .onFailure { err ->
+                                                        showToast(context, err.message ?: "操作失败")
+                                                    }
+                                            }
+                                        },
+                                    ),
+                                ),
+                            )
+                        }
+                    },
+                    trailingIcon = {
+                        if (state.searchQuery.isNotEmpty()) {
+                            SearchClearButton(
+                                onClick = { viewModel.onSearchQueryChange("") },
+                            )
+                        }
+                    },
+                )
             }
         },
-        header = {},
+        scrollPxForPage = { index ->
+            val tab = HistoryTab.entries.getOrNull(index) ?: HistoryTab.entries.first()
+            tabListStates[tab]?.topBarScrollPx() ?: 0f
+        },
     ) { pageIndex, contentTop ->
         val tab = HistoryTab.entries[pageIndex]
         val tabState = state.tabs[tab] ?: HistoryTabState()
