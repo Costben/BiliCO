@@ -5,6 +5,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -21,6 +22,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -30,13 +32,24 @@ import androidx.compose.ui.unit.sp
 import erl.bilico.platform.uptimeMillis
 import erl.bilico.player.BiliPlayer
 import erl.bilico.player.PlayerStates
+import erl.bilico.ui.BlurEffectsEnabled
 import io.github.suqi8.coui.kmp.basic.ButtonDefaults
+import io.github.suqi8.coui.kmp.basic.ButtonSize
+import io.github.suqi8.coui.kmp.basic.GradientStrokeStyle
 import io.github.suqi8.coui.kmp.basic.Icon
+import io.github.suqi8.coui.kmp.basic.InnerShadowStyle
+import io.github.suqi8.coui.kmp.basic.MaterialShadowEdgeDefaults
+import io.github.suqi8.coui.kmp.basic.MaterialStrokeParams
 import io.github.suqi8.coui.kmp.basic.Text
 import io.github.suqi8.coui.kmp.basic.TextButton
+import io.github.suqi8.coui.kmp.basic.couiGlassSurface
+import io.github.suqi8.coui.kmp.basic.materialShadowEdge
+import io.github.suqi8.coui.kmp.blur.LocalBackdrop
 import io.github.suqi8.coui.kmp.icon.COUIIcons
 import io.github.suqi8.coui.kmp.icon.extended.Refresh
+import io.github.suqi8.coui.kmp.squircle.SquircleDefaults
 import io.github.suqi8.coui.kmp.squircle.SquircleShape
+import io.github.suqi8.coui.kmp.squircle.squircleSurface
 import io.github.suqi8.coui.kmp.theme.COUITheme
 import kotlinx.coroutines.delay
 
@@ -166,6 +179,55 @@ internal fun rememberPlaybackUnhealthy(
     return unhealthy
 }
 
+private val PlayerGlassCardColor = Color(0xE016171B)
+private val PlayerGlassCardStroke = MaterialStrokeParams(
+    edgeAlpha = 0.55f,
+    edgeWidth = 1.5.dp,
+    edgeAngle = 0f,
+    shadowFadeIn = 0.04f,
+    shadowFadeOut = 0.9f,
+    shadowFadeScale = 1f,
+)
+
+/**
+ * 播放器右下角浮窗共用的 COUI 光感玻璃容器：
+ * 填充与 [materialShadowEdge] 统一使用 [SquircleDefaults.Weight]（2.5f），确保描边 SDF 与圆角轮廓完全重合。
+ */
+@Composable
+internal fun Modifier.playerFloatingGlassCard(cornerRadius: Dp): Modifier {
+    val shape = remember(cornerRadius) { SquircleShape(cornerRadius) }
+    val rimBrush = remember {
+        Brush.verticalGradient(
+            listOf(
+                Color.White.copy(alpha = 0.22f),
+                Color.White.copy(alpha = 0.07f),
+            ),
+        )
+    }
+    val backdrop = if (BlurEffectsEnabled) LocalBackdrop.current else null
+    return this
+        .couiGlassSurface(
+            backdrop = backdrop,
+            shape = shape,
+            containerColor = PlayerGlassCardColor,
+            fallback = Modifier.squircleSurface(
+                color = PlayerGlassCardColor,
+                cornerRadius = cornerRadius,
+                weight = SquircleDefaults.Weight,
+            ),
+            containerAlpha = 0.78f,
+        )
+        .materialShadowEdge(
+            stroke = PlayerGlassCardStroke,
+            fallback = Modifier.border(0.75.dp, rimBrush, shape),
+            cornerWeight = MaterialShadowEdgeDefaults.SquircleCornerWeight,
+            cornerRadius = cornerRadius,
+            edgeStyle = GradientStrokeStyle.EDGE_STYLE_2,
+            shadowStyle = InnerShadowStyle.SHADOW_STYLE_0,
+        )
+        .clip(shape)
+}
+
 /** 播放器右下角的换线提示：视频不流畅时由用户决定是否切换。 */
 @Composable
 internal fun BoxScope.PlaybackLineSwitchPrompt(
@@ -177,16 +239,22 @@ internal fun BoxScope.PlaybackLineSwitchPrompt(
     modifier: Modifier = Modifier,
 ) {
     val scheme = COUITheme.colorScheme
-    val shape = SquircleShape(14.dp)
+    val cornerRadius = if (fullscreen) 20.dp else 18.dp
+    val buttonStyle = COUITheme.textStyles.footnote1.copy(fontSize = 12.5.sp)
+    val buttonPadding = PaddingValues(horizontal = 8.dp, vertical = 5.dp)
+
     Column(
         modifier = modifier
             .align(Alignment.BottomEnd)
             .padding(end = endPad, bottom = bottomPad)
-            .width(if (fullscreen) 272.dp else 246.dp)
-            .clip(shape)
-            .background(Color(0xE6141416))
-            .border(0.5.dp, Color.White.copy(alpha = 0.16f), shape)
-            .padding(start = 14.dp, top = 12.dp, end = 10.dp, bottom = 6.dp)
+            .width(if (fullscreen) 276.dp else 252.dp)
+            .playerFloatingGlassCard(cornerRadius = cornerRadius)
+            .padding(
+                start = if (fullscreen) 14.dp else 12.dp,
+                top = if (fullscreen) 13.dp else 11.dp,
+                end = if (fullscreen) 14.dp else 12.dp,
+                bottom = if (fullscreen) 12.dp else 11.dp,
+            )
             .testTag("playback_line_switch_prompt"),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -194,9 +262,9 @@ internal fun BoxScope.PlaybackLineSwitchPrompt(
                 imageVector = COUIIcons.Refresh,
                 contentDescription = null,
                 tint = scheme.primary,
-                modifier = Modifier.size(18.dp),
+                modifier = Modifier.size(16.dp),
             )
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(7.dp))
             Text(
                 text = "当前播放不流畅",
                 fontSize = 14.sp,
@@ -204,32 +272,52 @@ internal fun BoxScope.PlaybackLineSwitchPrompt(
                 color = Color.White,
             )
         }
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(5.dp))
         Text(
             text = "这条线路可能比较拥挤，切换线路通常会更快",
             fontSize = 12.sp,
-            lineHeight = 17.sp,
-            color = Color.White.copy(alpha = 0.72f),
+            lineHeight = 16.5.sp,
+            color = Color.White.copy(alpha = 0.70f),
         )
-        Spacer(Modifier.height(2.dp))
+        Spacer(Modifier.height(11.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.End,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             TextButton(
                 text = "暂不",
                 onClick = onDismiss,
-                colors = ButtonDefaults.textButtonColorsBorderless(
-                    textColor = Color.White.copy(alpha = 0.72f),
+                size = ButtonSize.Small,
+                minWidth = 0.dp,
+                minHeight = 32.dp,
+                cornerRadius = 16.dp,
+                insideMargin = buttonPadding,
+                textStyle = buttonStyle.copy(fontWeight = FontWeight.Medium),
+                colors = ButtonDefaults.textButtonColors(
+                    color = Color.White.copy(alpha = 0.11f),
+                    textColor = Color.White.copy(alpha = 0.88f),
                 ),
-                modifier = Modifier.testTag("playback_line_switch_dismiss"),
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("playback_line_switch_dismiss"),
             )
             TextButton(
                 text = "切换线路",
                 onClick = onSwitch,
-                colors = ButtonDefaults.textButtonColorsPrimary(),
-                modifier = Modifier.testTag("playback_line_switch_confirm"),
+                size = ButtonSize.Small,
+                minWidth = 0.dp,
+                minHeight = 32.dp,
+                cornerRadius = 16.dp,
+                insideMargin = buttonPadding,
+                textStyle = buttonStyle.copy(fontWeight = FontWeight.SemiBold),
+                colors = ButtonDefaults.textButtonColorsPrimary(
+                    color = scheme.primary,
+                    textColor = scheme.onPrimary,
+                ),
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("playback_line_switch_confirm"),
             )
         }
     }

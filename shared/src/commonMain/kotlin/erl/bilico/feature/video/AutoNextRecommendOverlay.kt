@@ -9,6 +9,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -19,8 +20,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -37,9 +36,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
@@ -215,11 +216,15 @@ private fun AutoNextRecommendCard(
     onDismiss: () -> Unit,
 ) {
     val density = LocalDensity.current
-    val coverWidth = if (fullscreen) 88.dp else 72.dp
+    val primaryColor = COUITheme.colorScheme.primary
+    val coverWidth = if (fullscreen) 86.dp else 72.dp
     val coverWidthPx = with(density) { coverWidth.roundToPx() }
     val coverHeightPx = coverWidthPx * 9 / 16
-    val cardWidth = if (fullscreen) 288.dp else 236.dp
-    val cardShape = SquircleShape(12.dp)
+    val cardWidth = if (fullscreen) 292.dp else 248.dp
+    // 外圆角 = 封面圆角 + 内边距(9dp)，保持 ColorOS 同心圆弧比例。
+    val cardCorner = if (fullscreen) 20.dp else 18.dp
+    val coverCorner = if (fullscreen) 11.dp else 9.dp
+    val coverShape = remember(coverCorner) { SquircleShape(coverCorner) }
     val progress = remember(video.bvid, totalSeconds) { Animatable(1f) }
     LaunchedEffect(video.bvid, totalSeconds) {
         progress.snapTo(1f)
@@ -229,102 +234,110 @@ private fun AutoNextRecommendCard(
         )
     }
 
-    Column(
+    Row(
         modifier = Modifier
             .width(cardWidth)
-            .clip(cardShape)
-            .background(Color(0xD9141416))
-            .border(0.5.dp, Color.White.copy(alpha = 0.16f), cardShape)
+            .playerFloatingGlassCard(cornerRadius = cardCorner)
             .clickable(onClick = onPlayNow)
+            .padding(start = 9.dp, top = 9.dp, end = 10.dp, bottom = 9.dp)
             .testTag("auto_next_recommend_popup"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Row(
-            modifier = Modifier.padding(start = 8.dp, top = 8.dp, end = 6.dp, bottom = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        Box(
+            modifier = Modifier
+                .width(coverWidth)
+                .aspectRatio(16f / 9f)
+                .clip(coverShape)
+                .border(0.5.dp, Color.White.copy(alpha = 0.16f), coverShape),
         ) {
+            LoadingImage(
+                url = Formatters.sizedImageUrl(video.cover, coverWidthPx, coverHeightPx),
+                contentDescription = video.title,
+                modifier = Modifier.fillMaxSize(),
+            )
             Box(
                 modifier = Modifier
-                    .width(coverWidth)
-                    .aspectRatio(16f / 9f)
-                    .clip(SquircleShape(6.dp)),
-                contentAlignment = Alignment.Center,
-            ) {
-                LoadingImage(
-                    url = Formatters.sizedImageUrl(video.cover, coverWidthPx, coverHeightPx),
-                    contentDescription = video.title,
-                    modifier = Modifier.fillMaxSize(),
-                )
-                Box(
-                    modifier = Modifier
-                        .size(22.dp)
-                        .clip(CircleShape)
-                        .background(Color(0x80000000)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = COUIIcons.Play,
-                        contentDescription = null,
-                        modifier = Modifier.size(12.dp),
-                        tint = Color.White,
-                    )
-                }
-            }
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                Text(
-                    text = "即将播放 · ${remainingSeconds}s",
-                    style = COUITheme.textStyles.footnote2.copy(fontWeight = FontWeight.SemiBold),
-                    color = COUITheme.colorScheme.primary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = video.title,
-                    style = COUITheme.textStyles.footnote1.copy(
-                        fontSize = 12.sp,
-                        lineHeight = 16.sp,
-                        fontWeight = FontWeight.Medium,
-                    ),
-                    color = Color.White,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            Box(
-                modifier = Modifier
-                    .align(Alignment.Top)
-                    .size(24.dp)
+                    .align(Alignment.BottomEnd)
+                    .padding(4.dp)
+                    .size(18.dp)
                     .clip(CircleShape)
-                    .clickable(onClick = onDismiss)
-                    .semantics { contentDescription = "取消连播" }
-                    .testTag("auto_next_recommend_dismiss"),
+                    .background(Color(0xB80F1014)),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
-                    imageVector = COUIIcons.Close,
+                    imageVector = COUIIcons.Play,
                     contentDescription = null,
-                    modifier = Modifier.size(14.dp),
-                    tint = Color.White.copy(alpha = 0.72f),
+                    modifier = Modifier.size(9.dp),
+                    tint = Color.White,
                 )
             }
         }
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                text = if (fullscreen) "${remainingSeconds}s 后连播 · 点击立即播放" else "${remainingSeconds}s 后连播",
+                style = COUITheme.textStyles.footnote2.copy(
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    fontFeatureSettings = "tnum",
+                ),
+                color = primaryColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = video.title,
+                style = COUITheme.textStyles.footnote1.copy(
+                    fontSize = 12.sp,
+                    lineHeight = 16.sp,
+                    fontWeight = FontWeight.Medium,
+                ),
+                color = Color.White.copy(alpha = 0.95f),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
         Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .height(2.5.dp)
-                .background(Color.White.copy(alpha = 0.14f)),
+                .size(28.dp)
+                .clip(CircleShape)
+                .background(Color.White.copy(alpha = 0.06f))
+                .clickable(onClick = onDismiss)
+                .semantics { contentDescription = "取消连播" }
+                .testTag("auto_next_recommend_dismiss"),
+            contentAlignment = Alignment.Center,
         ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer {
-                        scaleX = progress.value.coerceIn(0f, 1f)
-                        transformOrigin = TransformOrigin(0f, 0.5f)
-                    }
-                    .background(COUITheme.colorScheme.primary),
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val strokePx = 2.dp.toPx()
+                val inset = strokePx / 2f
+                val arcSize = Size(size.width - strokePx, size.height - strokePx)
+                drawArc(
+                    color = Color.White.copy(alpha = 0.14f),
+                    startAngle = 0f,
+                    sweepAngle = 360f,
+                    useCenter = false,
+                    topLeft = Offset(inset, inset),
+                    size = arcSize,
+                    style = Stroke(width = strokePx),
+                )
+                drawArc(
+                    color = primaryColor,
+                    startAngle = -90f,
+                    sweepAngle = 360f * progress.value.coerceIn(0f, 1f),
+                    useCenter = false,
+                    topLeft = Offset(inset, inset),
+                    size = arcSize,
+                    style = Stroke(width = strokePx, cap = StrokeCap.Round),
+                )
+            }
+            Icon(
+                imageVector = COUIIcons.Close,
+                contentDescription = null,
+                modifier = Modifier.size(11.dp),
+                tint = Color.White.copy(alpha = 0.86f),
             )
         }
     }
