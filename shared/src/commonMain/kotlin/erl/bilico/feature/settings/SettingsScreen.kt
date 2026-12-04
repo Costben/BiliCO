@@ -77,6 +77,7 @@ fun SettingsScreen(
     val meIconColorMode by container.settings.meIconColorMode.collectAsStateWithLifecycle()
     val returnBounce by container.settings.returnBounce.collectAsStateWithLifecycle()
     val predictiveBackFollow by container.settings.predictiveBackFollow.collectAsStateWithLifecycle()
+    val predictiveBackBackdropStyle by container.settings.predictiveBackBackdropStyle.collectAsStateWithLifecycle()
     val quality by container.settings.defaultQuality.collectAsStateWithLifecycle()
     val cdnOption by container.settings.cdnOption.collectAsStateWithLifecycle()
     val feedSource by container.settings.feedSource.collectAsStateWithLifecycle()
@@ -191,6 +192,7 @@ fun SettingsScreen(
                     showVideoDislike = showVideoDislike,
                     returnBounce = returnBounce,
                     predictiveBackFollow = predictiveBackFollow,
+                    predictiveBackBackdropStyle = predictiveBackBackdropStyle,
                     onDarkModeChange = container.settings::setDarkMode,
                     onOpenWideScreenSettings = { nav.push(Route.WideScreenSettings) },
                     onPickAccentColor = { pickAccentColor = true },
@@ -207,6 +209,7 @@ fun SettingsScreen(
                     onShowVideoDislikeChange = container.settings::setShowVideoDislike,
                     onReturnBounceChange = container.settings::setReturnBounce,
                     onPredictiveBackFollowChange = container.settings::setPredictiveBackFollow,
+                    onPredictiveBackBackdropStyleChange = container.settings::setPredictiveBackBackdropStyle,
                 ),
             ),
         )

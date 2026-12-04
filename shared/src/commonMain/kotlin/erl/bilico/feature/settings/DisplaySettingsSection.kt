@@ -12,6 +12,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import erl.bilico.data.settings.CoverAspect
 import erl.bilico.data.settings.FeedPreferences
+import erl.bilico.data.settings.PredictiveBackBackdropStyle
 import erl.bilico.ui.accentColorSummary
 import io.github.suqi8.coui.kmp.theme.COUITheme
 
@@ -35,6 +36,7 @@ internal fun displaySettingsEntries(
     showVideoDislike: Boolean,
     returnBounce: Boolean,
     predictiveBackFollow: Boolean,
+    predictiveBackBackdropStyle: PredictiveBackBackdropStyle,
     onDarkModeChange: (Int) -> Unit,
     onOpenWideScreenSettings: () -> Unit,
     onPickAccentColor: () -> Unit,
@@ -51,6 +53,7 @@ internal fun displaySettingsEntries(
     onShowVideoDislikeChange: (Boolean) -> Unit,
     onReturnBounceChange: (Boolean) -> Unit,
     onPredictiveBackFollowChange: (Boolean) -> Unit,
+    onPredictiveBackBackdropStyleChange: (PredictiveBackBackdropStyle) -> Unit,
 ): List<SettingsEntry> {
     val accentSummary = accentColorSummary(accentColor)
     val wideScreenSummary = buildList {
@@ -316,6 +319,24 @@ internal fun displaySettingsEntries(
                 cardListPosition = pos,
             )
         },
+        SettingsEntry(
+            id = "predictive_back_backdrop_style",
+            title = "返回底层过渡",
+            summary = predictiveBackBackdropStyle.label,
+            keywords = "返回 底层 过渡 模糊 压暗 遮罩 背景 COUI 风格",
+        ) { pos ->
+            SettingsDropdownRow(
+                items = PREDICTIVE_BACK_BACKDROP_OPTIONS,
+                selectedIndex = predictiveBackBackdropStyle.id,
+                title = "返回底层过渡",
+                summary = predictiveBackBackdropStyle.label,
+                modifier = Modifier.testTag("settings_predictive_back_backdrop_style"),
+                cardListPosition = pos,
+                onSelectedIndexChange = { index ->
+                    onPredictiveBackBackdropStyleChange(PredictiveBackBackdropStyle.fromId(index))
+                },
+            )
+        },
     )
 }
 
@@ -323,6 +344,7 @@ internal fun displaySettingsEntries(
 private val DARK_MODE_OPTIONS = listOf("跟随系统", "浅色", "深色")
 /** 下标即存储值：0 默认色（ColorOS 17 彩色），1 黑白色，2 强调色。 */
 private val ME_ICON_COLOR_OPTIONS = listOf("默认色", "黑白色", "强调色")
+private val PREDICTIVE_BACK_BACKDROP_OPTIONS = PredictiveBackBackdropStyle.entries.map { it.label }
 private val COVER_ASPECT_OPTIONS = CoverAspect.entries.map { it.label }
 private val FEED_COLUMN_OPTIONS = (FeedPreferences.MIN_COLUMNS..FeedPreferences.MAX_COLUMNS).map { "${it} 列" }
 private val FEED_REFRESH_COUNT_LABELS = FeedPreferences.REFRESH_COUNT_OPTIONS.map { "${it} 个" }

@@ -11,6 +11,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -18,6 +19,7 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.zIndex
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import androidx.navigationevent.compose.rememberNavigationEventDispatcherOwner
 import erl.bilico.di.AppContainer
@@ -47,6 +49,7 @@ import erl.bilico.feature.space.SpaceCollectionScreen
 import erl.bilico.feature.space.SpaceScreen
 import erl.bilico.feature.update.UpdateScreen
 import erl.bilico.feature.video.VideoScreen
+import erl.bilico.data.settings.PredictiveBackBackdropStyle
 import erl.bilico.feature.watchlater.WatchLaterScreen
 import erl.bilico.platform.LocalScreenConfig
 import erl.bilico.platform.ScreenConfig
@@ -54,6 +57,10 @@ import erl.bilico.platform.platformUsesOffscreenExpandCompositing
 import erl.bilico.ui.components.InAppWebScreen
 import io.github.suqi8.coui.kmp.basic.LocalTransitionFastGlass
 import io.github.suqi8.coui.kmp.squircle.SquircleShape
+import io.github.suqi8.coui.kmp.utils.CardExpandTransitionDefaults
+import io.github.suqi8.coui.kmp.utils.PredictiveBackMotionDefaults
+import io.github.suqi8.coui.kmp.utils.cardExpandBackdrop
+import io.github.suqi8.coui.kmp.utils.predictiveBackBackgroundScrim
 
 @Composable
 internal fun RouteLayer(
@@ -83,6 +90,31 @@ internal fun RouteLayer(
     val slideDriverIndex = if (slideDriver != null) nav.stack.indexOf(slideDriver) else -1
     val belowSlideDriver = !isMinimized && index >= 0 && slideDriverIndex > 0 && index == slideDriverIndex - 1
     val driverTransitioning = slideDriver != null && (slideDriver.exiting || slideDriver.animating || slideDriver.previewing)
+    val backdropStyle by container.settings.predictiveBackBackdropStyle.collectAsStateWithLifecycle()
+    val backdropExpanding = slideDriver?.expand == true
+    // 三档互斥：全程模糊两种转场都用模糊；全程压暗两种转场都用遮罩；
+    // COUI 风格页面切换压暗，卡片展开/返回模糊。
+    val routeBackdropBlur = backdropStyle != PredictiveBackBackdropStyle.DIM &&
+        (backdropExpanding || backdropStyle == PredictiveBackBackdropStyle.BLUR)
+    val routeBackdropDim = backdropStyle != PredictiveBackBackdropStyle.BLUR &&
+        (!backdropExpanding || backdropStyle == PredictiveBackBackdropStyle.DIM)
+    val routeBackdropActive = belowSlideDriver && slideDriver != null && (driverTransitioning || topProgress() < 1f)
+    val routeBackdropProgress: () -> Float = {
+        val progress = topProgress().coerceIn(0f, 1f)
+        if (slideDriver?.expand == true && (slideDriver.exiting || slideDriver.previewing)) {
+            ((progress - LandedProgress) / (1f - LandedProgress)).coerceIn(0f, 1f)
+        } else {
+            progress
+        }
+    }
+    val routeBackdropStyle = if (slideDriver?.expand == true) {
+        CardExpandTransitionDefaults.DefaultBackdropStyle.copy(blurEnabled = BlurEffectsEnabled)
+    } else {
+        CardExpandTransitionDefaults.DefaultBackdropStyle.copy(
+            blurEnabled = BlurEffectsEnabled,
+            minScale = 1f,
+        )
+    }
     val cornerShape = remember(screenCorner) { SquircleShape(screenCorner) }
 
     val covered by remember(isMinimized, index, nav.stack.size) {
@@ -141,6 +173,23 @@ internal fun RouteLayer(
                 drawContent()
             }
         }
+        .then(
+            if (BlurEffectsEnabled && backdropStyle != PredictiveBackBackdropStyle.DIM) {
+                Modifier.cardExpandBackdrop(
+                    active = { routeBackdropActive && routeBackdropBlur },
+                    progress = { if (routeBackdropActive && routeBackdropBlur) routeBackdropProgress() else 0f },
+                    style = routeBackdropStyle,
+                )
+            } else {
+                Modifier
+            },
+        )
+        .predictiveBackBackgroundScrim(
+            active = { routeBackdropDim && routeBackdropActive },
+            backProgress = { (1f - routeBackdropProgress()).coerceIn(0f, 1f) },
+            maxAlpha = PredictiveBackMotionDefaults.BACK_SCRIM_MAX_ALPHA,
+            color = Color.Black,
+        )
 
     val transition = remember(entry) {
         RouteTransition(

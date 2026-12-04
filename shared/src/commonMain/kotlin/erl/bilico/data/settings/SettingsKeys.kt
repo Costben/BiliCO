@@ -50,6 +50,7 @@ internal object SettingsKeys {
     val KEY_GESTURE_HAPTIC = booleanPreferencesKey("gesture_haptic")
     val KEY_RETURN_BOUNCE = booleanPreferencesKey("return_bounce")
     val KEY_PREDICTIVE_BACK_FOLLOW = booleanPreferencesKey("predictive_back_follow")
+    val KEY_PREDICTIVE_BACK_BACKDROP_STYLE = intPreferencesKey("predictive_back_backdrop_style")
     val KEY_AUTO_ROTATE_MODE = intPreferencesKey("auto_rotate_mode")
     val KEY_LONG_PRESS_SPEED = intPreferencesKey("long_press_speed")
     val KEY_ADJUSTABLE_LONG_PRESS_SPEED = booleanPreferencesKey("adjustable_long_press_speed")

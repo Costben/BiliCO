@@ -55,6 +55,7 @@ import erl.bilico.data.settings.SettingsKeys.KEY_ME_LANDSCAPE_SECTIONS
 import erl.bilico.data.settings.SettingsKeys.KEY_PLAYBACK_END_MODE
 import erl.bilico.data.settings.SettingsKeys.KEY_PLAYER_CONIC_LIGHT
 import erl.bilico.data.settings.SettingsKeys.KEY_PREDICTIVE_BACK_FOLLOW
+import erl.bilico.data.settings.SettingsKeys.KEY_PREDICTIVE_BACK_BACKDROP_STYLE
 import erl.bilico.data.settings.SettingsKeys.KEY_QUALITY
 import erl.bilico.data.settings.SettingsKeys.KEY_RETURN_BOUNCE
 import erl.bilico.data.settings.SettingsKeys.KEY_SEARCH_HISTORY
@@ -236,6 +237,9 @@ class SettingsRepository(
     private val _predictiveBackFollow = MutableStateFlow(true)
     val predictiveBackFollow: StateFlow<Boolean> = _predictiveBackFollow.asStateFlow()
 
+    private val _predictiveBackBackdropStyle = MutableStateFlow(PredictiveBackBackdropStyle.BLUR)
+    val predictiveBackBackdropStyle: StateFlow<PredictiveBackBackdropStyle> = _predictiveBackBackdropStyle.asStateFlow()
+
     /** 长按倍速的倍数，按百分比存：200 = 2x。 */
     private val _longPressSpeed = MutableStateFlow(DEFAULT_LONG_PRESS_SPEED)
     val longPressSpeed: StateFlow<Int> = _longPressSpeed.asStateFlow()
@@ -376,6 +380,9 @@ class SettingsRepository(
             _gestureHaptic.value = prefs[KEY_GESTURE_HAPTIC] ?: true
             _returnBounce.value = prefs[KEY_RETURN_BOUNCE] ?: true
             _predictiveBackFollow.value = prefs[KEY_PREDICTIVE_BACK_FOLLOW] ?: true
+            _predictiveBackBackdropStyle.value = PredictiveBackBackdropStyle.fromId(
+                prefs[KEY_PREDICTIVE_BACK_BACKDROP_STYLE] ?: PredictiveBackBackdropStyle.BLUR.id,
+            )
             _longPressSpeed.value = (prefs[KEY_LONG_PRESS_SPEED] ?: DEFAULT_LONG_PRESS_SPEED)
                 .coerceIn(125, 400)
             val adjustable = prefs[KEY_ADJUSTABLE_LONG_PRESS_SPEED] ?: false
@@ -552,6 +559,11 @@ class SettingsRepository(
     fun setPredictiveBackFollow(enabled: Boolean) {
         _predictiveBackFollow.value = enabled
         scope.launch { context.biliDataStore.edit { it[KEY_PREDICTIVE_BACK_FOLLOW] = enabled } }
+    }
+
+    fun setPredictiveBackBackdropStyle(style: PredictiveBackBackdropStyle) {
+        _predictiveBackBackdropStyle.value = style
+        scope.launch { context.biliDataStore.edit { it[KEY_PREDICTIVE_BACK_BACKDROP_STYLE] = style.id } }
     }
 
     fun setInAppBackgroundPlay(enabled: Boolean) {
