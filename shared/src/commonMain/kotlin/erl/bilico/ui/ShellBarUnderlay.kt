@@ -1,13 +1,14 @@
 package erl.bilico.ui
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -19,7 +20,13 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -40,10 +47,9 @@ import io.github.suqi8.coui.kmp.blur.LocalBackdrop
 import kotlin.math.roundToInt
 
 /**
- * 首页常驻顶栏材质：有分段胶囊时走一块连续的 [TwoRowTopAppBar] 玻璃（第一行留空给标题行的
- * 搜索框叠上来，第二行是标准 40dp 通栏胶囊）；没有分段时退回单行 [AppBarSurface]。
- *
- * 整条栏随标题行折叠上移 `collapsed × 44dp × 当前页权重`，让胶囊在滚动后吸到状态栏下沿。
+ * 首页常驻顶栏材质：有分段胶囊的页签（推荐、动态）共用一块连续的 [TwoRowTopAppBar] 玻璃，
+ * 切换时整条栏随 `collapsed` 平滑上下滚动到目标页的位置，第二行内的胶囊通过 [Crossfade]
+ * 淡出淡入交换；切到「我的」等无标签页时立即卸载双行顶栏，退回单行 [AppBarSurface]，零残留。
  * 页面自己录了 `layerBackdrop`，所以材质一律 `platformRenderer = false`。
  */
 @Composable
@@ -78,15 +84,32 @@ internal fun MainBarUnderlay(
     val doubleTap = Modifier.pointerInput(onDoubleTap) {
         detectTapGestures(onDoubleTap = { onDoubleTap() })
     }
-    val feedWeight = animateFloatAsState(if (tab == 0) 1f else 0f, tween(MainTabFadeMillis), label = "mainBarFeedWeight")
-    val dynamicWeight = animateFloatAsState(if (tab == 1) 1f else 0f, tween(MainTabFadeMillis), label = "mainBarDynamicWeight")
-    val meWeight = animateFloatAsState(if (tab == 2) 1f else 0f, tween(MainTabFadeMillis), label = "mainBarMeWeight")
+
+    val feedWeight by animateFloatAsState(if (tab == 0) 1f else 0f, tween(MainTabFadeMillis), label = "mainBarFeedWeight")
+    val dynamicWeight by animateFloatAsState(if (tab == 1) 1f else 0f, tween(MainTabFadeMillis), label = "mainBarDynamicWeight")
 
     val feedHasTabs = feedTabs.size > 1
-    val singleRowFeed = !feedHasTabs && (tab == 0 || feedWeight.value > 0.001f)
-    val singleRowDynamic = !loggedIn && (tab == 1 || dynamicWeight.value > 0.001f)
-    val singleRowMe = tab == 2 || meWeight.value > 0.001f
-    val reportSingleRow = (!feedHasTabs && tab == 0) || (!loggedIn && tab == 1) || tab == 2
+    val feedNeedsTwoRow = feedHasTabs
+    val dynamicNeedsTwoRow = loggedIn
+    val activeHasSegmentRow = (tab == 0 && feedNeedsTwoRow) || (tab == 1 && dynamicNeedsTwoRow)
+
+    // 从无标签页（如「我的」）切回有标签页时，胶囊随页面内容一起柔和淡入；
+    // 切往无标签页时立即卸载，不留任何淡出拖尾。
+    var wasSegmentActive by remember { mutableStateOf(activeHasSegmentRow) }
+    val segmentEnterAlpha = remember { Animatable(if (activeHasSegmentRow) 1f else 0f) }
+    LaunchedEffect(activeHasSegmentRow) {
+        if (activeHasSegmentRow) {
+            if (!wasSegmentActive) {
+                segmentEnterAlpha.snapTo(0f)
+                segmentEnterAlpha.animateTo(1f, tween(MainTabFadeMillis))
+            } else {
+                segmentEnterAlpha.snapTo(1f)
+            }
+        } else {
+            segmentEnterAlpha.snapTo(0f)
+        }
+        wasSegmentActive = activeHasSegmentRow
+    }
 
     val feedAlpha: () -> Float = {
         twoRowPagerScrollAlpha(
@@ -117,16 +140,34 @@ internal fun MainBarUnderlay(
         AppBarBlurOverlayDefaults.scrollAlpha(scrolled, scrollDensity)
     }
 
+    val twoRowScrollFraction: () -> Float = {
+        val fW = if (feedNeedsTwoRow) feedWeight else 0f
+        val dW = if (dynamicNeedsTwoRow) dynamicWeight else 0f
+        val sum = fW + dW
+        if (sum > 0.001f) {
+            ((fW * feedAlpha() + dW * dynamicAlpha()) / sum).coerceIn(0f, 1f)
+        } else {
+            when (tab) {
+                0 -> feedAlpha()
+                1 -> dynamicAlpha()
+                else -> 0f
+            }
+        }
+    }
+
     Box(modifier) {
-        if (singleRowFeed || singleRowDynamic || singleRowMe) {
+        if (!activeHasSegmentRow) {
             AppBarSurface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .then(if (reportSingleRow) Modifier.reportTopBarBottom(bounds) else Modifier),
+                    .then(if (panelCovering) Modifier else Modifier.reportTopBarBottom(bounds)),
                 containerColor = pageContainerColor(),
                 scrollFraction = {
-                    ((if (singleRowFeed) feedWeight.value * singleFeedAlpha() else 0f) +
-                        (if (singleRowMe) meWeight.value * meAlpha() else 0f)).coerceIn(0f, 1f)
+                    when (tab) {
+                        0 -> singleFeedAlpha()
+                        1 -> 0f
+                        else -> meAlpha()
+                    }
                 },
                 // 页面自己录了 layerBackdrop，系统窗口材质会把自身输出采样回去。
                 platformRenderer = false,
@@ -138,9 +179,7 @@ internal fun MainBarUnderlay(
                         .then(doubleTap),
                 )
             }
-        }
-
-        if (feedHasTabs && (tab == 0 || feedWeight.value > 0.001f)) {
+        } else {
             CompositionLocalProvider(
                 LocalEdgeToEdge provides true,
                 LocalScrollToTopController provides null,
@@ -148,60 +187,53 @@ internal fun MainBarUnderlay(
                 TwoRowTopAppBar(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .offset { IntOffset(0, -(collapsed() * titleHeightPx * feedWeight.value).roundToInt()) }
+                        .offset { IntOffset(0, -(collapsed() * titleHeightPx).roundToInt()) }
                         .then(if (panelCovering) Modifier.clearAndSetSemantics {} else Modifier)
                         .then(if (panelCovering) Modifier else Modifier.reportTopBarBottom(bounds)),
                     firstRowHeight = TitleRowHeight,
                     secondRowHeight = TabRowDefaults.TabRowWithContourHeight,
                     containerColor = pageContainerColor(),
                     backdrop = LocalBackdrop.current,
-                    scrollFraction = { (feedWeight.value * feedAlpha()).coerceIn(0f, 1f) },
+                    scrollFraction = twoRowScrollFraction,
                     platformRenderer = false,
                     secondRow = {
-                        SegmentRow(
-                            visible = !searchExpanded,
-                            labels = feedTabLabels,
-                            selectedIndex = feedPager.targetPage,
-                            onSelected = onSegment,
-                            onReselected = onFeedReselect,
-                        )
-                    },
-                ) {
-                    Box(Modifier.fillMaxSize().then(doubleTap))
-                }
-            }
-        }
-
-        if (loggedIn && (tab == 1 || dynamicWeight.value > 0.001f)) {
-            CompositionLocalProvider(
-                LocalEdgeToEdge provides true,
-                LocalScrollToTopController provides null,
-            ) {
-                TwoRowTopAppBar(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .offset { IntOffset(0, -(collapsed() * titleHeightPx * dynamicWeight.value).roundToInt()) }
-                        .then(if (panelCovering) Modifier.clearAndSetSemantics {} else Modifier),
-                    firstRowHeight = TitleRowHeight,
-                    secondRowHeight = TabRowDefaults.TabRowWithContourHeight,
-                    containerColor = pageContainerColor(),
-                    backdrop = LocalBackdrop.current,
-                    scrollFraction = { (dynamicWeight.value * dynamicAlpha()).coerceIn(0f, 1f) },
-                    platformRenderer = false,
-                    secondRow = {
-                        AnimatedVisibility(
-                            visible = !searchExpanded,
-                            enter = fadeIn(animationSpec = tween(200)),
-                            exit = fadeOut(animationSpec = tween(150)),
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .graphicsLayer { alpha = segmentEnterAlpha.value },
                         ) {
-                            BiliSegmentTabRow(
-                                tabs = DynamicFilters.map { it.second },
-                                selectedTabIndex = dynamicPager.targetPage
-                                    .coerceIn(0, (DynamicFilters.size - 1).coerceAtLeast(0)),
-                                onTabSelected = onDynamicFilter,
-                                onTabReselected = { _: Int -> onDynamicReselect() },
-                                backdrop = LocalBackdrop.current,
-                            )
+                            AnimatedVisibility(
+                                visible = !searchExpanded,
+                                enter = fadeIn(animationSpec = tween(200)),
+                                exit = fadeOut(animationSpec = tween(150)),
+                            ) {
+                                Crossfade(
+                                    targetState = tab,
+                                    animationSpec = tween(MainTabFadeMillis),
+                                    modifier = Modifier.fillMaxWidth(),
+                                    label = "mainSegmentCrossfade",
+                                ) { segTab ->
+                                    when {
+                                        segTab == 0 && feedNeedsTwoRow -> BiliSegmentTabRow(
+                                            tabs = feedTabLabels,
+                                            selectedTabIndex = feedPager.targetPage
+                                                .coerceIn(0, (feedTabLabels.size - 1).coerceAtLeast(0)),
+                                            onTabSelected = onSegment,
+                                            onTabReselected = { _: Int -> onFeedReselect() },
+                                            backdrop = LocalBackdrop.current,
+                                        )
+
+                                        segTab == 1 && dynamicNeedsTwoRow -> BiliSegmentTabRow(
+                                            tabs = DynamicFilters.map { it.second },
+                                            selectedTabIndex = dynamicPager.targetPage
+                                                .coerceIn(0, (DynamicFilters.size - 1).coerceAtLeast(0)),
+                                            onTabSelected = onDynamicFilter,
+                                            onTabReselected = { _: Int -> onDynamicReselect() },
+                                            backdrop = LocalBackdrop.current,
+                                        )
+                                    }
+                                }
+                            }
                         }
                     },
                 ) {
@@ -209,29 +241,5 @@ internal fun MainBarUnderlay(
                 }
             }
         }
-    }
-}
-
-/** 第二行的标准通栏胶囊：40dp 高，30dp 渐隐下只显示它自己，不再另铺一条底色。 */
-@Composable
-private fun SegmentRow(
-    visible: Boolean,
-    labels: List<String>,
-    selectedIndex: Int,
-    onSelected: (Int) -> Unit,
-    onReselected: () -> Unit,
-) {
-    AnimatedVisibility(
-        visible = visible,
-        enter = fadeIn(animationSpec = tween(200)),
-        exit = fadeOut(animationSpec = tween(150)),
-    ) {
-        BiliSegmentTabRow(
-            tabs = labels,
-            selectedTabIndex = selectedIndex.coerceIn(0, (labels.size - 1).coerceAtLeast(0)),
-            onTabSelected = onSelected,
-            onTabReselected = { _: Int -> onReselected() },
-            backdrop = LocalBackdrop.current,
-        )
     }
 }

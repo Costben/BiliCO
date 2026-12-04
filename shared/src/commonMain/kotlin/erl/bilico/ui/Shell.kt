@@ -207,20 +207,28 @@ fun MainShell(nav: NavState, container: AppContainer) {
 
     val pageDensity = LocalDensity.current
     val titleHeightPx = with(pageDensity) { TitleRowHeight.toPx() }
-    val collapsePx = when (tab) {
-        0 -> feedCollapse
-        1 -> dynamicCollapse
+    val feedCollapsedFraction: () -> Float = {
+        if (searchExpanded) 0f else (feedCollapse / titleHeightPx).coerceIn(0f, 1f)
+    }
+    val dynamicCollapsedFraction: () -> Float = {
+        (dynamicCollapse / titleHeightPx).coerceIn(0f, 1f)
+    }
+    val rawCollapseTarget = when (tab) {
+        0 -> (feedCollapse / titleHeightPx).coerceIn(0f, 1f)
+        1 -> (dynamicCollapse / titleHeightPx).coerceIn(0f, 1f)
         else -> 0f
     }
-    val rawCollapseTarget = (collapsePx / titleHeightPx).coerceIn(0f, 1f)
     // 搜索展开期间锁定标题行不折叠；收起后恢复跟踪列表滚动。
     val collapseTarget = if (tab == 0 && searchExpanded) 0f else rawCollapseTarget
     val collapseShown = remember { Animatable(collapseTarget) }
     var wasSearchExpanded by remember { mutableStateOf(searchExpanded) }
-    LaunchedEffect(collapseTarget, searchExpanded) {
+    var previousTab by remember { mutableIntStateOf(tab) }
+    LaunchedEffect(tab, collapseTarget, searchExpanded) {
+        val tabChanged = previousTab != tab
+        previousTab = tab
         val searchTransition = (wasSearchExpanded != searchExpanded) || (searchExpanded && collapseShown.value > 0f)
         wasSearchExpanded = searchExpanded
-        if (abs(collapseTarget - collapseShown.value) > 0.6f || searchTransition) {
+        if (tabChanged || abs(collapseTarget - collapseShown.value) > 0.6f || searchTransition) {
             collapseShown.animateTo(collapseTarget, tween(MainTabFadeMillis))
         } else {
             collapseShown.snapTo(collapseTarget)
@@ -476,6 +484,8 @@ fun MainShell(nav: NavState, container: AppContainer) {
                     tab = tab,
                     nav = nav,
                     collapsed = collapsed,
+                    feedCollapsed = feedCollapsedFraction,
+                    dynamicCollapsed = dynamicCollapsedFraction,
                     avatarUrl = account?.face,
                     onAvatarClick = { nav.setTab(ME_TAB_INDEX) },
                     searchState = searchState,

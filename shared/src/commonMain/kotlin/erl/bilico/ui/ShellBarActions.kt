@@ -482,6 +482,8 @@ internal fun MainTitleRow(
     tab: Int,
     nav: NavState,
     collapsed: () -> Float,
+    feedCollapsed: () -> Float,
+    dynamicCollapsed: () -> Float,
     avatarUrl: String?,
     onAvatarClick: () -> Unit,
     searchState: SearchUiState,
@@ -514,7 +516,7 @@ internal fun MainTitleRow(
                 avatarUrl = avatarUrl,
                 onAvatarClick = onAvatarClick,
                 nav = nav,
-                collapsed = collapsed,
+                collapsed = { if (tab == 0) collapsed() else feedCollapsed() },
                 showingResults = showingResults,
                 onTabChange = onTabChange,
                 onSortMenuOpen = onSortMenuOpen,
@@ -522,9 +524,13 @@ internal fun MainTitleRow(
                 modifier = Modifier.fillMaxWidth(),
             )
         } else {
+            val pageCollapsed: () -> Float = when (page) {
+                1 -> { { if (tab == 1) collapsed() else dynamicCollapsed() } }
+                else -> { { 0f } }
+            }
             PageTitleBar(
                 title = tabTitles.getOrElse(page) { "" },
-                collapsed = collapsed,
+                collapsed = pageCollapsed,
                 actions = { TabActions(page, nav, onSearch = {}, onEditProfile = onEditProfile) },
             )
         }
