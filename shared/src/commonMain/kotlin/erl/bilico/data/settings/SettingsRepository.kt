@@ -118,7 +118,7 @@ class SettingsRepository(
 
     /** 未进入视频或非全屏状态下是否允许应用横屏显示。 */
     private val _allowLandscape = MutableStateFlow(
-        KeyValueStore(context, "bilico").getBoolean(KEY_ALLOW_LANDSCAPE.name, true),
+        KeyValueStore(context, "bilico").getBoolean(KEY_ALLOW_LANDSCAPE.name, false),
     )
     val allowLandscape: StateFlow<Boolean> = _allowLandscape.asStateFlow()
 
@@ -324,7 +324,7 @@ class SettingsRepository(
         scope.launch {
             val prefs = context.biliDataStore.data.first()
             _darkMode.value = prefs[KEY_DARK_MODE] ?: 0
-            val allowLandscapeValue = prefs[KEY_ALLOW_LANDSCAPE] ?: true
+            val allowLandscapeValue = prefs[KEY_ALLOW_LANDSCAPE] ?: false
             val landscapeAutoFsValue = prefs[KEY_LANDSCAPE_AUTO_FULLSCREEN] ?: false
             val foldableModeValue = prefs[KEY_FOLDABLE_MODE] ?: false
             _allowLandscape.value = allowLandscapeValue
