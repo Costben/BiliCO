@@ -45,7 +45,7 @@ final class BiliCoRootViewController: UIViewController {
     private static func initialOrientationMask() -> UIInterfaceOrientationMask {
         let defaults = UserDefaults.standard
         let key = "bilico.allow_landscape"
-        let allowLandscape = defaults.object(forKey: key) == nil ? true : defaults.bool(forKey: key)
+        let allowLandscape = defaults.bool(forKey: key)
         if allowLandscape {
             return UIDevice.current.userInterfaceIdiom == .pad ? .all : .allButUpsideDown
         }
