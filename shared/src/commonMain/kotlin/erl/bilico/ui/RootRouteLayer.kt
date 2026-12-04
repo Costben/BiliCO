@@ -92,12 +92,20 @@ internal fun RouteLayer(
     val driverTransitioning = slideDriver != null && (slideDriver.exiting || slideDriver.animating || slideDriver.previewing)
     val backdropStyle by container.settings.predictiveBackBackdropStyle.collectAsStateWithLifecycle()
     val backdropExpanding = slideDriver?.expand == true
-    // 三档互斥：全程模糊两种转场都用模糊；全程压暗两种转场都用遮罩；
-    // COUI 风格页面切换压暗，卡片展开/返回模糊。
-    val routeBackdropBlur = backdropStyle != PredictiveBackBackdropStyle.DIM &&
-        (backdropExpanding || backdropStyle == PredictiveBackBackdropStyle.BLUR)
-    val routeBackdropDim = backdropStyle != PredictiveBackBackdropStyle.BLUR &&
-        (!backdropExpanding || backdropStyle == PredictiveBackBackdropStyle.DIM)
+    // 四档互斥：模糊两种转场都用模糊；压暗两种转场都用遮罩；
+    // COUI 风格页面切换压暗，卡片展开/返回模糊；无则都不生效。
+    val routeBackdropBlur = when (backdropStyle) {
+        PredictiveBackBackdropStyle.BLUR -> true
+        PredictiveBackBackdropStyle.DIM -> false
+        PredictiveBackBackdropStyle.BLUR_AND_DIM -> backdropExpanding
+        PredictiveBackBackdropStyle.NONE -> false
+    }
+    val routeBackdropDim = when (backdropStyle) {
+        PredictiveBackBackdropStyle.BLUR -> false
+        PredictiveBackBackdropStyle.DIM -> true
+        PredictiveBackBackdropStyle.BLUR_AND_DIM -> !backdropExpanding
+        PredictiveBackBackdropStyle.NONE -> false
+    }
     val routeBackdropActive = belowSlideDriver && slideDriver != null && (driverTransitioning || topProgress() < 1f)
     val routeBackdropProgress: () -> Float = {
         val progress = topProgress().coerceIn(0f, 1f)

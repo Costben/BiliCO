@@ -323,7 +323,7 @@ internal fun displaySettingsEntries(
             id = "predictive_back_backdrop_style",
             title = "返回底层过渡",
             summary = predictiveBackBackdropStyle.label,
-            keywords = "返回 底层 过渡 模糊 压暗 遮罩 背景 COUI 风格",
+            keywords = "返回 底层 过渡 模糊 压暗 遮罩 背景 COUI 风格 无",
         ) { pos ->
             SettingsDropdownRow(
                 items = PREDICTIVE_BACK_BACKDROP_OPTIONS,
