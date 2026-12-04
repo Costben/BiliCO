@@ -3,7 +3,7 @@ package erl.bilico.feature.video
 import androidx.compose.runtime.Composable
 
 /**
- * 转屏动画由谁来演：ColorOS 系（OPPO / OnePlus / realme）走应用自绘 + `ROTATION_ANIMATION_SEAMLESS`，
+ * 支持无缝转屏的 Android ROM 走应用自绘 + `ROTATION_ANIMATION_SEAMLESS`，
  * 其余 ROM 与 iOS 回落系统原生转屏动画，避免双动画叠播。
  */
 internal expect object SystemRotationAnimation {

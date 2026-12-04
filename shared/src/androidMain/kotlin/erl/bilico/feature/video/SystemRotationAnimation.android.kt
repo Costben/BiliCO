@@ -5,10 +5,10 @@ import android.view.WindowManager
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import erl.bilico.platform.AndroidPlatformBridge
-import erl.bilico.platform.isColorOsRotationVendor
+import erl.bilico.platform.isSeamlessRotationVendor
 
 internal actual object SystemRotationAnimation {
-    actual val appDriven: Boolean = isColorOsRotationVendor
+    actual val appDriven: Boolean = isSeamlessRotationVendor
 }
 
 @Composable

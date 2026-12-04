@@ -193,15 +193,26 @@ actual fun writeSystemVolume(value: Float) {
     }
 }
 
-private val COLOROS_ROTATION_VENDORS = setOf("oppo", "oneplus", "realme")
+private val SEAMLESS_ROTATION_VENDORS = setOf(
+    "oppo",
+    "oneplus",
+    "realme",
+    "xiaomi",
+    "redmi",
+    "poco",
+    "blackshark",
+    "vivo",
+    "iqoo",
+    "honor",
+)
 
-internal val isColorOsRotationVendor: Boolean = run {
+internal val isSeamlessRotationVendor: Boolean = run {
     val manufacturer = Build.MANUFACTURER.orEmpty().lowercase()
     val brand = Build.BRAND.orEmpty().lowercase()
-    manufacturer in COLOROS_ROTATION_VENDORS || brand in COLOROS_ROTATION_VENDORS
+    manufacturer in SEAMLESS_ROTATION_VENDORS || brand in SEAMLESS_ROTATION_VENDORS
 }
 
-actual val useNativeFullscreenRotation: Boolean = !isColorOsRotationVendor
+actual val useNativeFullscreenRotation: Boolean = !isSeamlessRotationVendor
 
 // 方向语义与 UIInterfaceOrientation / degreesToLandscapeOrientation 对齐：
 // LandscapeRight (+90°) = 手机逆时针横屏（听筒在左，Android 标准 LANDSCAPE）；
