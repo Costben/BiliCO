@@ -238,6 +238,9 @@ expect fun writeSystemVolume(value: Float)
 
 expect val useNativeFullscreenRotation: Boolean
 
+/** 全屏时保持竖屏窗口、在原位旋转播放画面（iOS 没有可供应用自绘的无缝转屏动画）。 */
+expect val platformRotatesFullscreenInPlace: Boolean
+
 expect fun setScreenOrientation(context: PlatformContext, orientation: PlatformOrientation)
 
 /** 查询当前窗口实际所处的横屏方向（LandscapeRight / LandscapeLeft）；非横屏或无法获取时返回 null。 */

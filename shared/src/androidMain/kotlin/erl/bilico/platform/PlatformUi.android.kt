@@ -214,6 +214,8 @@ internal val isSeamlessRotationVendor: Boolean = run {
 
 actual val useNativeFullscreenRotation: Boolean = !isSeamlessRotationVendor
 
+actual val platformRotatesFullscreenInPlace: Boolean = false
+
 // 方向语义与 UIInterfaceOrientation / degreesToLandscapeOrientation 对齐：
 // LandscapeRight (+90°) = 手机逆时针横屏（听筒在左，Android 标准 LANDSCAPE）；
 // LandscapeLeft  (-90°) = 手机顺时针横屏（听筒在右，Android REVERSE_LANDSCAPE）。

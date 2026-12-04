@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import erl.bilico.platform.PlatformContext
 import erl.bilico.platform.PlatformOrientation
 import erl.bilico.platform.currentWindowLandscapeOrientation
+import erl.bilico.platform.platformRotatesFullscreenInPlace
 import erl.bilico.platform.setScreenOrientation
 import erl.bilico.platform.useEdgeSwipeBackOverlay
 import erl.bilico.platform.useNativeFullscreenRotation
@@ -171,7 +172,9 @@ internal fun StageScreenLockOrientationEffect(
             }
             else -> Unit
         }
-        setScreenOrientation(context, lockedOrientation)
+        if (!platformRotatesFullscreenInPlace) {
+            setScreenOrientation(context, lockedOrientation)
+        }
     }
 }
 
@@ -191,6 +194,31 @@ internal fun LandscapeFlipEffect(
 ) {
     LaunchedEffect(landscapeSide, fullscreen, windowLandscape, portraitStage, surfaceViewPlayer, screenLocked) {
         if (screenLocked) {
+            reorient.snapTo(0f)
+            return@LaunchedEffect
+        }
+        if (platformRotatesFullscreenInPlace) {
+            // 竖屏窗口内原地旋转：把机身翻到另一侧时，画面跟着原路转 180°，不改窗口方向。
+            if (portraitStage || !fullscreen || landscapeSide == 0 || progress.value < 0.999f) {
+                reorient.snapTo(0f)
+                return@LaunchedEffect
+            }
+            val target = sideToDegrees(landscapeSide)
+            val delta = target - angle.value
+            if (delta == 0f) {
+                reorient.snapTo(0f)
+                return@LaunchedEffect
+            }
+            try {
+                reorient.animateTo(
+                    delta,
+                    tween(COLOROS_VIDEO_ROTATE_DURATION_MS, easing = ColorOSMoveEase),
+                )
+            } catch (e: CancellationException) {
+                reorient.snapTo(0f)
+                throw e
+            }
+            angle.snapTo(target)
             reorient.snapTo(0f)
             return@LaunchedEffect
         }
@@ -309,7 +337,9 @@ internal fun StageOrientationTransitionEffect(
                     1f,
                     tween(COLOROS_VIDEO_ROTATE_DURATION_MS, easing = ColorOSMoveEase),
                 )
-                setScreenOrientation(context, degreesToLandscapeOrientation(angle.value))
+                if (!platformRotatesFullscreenInPlace) {
+                    setScreenOrientation(context, degreesToLandscapeOrientation(angle.value))
+                }
             } else {
                 val activeOrientation = currentWindowLandscapeOrientation(context)
                     ?: degreesToLandscapeOrientation(angle.value)

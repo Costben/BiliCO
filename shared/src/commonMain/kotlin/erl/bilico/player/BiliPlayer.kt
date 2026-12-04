@@ -9,6 +9,14 @@ import erl.bilico.platform.PlatformContext
 
 val LocalPlayerSurfaceAlpha = staticCompositionLocalOf<() -> Float> { { 1f } }
 
+/**
+ * 播放舞台当前被应用自绘旋转的角度（顺时针为正，单位度）。
+ *
+ * 只有 iOS 这类没有无缝转屏接口的平台会给出非零值：窗口保持竖屏，由 Compose 旋转整个舞台。
+ * 原生视频层不在 Compose 的绘制里，需要读取同一个角度自己跟着转，否则画面会和舞台脱开。
+ */
+val LocalStageRotateZ = staticCompositionLocalOf<() -> Float> { { 0f } }
+
 object PlayerStates {
     const val STATE_IDLE = 1
     const val STATE_BUFFERING = 2

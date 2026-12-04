@@ -39,9 +39,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import erl.bilico.di.LocalAppContainer
 import erl.bilico.platform.LocalPlatformContext
 import erl.bilico.platform.LocalScreenConfig
+import erl.bilico.platform.platformRotatesFullscreenInPlace
 import erl.bilico.platform.useNativeFullscreenRotation
 import io.github.suqi8.coui.kmp.utils.CouiSystemBarsEffect
 import erl.bilico.player.LocalPlayerSurfaceAlpha
+import erl.bilico.player.LocalStageRotateZ
 import erl.bilico.ui.LocalNavEntry
 import erl.bilico.ui.LocalNavState
 import erl.bilico.ui.LocalRouteIsTop
@@ -75,10 +77,16 @@ internal fun VideoFullscreenStage(
     val currentWindowLandscape by rememberUpdatedState(windowLandscape)
 
     val aspect = if (videoAspect > 0f) videoAspect else DEFAULT_VIDEO_ASPECT
-    val portraitStage = isPortraitVideoStage(videoAspect, fullscreen && windowLandscape)
+    // 原地旋转时窗口一直是竖屏，竖屏视频靠这里判断成竖屏舞台，否则会被当成横屏内容横过来。
+    val portraitStage = isPortraitVideoStage(
+        videoAspect,
+        fullscreen && (windowLandscape || platformRotatesFullscreenInPlace),
+    )
+    // 原地旋转的平台上视频层不是 Compose 绘制的（iOS UIKitView），不能当成 SurfaceView 冻结画面。
+    val stageSurfaceViewPlayer = surfaceViewPlayer && !platformRotatesFullscreenInPlace
     val currentPortraitStage by rememberUpdatedState(portraitStage)
     val currentAspect by rememberUpdatedState(aspect)
-    val currentSurfaceViewPlayer by rememberUpdatedState(surfaceViewPlayer)
+    val currentSurfaceViewPlayer by rememberUpdatedState(stageSurfaceViewPlayer)
 
     val slotMetrics = remember { FloatArray(2) }
     val slotFloor = remember { FloatArray(1) }
@@ -173,7 +181,7 @@ internal fun VideoFullscreenStage(
         fullscreen = fullscreen,
         windowLandscape = windowLandscape,
         portraitStage = portraitStage,
-        surfaceViewPlayer = surfaceViewPlayer,
+        surfaceViewPlayer = stageSurfaceViewPlayer,
         screenLocked = screenLocked,
         progress = progress,
         angle = angle,
@@ -290,6 +298,17 @@ internal fun VideoFullscreenStage(
                         ?: min(portW * 9f / 16f, portH * 0.7f)
                     lerp(videoH / portW.coerceAtLeast(1f), 1f, progress.value).coerceAtLeast(0.01f)
                 }
+            }
+        }
+    }
+
+    // 原生视频层（iOS UIKitView）不参与 Compose 绘制，需要读出同一个角度自己跟着舞台转。
+    val stageRotateZ: () -> Float = remember {
+        {
+            when {
+                currentLandscapeForLayer || currentPortraitStage -> 0f
+                currentSurfaceViewPlayer && !frameHolder.frozen -> 0f
+                else -> progress.value * angle.value + reorient.value
             }
         }
     }
@@ -417,7 +436,7 @@ internal fun VideoFullscreenStage(
                         translationY = lerp(statusBarPx + videoH * 0.5f, portH * 0.5f, p) - portW * 0.5f
                         scaleX = s
                         scaleY = s
-                        rotationZ = p * angle.value
+                        rotationZ = p * angle.value + reorient.value
                         alpha = 1f
                         clip = false
                     }
@@ -441,6 +460,7 @@ internal fun VideoFullscreenStage(
                     }
                     CompositionLocalProvider(
                         LocalStageScale provides stageScale,
+                        LocalStageRotateZ provides stageRotateZ,
                         LocalStageDanmakuCompensation provides danmakuCompensation,
                         LocalStageOpaquePlayer provides !portraitStage,
                         LocalStageVideoAspect provides aspect,
@@ -558,9 +578,9 @@ internal fun VideoFullscreenStage(
                 Constraints.fixed(expandW, winH)
             }
             windowLandscape -> Constraints.fixed(winW, winH)
-            surfaceViewPlayer && !frameHolder.frozen && !(inStage && portraitStage) ->
+            stageSurfaceViewPlayer && !frameHolder.frozen && !(inStage && portraitStage) ->
                 Constraints.fixed(portW, videoH.roundToInt().coerceAtLeast(1))
-            surfaceViewPlayer && frameHolder.frozen && !windowLandscape && !portraitStage -> {
+            stageSurfaceViewPlayer && frameHolder.frozen && !windowLandscape && !portraitStage -> {
                 stageBox[0] = portH
                 stageBox[1] = portW
                 Constraints.fixed(portH, portW)

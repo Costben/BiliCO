@@ -16,6 +16,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toComposeImageBitmap
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.viewinterop.UIKitInteropProperties
@@ -23,6 +26,7 @@ import androidx.compose.ui.viewinterop.UIKitView
 import erl.bilico.ui.LocalNavEntry
 import erl.bilico.ui.LocalRouteIsTop
 import erl.bilico.ui.LocalRouteKeepSurface
+import kotlin.math.PI
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -44,8 +48,10 @@ import platform.AVFoundation.AVPlayerItemVideoOutput
 import platform.AVFoundation.AVPlayerLayer
 import platform.AVFoundation.currentItem
 import platform.AVFoundation.currentTime
+import platform.CoreGraphics.CGPointMake
 import platform.CoreGraphics.CGRectGetHeight
 import platform.CoreGraphics.CGRectGetWidth
+import platform.CoreGraphics.CGRectMake
 import platform.CoreGraphics.CGRectZero
 import platform.CoreVideo.CVPixelBufferGetBaseAddress
 import platform.CoreVideo.CVPixelBufferGetBytesPerRow
@@ -59,7 +65,10 @@ import platform.CoreVideo.kCVPixelBufferPixelFormatTypeKey
 import platform.CoreVideo.kCVPixelFormatType_32BGRA
 import platform.Foundation.NSNull
 import platform.Foundation.NSNumber
+import platform.QuartzCore.CALayer
 import platform.QuartzCore.CATransaction
+import platform.QuartzCore.CATransform3DIdentity
+import platform.QuartzCore.CATransform3DMakeRotation
 import platform.UIKit.UIColor
 import platform.UIKit.UIScreen
 import platform.UIKit.UIView
@@ -70,27 +79,63 @@ private class PlayerContainerView(
 ) : UIView(frame = CGRectZero.readValue()) {
     private var lastWidth = -1.0
     private var lastHeight = -1.0
+    private var lastRotateZ = 0.0
+    private var lastNaturalWidth = 0.0
+    private var lastNaturalHeight = 0.0
+
+    /** 舞台被应用自绘旋转的角度（顺时针为正，度）。 */
+    private var rotateZ = 0.0
+
+    /** 旋转前的视频尺寸（pt），也就是 Compose 测量出来的原尺寸。 */
+    private var naturalWidth = 0.0
+    private var naturalHeight = 0.0
+
+    /**
+     * 视频区域的黑底。
+     *
+     * 容器本身铺的是旋转后的轴对齐包围盒，四周空白必须透明，否则旋转过程中会露出一个黑方块；
+     * 视频自身的黑边则由这层和播放层一起旋转来提供。
+     */
+    private val backingLayer = CALayer()
 
     init {
-        backgroundColor = UIColor.blackColor
+        backgroundColor = UIColor.clearColor
         clipsToBounds = true
         // 手势 100% 由上层 Compose PlayerGestureLayer 处理，禁用原生 UIKit 命中测试，
         // 避免手指滑到视频区域时触发 UIKitView 触摸仲裁延迟与 CoreAnimation 同步闪烁。
         userInteractionEnabled = false
         playerLayer.contentsScale = UIScreen.mainScreen.scale
+        backingLayer.backgroundColor = UIColor.blackColor.CGColor
+        backingLayer.contentsScale = UIScreen.mainScreen.scale
         val noAction = NSNull.`null`()
-        playerLayer.actions = mapOf(
+        val actions: Map<Any?, *> = mapOf(
             "bounds" to noAction,
             "position" to noAction,
             "frame" to noAction,
+            "transform" to noAction,
             "opacity" to noAction,
             "hidden" to noAction,
         )
+        playerLayer.actions = actions
+        backingLayer.actions = actions
+        layer.addSublayer(backingLayer)
         layer.addSublayer(playerLayer)
     }
 
+    /** 写入舞台当前角度与视频原尺寸；只在真的变化时才请求重新布局。 */
+    fun applyRotation(degrees: Double, videoWidth: Double, videoHeight: Double) {
+        if (degrees == rotateZ && videoWidth == naturalWidth && videoHeight == naturalHeight) return
+        rotateZ = degrees
+        naturalWidth = videoWidth
+        naturalHeight = videoHeight
+        setNeedsLayout()
+    }
+
     /**
-     * 只有尺寸真的变了才动 [playerLayer]。
+     * 不旋转时 [playerLayer] 铺满容器；旋转时容器是旋转后的包围盒，
+     * 两个图层按原尺寸居中并绕自身中心转到同一角度，正好铺满这个包围盒。
+     *
+     * 只有尺寸真的变了才动图层。
      *
      * 之前每次布局都无条件写一遍 frame，而且 `BiliPlayerSurface` 的 update 每帧都在
      * `setNeedsLayout()`，于是系统音量 HUD、转场这类 UIKit 动画窗口里，播放图层会一遍遍
@@ -100,9 +145,16 @@ private class PlayerContainerView(
         super.layoutSubviews()
         val w = CGRectGetWidth(bounds)
         val h = CGRectGetHeight(bounds)
-        if (w == lastWidth && h == lastHeight) return
+        if (w == lastWidth && h == lastHeight &&
+            rotateZ == lastRotateZ &&
+            naturalWidth == lastNaturalWidth &&
+            naturalHeight == lastNaturalHeight
+        ) return
         lastWidth = w
         lastHeight = h
+        lastRotateZ = rotateZ
+        lastNaturalWidth = naturalWidth
+        lastNaturalHeight = naturalHeight
         val animDuration = UIView.inheritedAnimationDuration
         CATransaction.begin()
         if (animDuration > 0.0) {
@@ -110,7 +162,22 @@ private class PlayerContainerView(
         } else {
             CATransaction.setDisableActions(true)
         }
-        playerLayer.frame = bounds
+        if (rotateZ == 0.0 || naturalWidth <= 0.0 || naturalHeight <= 0.0) {
+            backingLayer.transform = CATransform3DIdentity.readValue()
+            backingLayer.frame = bounds
+            playerLayer.transform = CATransform3DIdentity.readValue()
+            playerLayer.frame = bounds
+        } else {
+            val transform = CATransform3DMakeRotation(rotateZ * PI / 180.0, 0.0, 0.0, 1.0)
+            val videoBounds = CGRectMake(0.0, 0.0, naturalWidth, naturalHeight)
+            val center = CGPointMake(w * 0.5, h * 0.5)
+            backingLayer.transform = transform
+            backingLayer.bounds = videoBounds
+            backingLayer.position = center
+            playerLayer.transform = transform
+            playerLayer.bounds = videoBounds
+            playerLayer.position = center
+        }
         CATransaction.commit()
     }
 }
@@ -151,7 +218,16 @@ actual fun BiliPlayerSurface(
         }
     }
     val alphaProvider = LocalPlayerSurfaceAlpha.current
-    Box(modifier = modifier.background(Color.Black)) {
+    val stageRotateZ = LocalStageRotateZ.current
+    val density = LocalDensity.current
+    var surfaceSizePx by remember { mutableStateOf(IntSize.Zero) }
+    Box(
+        modifier = modifier
+            .background(Color.Black)
+            .onSizeChanged { surfaceSizePx = it },
+    ) {
+        val surfaceWidth = with(density) { surfaceSizePx.width.toDp().value.toDouble() }
+        val surfaceHeight = with(density) { surfaceSizePx.height.toDp().value.toDouble() }
         UIKitView(
             factory = {
                 PlayerContainerView(playerLayer).apply {
@@ -176,12 +252,13 @@ actual fun BiliPlayerSurface(
                 if (view.alpha != nativeAlpha) view.alpha = nativeAlpha
                 val hide = hasSnapshotFallback || nativeAlpha <= 0.01
                 if (view.hidden != hide) view.hidden = hide
+                view.applyRotation(stageRotateZ().toDouble(), surfaceWidth, surfaceHeight)
             },
             properties = UIKitInteropProperties(
                 interactionMode = null,
                 isNativeAccessibilityEnabled = false,
             ),
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize().stageRotationFrame(stageRotateZ),
         )
         val snapshot = if (hasSnapshotFallback) frozenFrame else null
         if (snapshot != null) {
@@ -218,6 +295,18 @@ actual fun BiliPlayerSurface(
             }
         }
     }
+}
+
+/**
+ * 每帧读一次舞台角度，强制 interop 视图在这一帧重新布局。
+ *
+ * Compose 只在布局阶段把 UIKitView 换算成根坐标包围盒；旋转若只发生在绘制期，
+ * 原生视图的位置和尺寸不会跟着变，画面就会和 Compose 绘制的舞台脱开。
+ */
+private fun Modifier.stageRotationFrame(rotateZ: () -> Float): Modifier = layout { measurable, constraints ->
+    rotateZ()
+    val placeable = measurable.measure(constraints)
+    layout(placeable.width, placeable.height) { placeable.place(0, 0) }
 }
 
 @OptIn(ExperimentalForeignApi::class)

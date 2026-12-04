@@ -137,7 +137,10 @@ actual fun generateQrCodeBitmap(content: String, sizePx: Int): ImageBitmap? {
     }
 }
 
-actual val useNativeFullscreenRotation: Boolean = true
+// iOS 没有可供应用自绘的系统级无缝转屏动画，全屏改为保持竖屏窗口、原地旋转播放画面。
+actual val platformRotatesFullscreenInPlace: Boolean = true
+
+actual val useNativeFullscreenRotation: Boolean = !platformRotatesFullscreenInPlace
 
 private fun postNotification(name: String, key: String, value: NSNumber) {
     val post = {
