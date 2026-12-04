@@ -39,6 +39,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import erl.bilico.di.LocalAppContainer
 import erl.bilico.platform.LocalPlatformContext
 import erl.bilico.platform.LocalScreenConfig
+import erl.bilico.platform.WideScreenMinWidthDp
 import erl.bilico.platform.platformRotatesFullscreenInPlace
 import erl.bilico.platform.useNativeFullscreenRotation
 import io.github.suqi8.coui.kmp.utils.CouiSystemBarsEffect
@@ -73,14 +74,16 @@ internal fun VideoFullscreenStage(
     freezeDetailHeight: Boolean = true,
 ) {
     val context = LocalPlatformContext.current
-    val windowLandscape = LocalScreenConfig.current.isLandscape
+    val screenConfig = LocalScreenConfig.current
+    val windowLandscape = screenConfig.isLandscape
     val currentWindowLandscape by rememberUpdatedState(windowLandscape)
+    val currentLandscapeSide by rememberUpdatedState(landscapeSide)
 
     val aspect = if (videoAspect > 0f) videoAspect else DEFAULT_VIDEO_ASPECT
     // 原地旋转时窗口一直是竖屏，竖屏视频靠这里判断成竖屏舞台，否则会被当成横屏内容横过来。
     val portraitStage = isPortraitVideoStage(
         videoAspect,
-        fullscreen && (windowLandscape || platformRotatesFullscreenInPlace),
+        (fullscreen && (windowLandscape || platformRotatesFullscreenInPlace)) || (!fullscreen && windowLandscape),
     )
     // 原地旋转的平台上视频层不是 Compose 绘制的（iOS UIKitView），不能当成 SurfaceView 冻结画面。
     val stageSurfaceViewPlayer = surfaceViewPlayer && !platformRotatesFullscreenInPlace
@@ -120,9 +123,17 @@ internal fun VideoFullscreenStage(
     val frameHolder = rememberStageFrameHolder()
     val currentOnScreenLockedChange by rememberUpdatedState(onScreenLockedChange)
 
-    val allowLandscape = LocalAppContainer.current?.settings?.allowLandscape?.collectAsStateWithLifecycle()?.value ?: true
+    val settings = LocalAppContainer.current?.settings
+    val rawAllowLandscape = settings?.allowLandscape?.collectAsStateWithLifecycle()?.value ?: false
+    val foldableMode = settings?.foldableMode?.collectAsStateWithLifecycle()?.value ?: false
+    val allowLandscape = rawAllowLandscape &&
+        (!foldableMode || screenConfig.maxScreenWidthDp >= WideScreenMinWidthDp)
+    val orientationSensorActive = (settings?.autoRotateMode?.collectAsStateWithLifecycle()?.value ?: 0) > 0
     StageWindowAttributesEffect(context, allowLandscape)
     StagePlatformWindowAttributesEffect()
+
+    var holdSplitForPortrait by remember { mutableStateOf(fullscreen) }
+    val currentHoldSplitForPortrait by rememberUpdatedState(holdSplitForPortrait)
 
     // 横屏分栏 ↔ 全屏：视频从左侧分栏宽度向右铺满，退出时反向收回。
     val landscapeExpand = rememberLandscapeExpand(
@@ -130,6 +141,7 @@ internal fun VideoFullscreenStage(
         windowLandscape = windowLandscape,
         portraitStage = portraitStage,
         allowLandscape = allowLandscape,
+        holdSplitForPortrait = holdSplitForPortrait,
     )
 
     val isTop = LocalRouteIsTop.current
@@ -165,13 +177,16 @@ internal fun VideoFullscreenStage(
         portraitStage = portraitStage,
         screenLocked = screenLocked,
         allowLandscape = allowLandscape,
+        orientationSensorActive = orientationSensorActive,
         progress = progress,
         angle = angle,
         frameHolder = frameHolder,
         context = context,
         windowLandscape = { currentWindowLandscape },
+        landscapeSide = { currentLandscapeSide },
         sideDegrees = { sideToDegrees(preferredSide) },
         surfaceViewPlayer = { currentSurfaceViewPlayer },
+        onHoldSplitForPortraitChange = { holdSplitForPortrait = it },
         onSystemBarsVisible = { stageBarsVisible = it },
         onSyncStatusBar = { nav?.requestStatusBarSync() },
     )
@@ -215,6 +230,7 @@ internal fun VideoFullscreenStage(
             when {
                 !landscapeSplitCapable -> false
                 currentFullscreen -> landscapeExpand.value < 0.9995f
+                currentHoldSplitForPortrait -> false
                 else -> !inStage || landscapeExpand.value > 0.0005f
             }
         }

@@ -165,6 +165,17 @@ actual fun setScreenOrientation(context: PlatformContext, orientation: PlatformO
     postNotification("BiliCoOrientationChanged", "mask", NSNumber(unsignedLong = mask))
 }
 
+internal actual fun predictUnspecifiedExitBehavior(
+    context: PlatformContext,
+    deviceSide: Int,
+    sensorActive: Boolean,
+): UnspecifiedExitBehavior =
+    if (UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPad) {
+        UnspecifiedExitBehavior.STAY_LANDSCAPE
+    } else {
+        UnspecifiedExitBehavior.RETURN_TO_PORTRAIT
+    }
+
 actual fun currentWindowLandscapeOrientation(context: PlatformContext): PlatformOrientation? {
     val scenes = UIApplication.sharedApplication.connectedScenes.filterIsInstance<UIWindowScene>()
     val sceneOrientation = findKeyWindow()?.windowScene?.interfaceOrientation

@@ -232,6 +232,34 @@ actual fun setScreenOrientation(context: PlatformContext, orientation: PlatformO
     }
 }
 
+internal actual fun predictUnspecifiedExitBehavior(
+    context: PlatformContext,
+    deviceSide: Int,
+    sensorActive: Boolean,
+): UnspecifiedExitBehavior {
+    val activity = AndroidPlatformBridge.currentActivity() ?: return UnspecifiedExitBehavior.UNKNOWN
+    val rotation = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        activity.display?.rotation
+    } else {
+        @Suppress("DEPRECATION")
+        activity.windowManager?.defaultDisplay?.rotation
+    }
+    val portraitNatural = rotation == Surface.ROTATION_90 || rotation == Surface.ROTATION_270
+    if (!portraitNatural) return UnspecifiedExitBehavior.STAY_LANDSCAPE
+    val autoRotateOn = runCatching {
+        Settings.System.getInt(activity.contentResolver, Settings.System.ACCELEROMETER_ROTATION, 0) == 1
+    }.getOrDefault(false)
+    if (!autoRotateOn) return UnspecifiedExitBehavior.RETURN_TO_PORTRAIT
+    if (sensorActive) {
+        return if (deviceSide == 0) {
+            UnspecifiedExitBehavior.RETURN_TO_PORTRAIT
+        } else {
+            UnspecifiedExitBehavior.STAY_LANDSCAPE
+        }
+    }
+    return UnspecifiedExitBehavior.UNKNOWN
+}
+
 actual fun currentWindowLandscapeOrientation(context: PlatformContext): PlatformOrientation? {
     val activity = AndroidPlatformBridge.currentActivity() ?: return null
     val rotation = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {

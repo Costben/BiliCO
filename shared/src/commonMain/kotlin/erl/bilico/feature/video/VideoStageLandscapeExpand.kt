@@ -66,6 +66,8 @@ internal val ColorOSMoveEase = CubicBezierEasing(0.3f, 0.0f, 0.1f, 1.0f)
 
 internal const val ORIENTATION_SETTLE_TIMEOUT_MS = 1500L
 
+internal const val LANDSCAPE_EXIT_SETTLE_CHECK_MS = 280L
+
 /** 横屏分栏与全屏之间左右扩展 / 收回的动画时长。 */
 private const val LANDSCAPE_FULLSCREEN_TRANSITION_MS = 320
 
@@ -82,13 +84,18 @@ internal fun rememberLandscapeExpand(
     windowLandscape: Boolean,
     portraitStage: Boolean,
     allowLandscape: Boolean,
+    holdSplitForPortrait: Boolean = false,
 ): Animatable<Float, AnimationVector1D> {
     val expand = remember {
         Animatable(if (allowLandscape && windowLandscape && !portraitStage && fullscreen) 1f else 0f)
     }
     var prevFullscreen by remember { mutableStateOf(fullscreen) }
     var prevLandscape by remember { mutableStateOf(windowLandscape) }
-    LaunchedEffect(fullscreen, windowLandscape, portraitStage, allowLandscape) {
+    LaunchedEffect(fullscreen, windowLandscape, portraitStage, allowLandscape, holdSplitForPortrait) {
+        if (!fullscreen && windowLandscape && holdSplitForPortrait) {
+            expand.snapTo(1f)
+            return@LaunchedEffect
+        }
         val target = if (fullscreen) 1f else 0f
         val animate = allowLandscape && windowLandscape && !portraitStage &&
             fullscreen != prevFullscreen &&
