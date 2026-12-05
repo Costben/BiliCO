@@ -36,6 +36,7 @@ import erl.bilico.ui.NavState
 import erl.bilico.ui.PinnedBarDensity
 import erl.bilico.ui.Route
 import erl.bilico.ui.TopBarBounds
+import erl.bilico.ui.components.CircularFloatingActionButton
 import erl.bilico.ui.components.LocalCommentSeek
 import erl.bilico.ui.components.compactNavBarBottomPadding
 import erl.bilico.ui.layerBackdropIf
@@ -43,7 +44,6 @@ import erl.bilico.ui.pageContainerColor
 import erl.bilico.ui.reportTopBarBottom
 import io.github.suqi8.coui.kmp.basic.BottomFloatingAccessoryNavigationBarDefaults
 import io.github.suqi8.coui.kmp.basic.BottomFloatingNavigationBarDefaults
-import io.github.suqi8.coui.kmp.basic.FloatingActionButton
 import io.github.suqi8.coui.kmp.basic.Icon
 import io.github.suqi8.coui.kmp.blur.rememberLayerBackdrop
 import io.github.suqi8.coui.kmp.icon.COUIIcons
@@ -230,7 +230,7 @@ internal fun VideoDetailSection(
                     PinnedBarDensity {
                         Box(Modifier.fillMaxSize()) {
                             if (showQueueFab) {
-                                FloatingActionButton(
+                                CircularFloatingActionButton(
                                     onClick = onOpenQueue,
                                     modifier = Modifier
                                         .align(Alignment.BottomEnd)
@@ -250,7 +250,7 @@ internal fun VideoDetailSection(
                                     )
                                 }
                             } else {
-                                FloatingActionButton(
+                                CircularFloatingActionButton(
                                     onClick = { commentComposeTrigger++ },
                                     modifier = Modifier
                                         .align(Alignment.BottomEnd)

@@ -51,6 +51,7 @@ import erl.bilico.ui.LocalImageOriginScope
 import erl.bilico.ui.LocalTopBarBounds
 import erl.bilico.ui.PinnedBarDensity
 import erl.bilico.ui.TopBarBounds
+import erl.bilico.ui.components.CircularFloatingActionButton
 import erl.bilico.ui.components.EmptyState
 import erl.bilico.ui.components.ErrorState
 import erl.bilico.ui.components.LoadingState
@@ -60,7 +61,6 @@ import erl.bilico.ui.rememberImageOriginScope
 import erl.bilico.ui.reportBottomBarTop
 import io.github.suqi8.coui.kmp.basic.Card
 import io.github.suqi8.coui.kmp.basic.CircularProgressIndicator
-import io.github.suqi8.coui.kmp.basic.FloatingActionButton
 import io.github.suqi8.coui.kmp.basic.Icon
 import io.github.suqi8.coui.kmp.basic.Text
 import io.github.suqi8.coui.kmp.icon.COUIIcons
@@ -339,7 +339,7 @@ fun CommentTab(
             ) {
                 PinnedBarDensity {
                     Box(Modifier.fillMaxSize()) {
-                        FloatingActionButton(
+                        CircularFloatingActionButton(
                             onClick = {
                                 if (!container.session.isLoggedIn()) {
                                     viewModel.showMessage("请先登录")

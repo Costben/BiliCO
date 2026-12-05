@@ -24,11 +24,11 @@ import erl.bilico.ui.ExpandEasing
 import erl.bilico.ui.NavState
 import erl.bilico.ui.PinnedBarDensity
 import erl.bilico.ui.TopBarBounds
+import erl.bilico.ui.components.CircularFloatingActionButton
 import erl.bilico.ui.components.compactNavBarBottomPadding
 import erl.bilico.ui.reportBottomBarTop
 import io.github.suqi8.coui.kmp.basic.BottomFloatingAccessoryNavigationBarDefaults
 import io.github.suqi8.coui.kmp.basic.BottomFloatingNavigationBarDefaults
-import io.github.suqi8.coui.kmp.basic.FloatingActionButton
 import io.github.suqi8.coui.kmp.basic.Icon
 import io.github.suqi8.coui.kmp.icon.COUIIcons
 import io.github.suqi8.coui.kmp.icon.extended.Send
@@ -71,7 +71,7 @@ internal fun DynamicCommentFab(
                 .fillMaxSize()
                 .padding(bottom = compactNavBarBottomPadding()),
         ) {
-            FloatingActionButton(
+            CircularFloatingActionButton(
                 onClick = onClick,
                 interactionSource = ballInteraction,
                 modifier = Modifier
