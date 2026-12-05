@@ -7,6 +7,7 @@ import java.io.InputStreamReader
 import java.io.OutputStream
 import java.net.ServerSocket
 import java.net.Socket
+import java.net.URI
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
@@ -18,6 +19,9 @@ internal class CastProxyServer(
 ) {
     @Volatile
     private var upstreamUrl: String = ""
+
+    @Volatile
+    private var upstreamPath: String = ""
 
     @Volatile
     private var upstreamHeaders: Map<String, String> = emptyMap()
@@ -56,7 +60,10 @@ internal class CastProxyServer(
     fun updateTarget(url: String, headers: Map<String, String>): String {
         upstreamUrl = url
         upstreamHeaders = headers
-        return "/stream_${System.currentTimeMillis()}.mp4"
+        val ext = inferExtension(url)
+        val path = "/stream_${System.currentTimeMillis()}.$ext"
+        upstreamPath = path
+        return path
     }
 
     @Synchronized
@@ -76,6 +83,7 @@ internal class CastProxyServer(
                 val requestLine = reader.readLine() ?: return
                 val parts = requestLine.split(' ')
                 val method = parts.getOrNull(0)?.uppercase() ?: return
+                val rawRequestTarget = parts.getOrNull(1).orEmpty()
                 val reqHeaders = mutableMapOf<String, String>()
                 while (true) {
                     val line = reader.readLine() ?: break
@@ -88,42 +96,159 @@ internal class CastProxyServer(
                 }
 
                 val out = socket.getOutputStream()
-                val target = upstreamUrl
-                if (target.isBlank()) {
+                val baseTarget = upstreamUrl
+                if (baseTarget.isBlank() || rawRequestTarget == "/favicon.ico") {
                     writeSimpleStatus(out, "404 Not Found")
                     return
                 }
+                val resolvedTarget = resolveUpstreamUrl(baseTarget, upstreamPath, rawRequestTarget)
 
-                val builder = Request.Builder().url(target)
+                if (method == "HEAD") {
+                    handleHeadRequest(out, resolvedTarget, reqHeaders["range"])
+                    return
+                }
+
+                val builder = Request.Builder().url(resolvedTarget)
                 upstreamHeaders.forEach { (k, v) -> builder.header(k, v) }
                 reqHeaders["range"]?.let { builder.header("Range", it) }
-                if (method == "HEAD") builder.head() else builder.get()
+                builder.get()
 
                 http.newCall(builder.build()).execute().use { resp ->
                     val statusText = "${resp.code} ${resp.message.ifBlank { "OK" }}"
+                    val contentType = resolveContentType(resolvedTarget, resp.header("Content-Type"))
                     val headerBlock = buildString {
                         append("HTTP/1.1 $statusText\r\n")
                         append("Accept-Ranges: bytes\r\n")
                         append("Connection: close\r\n")
-                        resp.header("Content-Type")?.let { append("Content-Type: $it\r\n") }
-                            ?: append("Content-Type: video/mp4\r\n")
+                        append("transferMode.dlna.org: Streaming\r\n")
+                        append("contentFeatures.dlna.org: $DLNA_FEATURES\r\n")
+                        append("Content-Type: $contentType\r\n")
                         resp.header("Content-Range")?.let { append("Content-Range: $it\r\n") }
                         resp.header("Content-Length")?.let { append("Content-Length: $it\r\n") }
                         append("\r\n")
                     }
                     out.write(headerBlock.toByteArray(Charsets.ISO_8859_1))
-                    if (method != "HEAD") {
-                        val bodyStream = resp.body.byteStream()
-                        val buf = ByteArray(64 * 1024)
-                        while (true) {
-                            val read = bodyStream.read(buf)
-                            if (read <= 0) break
-                            out.write(buf, 0, read)
-                        }
+                    val bodyStream = resp.body.byteStream()
+                    val buf = ByteArray(64 * 1024)
+                    while (true) {
+                        val read = bodyStream.read(buf)
+                        if (read <= 0) break
+                        out.write(buf, 0, read)
                     }
                     out.flush()
                 }
             }
+        }
+    }
+
+    /**
+     * 部分 B 站 CDN 节点会拒绝 `HEAD`（返回 403/405），改用 `GET Range: bytes=0-0` 探测总长度后再回 `200/206`。
+     */
+    private fun handleHeadRequest(
+        out: OutputStream,
+        target: String,
+        requestedRange: String?,
+    ) {
+        val probeBuilder = Request.Builder().url(target)
+        upstreamHeaders.forEach { (k, v) -> probeBuilder.header(k, v) }
+        probeBuilder.header("Range", requestedRange ?: "bytes=0-0")
+        probeBuilder.get()
+
+        http.newCall(probeBuilder.build()).execute().use { resp ->
+            val contentType = resolveContentType(target, resp.header("Content-Type"))
+            if (requestedRange == null && resp.code == 206) {
+                val totalLength = resp.header("Content-Range")
+                    ?.substringAfter('/', "")
+                    ?.trim()
+                    ?.takeIf { it.all(Char::isDigit) && it.isNotEmpty() }
+                val headerBlock = buildString {
+                    append("HTTP/1.1 200 OK\r\n")
+                    append("Accept-Ranges: bytes\r\n")
+                    append("Connection: close\r\n")
+                    append("transferMode.dlna.org: Streaming\r\n")
+                    append("contentFeatures.dlna.org: $DLNA_FEATURES\r\n")
+                    append("Content-Type: $contentType\r\n")
+                    if (totalLength != null) append("Content-Length: $totalLength\r\n")
+                    append("\r\n")
+                }
+                out.write(headerBlock.toByteArray(Charsets.ISO_8859_1))
+                out.flush()
+                return
+            }
+
+            if (resp.isSuccessful) {
+                val statusText = "${resp.code} ${resp.message.ifBlank { "OK" }}"
+                val headerBlock = buildString {
+                    append("HTTP/1.1 $statusText\r\n")
+                    append("Accept-Ranges: bytes\r\n")
+                    append("Connection: close\r\n")
+                    append("transferMode.dlna.org: Streaming\r\n")
+                    append("contentFeatures.dlna.org: $DLNA_FEATURES\r\n")
+                    append("Content-Type: $contentType\r\n")
+                    resp.header("Content-Range")?.let { append("Content-Range: $it\r\n") }
+                    resp.header("Content-Length")?.let { append("Content-Length: $it\r\n") }
+                    append("\r\n")
+                }
+                out.write(headerBlock.toByteArray(Charsets.ISO_8859_1))
+                out.flush()
+                return
+            }
+        }
+
+        val fallbackHead = Request.Builder().url(target).apply {
+            upstreamHeaders.forEach { (k, v) -> header(k, v) }
+            head()
+        }.build()
+        http.newCall(fallbackHead).execute().use { resp ->
+            val statusText = "${resp.code} ${resp.message.ifBlank { "OK" }}"
+            val contentType = resolveContentType(target, resp.header("Content-Type"))
+            val headerBlock = buildString {
+                append("HTTP/1.1 $statusText\r\n")
+                append("Accept-Ranges: bytes\r\n")
+                append("Connection: close\r\n")
+                append("transferMode.dlna.org: Streaming\r\n")
+                append("contentFeatures.dlna.org: $DLNA_FEATURES\r\n")
+                append("Content-Type: $contentType\r\n")
+                resp.header("Content-Length")?.let { append("Content-Length: $it\r\n") }
+                append("\r\n")
+            }
+            out.write(headerBlock.toByteArray(Charsets.ISO_8859_1))
+            out.flush()
+        }
+    }
+
+    private fun resolveUpstreamUrl(
+        baseTarget: String,
+        mainPath: String,
+        requestTarget: String,
+    ): String {
+        val cleanPath = requestTarget.substringBefore('?')
+        if (requestTarget.isBlank() || cleanPath == mainPath || cleanPath == "/") {
+            return baseTarget
+        }
+        return runCatching {
+            URI(baseTarget).resolve(requestTarget.removePrefix("/")).toString()
+        }.getOrDefault(baseTarget)
+    }
+
+    private fun inferExtension(url: String): String {
+        val path = url.substringBefore('?').lowercase()
+        return when {
+            path.endsWith(".flv") -> "flv"
+            path.endsWith(".m3u8") -> "m3u8"
+            else -> "mp4"
+        }
+    }
+
+    private fun resolveContentType(url: String, upstreamContentType: String?): String {
+        val cleaned = upstreamContentType?.trim().orEmpty()
+        if (cleaned.isNotEmpty() && !cleaned.equals("application/octet-stream", ignoreCase = true)) {
+            return cleaned
+        }
+        return when (inferExtension(url)) {
+            "flv" -> "video/x-flv"
+            "m3u8" -> "application/vnd.apple.mpegurl"
+            else -> "video/mp4"
         }
     }
 
@@ -133,5 +258,9 @@ internal class CastProxyServer(
             out.write(text.toByteArray(Charsets.ISO_8859_1))
             out.flush()
         }
+    }
+
+    private companion object {
+        const val DLNA_FEATURES = "DLNA.ORG_OP=01;DLNA.ORG_CI=0;DLNA.ORG_FLAGS=01700000000000000000000000000000"
     }
 }

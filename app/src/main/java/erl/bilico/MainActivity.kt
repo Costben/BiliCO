@@ -14,6 +14,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -41,6 +42,12 @@ class MainActivity : ComponentActivity() {
     private var inPipMode by mutableStateOf(false)
     private var pendingVideoLink by mutableStateOf<ExternalVideoLink?>(null)
 
+    private val permissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions(),
+    ) { result ->
+        AndroidPlatformBridge.onPermissionsResult(result)
+    }
+
     private val pipListener = Consumer<PictureInPictureModeChangedInfo> { info ->
         inPipMode = info.isInPictureInPictureMode
     }
@@ -59,6 +66,9 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         AndroidPlatformBridge.init(this)
         AndroidPlatformBridge.setCurrentActivity(this)
+        AndroidPlatformBridge.registerPermissionRequester { perms ->
+            permissionLauncher.launch(perms)
+        }
         pendingVideoLink = ExternalVideoLink.fromIntent(intent)
         val container = (application as BiliCoApplication).container
         requestedOrientation = if (container.settings.allowLandscape.value) {
@@ -141,6 +151,9 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         AndroidPlatformBridge.setCurrentActivity(this)
+        AndroidPlatformBridge.registerPermissionRequester { perms ->
+            permissionLauncher.launch(perms)
+        }
         voteHighRefreshRate()
     }
 
@@ -183,6 +196,7 @@ class MainActivity : ComponentActivity() {
     override fun onDestroy() {
         if (AndroidPlatformBridge.currentActivity() === this) {
             AndroidPlatformBridge.setCurrentActivity(null)
+            AndroidPlatformBridge.registerPermissionRequester(null)
         }
         removeOnPictureInPictureModeChangedListener(pipListener)
         runCatching { unregisterReceiver(playbackReceiver) }

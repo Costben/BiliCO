@@ -2,12 +2,17 @@ package erl.bilico.platform
 
 import android.app.Activity
 import android.content.Context
+import android.content.pm.PackageManager
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import android.webkit.CookieManager
+import androidx.core.content.ContextCompat
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import org.brotli.dec.BrotliInputStream
 import java.io.ByteArrayInputStream
@@ -33,6 +38,12 @@ object AndroidPlatformBridge {
     @Volatile
     private var activityRef: WeakReference<Activity>? = null
 
+    @Volatile
+    private var permissionRequester: ((Array<String>) -> Unit)? = null
+
+    private val permissionMutex = Mutex()
+    private var pendingPermissions: CompletableDeferred<Map<String, Boolean>>? = null
+
     fun init(context: Context) {
         appContext = context.applicationContext
     }
@@ -45,6 +56,43 @@ object AndroidPlatformBridge {
     }
 
     fun currentActivity(): Activity? = activityRef?.get()?.takeUnless { it.isFinishing || it.isDestroyed }
+
+    fun registerPermissionRequester(requester: ((Array<String>) -> Unit)?) {
+        permissionRequester = requester
+    }
+
+    fun onPermissionsResult(result: Map<String, Boolean>) {
+        pendingPermissions?.complete(result)
+        pendingPermissions = null
+    }
+
+    suspend fun ensurePermissions(permissions: List<String>): Boolean {
+        val ctx = appContext ?: return false
+        val missing = permissions.filter {
+            ContextCompat.checkSelfPermission(ctx, it) != PackageManager.PERMISSION_GRANTED
+        }
+        if (missing.isEmpty()) return true
+        val requester = permissionRequester ?: return false
+        return permissionMutex.withLock {
+            val stillMissing = permissions.filter {
+                ContextCompat.checkSelfPermission(ctx, it) != PackageManager.PERMISSION_GRANTED
+            }
+            if (stillMissing.isEmpty()) return@withLock true
+            val deferred = CompletableDeferred<Map<String, Boolean>>()
+            pendingPermissions = deferred
+            try {
+                Handler(Looper.getMainLooper()).post { requester(stillMissing.toTypedArray()) }
+                val granted = deferred.await()
+                stillMissing.all { granted[it] == true } || permissions.all {
+                    ContextCompat.checkSelfPermission(ctx, it) == PackageManager.PERMISSION_GRANTED
+                }
+            } finally {
+                if (pendingPermissions === deferred) {
+                    pendingPermissions = null
+                }
+            }
+        }
+    }
 }
 
 actual val ioDispatcher: CoroutineDispatcher = Dispatchers.IO

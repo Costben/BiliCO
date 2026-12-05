@@ -1,10 +1,13 @@
 package erl.bilico.feature.cast
 
+import android.Manifest
+import android.os.Build
 import erl.bilico.data.network.BiliClient
 import erl.bilico.data.repository.CdnOption
 import erl.bilico.data.repository.PgcRepository
 import erl.bilico.data.repository.VideoRepository
 import erl.bilico.data.settings.SettingsRepository
+import erl.bilico.platform.AndroidPlatformBridge
 import erl.bilico.platform.PlatformContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -29,6 +32,7 @@ actual class DlnaCastController actual constructor(
     private val settings: SettingsRepository,
 ) {
     actual val isSupported: Boolean = true
+    private val appContext = context.androidContext.applicationContext
 
     private val dlnaHttp = OkHttpClient.Builder()
         .connectTimeout(5, TimeUnit.SECONDS)
@@ -45,8 +49,11 @@ actual class DlnaCastController actual constructor(
         .followSslRedirects(true)
         .build()
 
-    private val discovery = DlnaDiscovery(context.androidContext, dlnaHttp)
-    private val soap = DlnaSoapClient(dlnaHttp)
+    private val discovery = DlnaDiscovery(appContext, dlnaHttp)
+    private val soap = DlnaSoapClient(
+        http = dlnaHttp,
+        socketFactoryProvider = { DlnaDiscovery.findLanNetwork(appContext)?.socketFactory },
+    )
     private val proxy = CastProxyServer(mediaHttp)
 
     private val _state = MutableStateFlow(CastUiState())
@@ -61,6 +68,15 @@ actual class DlnaCastController actual constructor(
         _state.update { it.copy(scanning = true, error = null) }
         scanJob = scope.launch {
             try {
+                if (!ensureLocalNetworkPermission()) {
+                    _state.update {
+                        it.copy(
+                            scanning = false,
+                            error = "需要开启「本地网络」权限后才能搜索并连接局域网投屏设备",
+                        )
+                    }
+                    return@launch
+                }
                 val list = discovery.discover()
                 _state.update { it.copy(scanning = false, devices = list) }
             } catch (e: CancellationException) {
@@ -87,7 +103,11 @@ actual class DlnaCastController actual constructor(
                     castingTitle = request.title,
                 )
             }
-            val resolvedStreamResult = resolveStreamUrl(request)
+            val resolvedStreamResult = if (ensureLocalNetworkPermission()) {
+                resolveStreamUrl(request)
+            } else {
+                Result.failure(IllegalStateException("需要开启「本地网络」权限后才能投屏"))
+            }
             resolvedStreamResult.fold(
                 onSuccess = { upstream ->
                     val playUrl = if (_state.value.useProxy) {
@@ -116,18 +136,30 @@ actual class DlnaCastController actual constructor(
                     soap.setAvTransportUri(device, playUrl, request.title)
                         .onSuccess {
                             soap.play(device)
-                            if (request.initialPositionMs > 3000L) {
-                                delay(400)
-                                soap.seek(device, request.initialPositionMs)
-                            }
-                            _state.update {
-                                it.copy(
-                                    isBusy = false,
-                                    isPlaying = true,
-                                    positionMs = request.initialPositionMs,
-                                )
-                            }
-                            startPositionPolling(device)
+                                .onSuccess {
+                                    if (request.initialPositionMs > 3000L) {
+                                        delay(400)
+                                        soap.seek(device, request.initialPositionMs)
+                                    }
+                                    _state.update {
+                                        it.copy(
+                                            isBusy = false,
+                                            isPlaying = true,
+                                            positionMs = request.initialPositionMs,
+                                        )
+                                    }
+                                    startPositionPolling(device)
+                                }
+                                .onFailure { err ->
+                                    if (err is CancellationException) throw err
+                                    _state.update {
+                                        it.copy(
+                                            isBusy = false,
+                                            isPlaying = false,
+                                            error = err.message ?: "投屏启动失败",
+                                        )
+                                    }
+                                }
                         }
                         .onFailure { err ->
                             if (err is CancellationException) throw err
@@ -201,6 +233,11 @@ actual class DlnaCastController actual constructor(
         if (device != null) {
             scope.launch { soap.stop(device) }
         }
+    }
+
+    private suspend fun ensureLocalNetworkPermission(): Boolean {
+        if (Build.VERSION.SDK_INT < 37) return true
+        return AndroidPlatformBridge.ensurePermissions(listOf(Manifest.permission.ACCESS_LOCAL_NETWORK))
     }
 
     private suspend fun resolveStreamUrl(request: CastMediaRequest): Result<String> {

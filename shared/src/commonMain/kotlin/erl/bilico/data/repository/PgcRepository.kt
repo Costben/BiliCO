@@ -176,9 +176,11 @@ class PgcRepository(
                 put("fourk", "1")
             }
             val signed = if (keys != null) WbiUtils.sign(params, keys.first, keys.second) else params
-            val raw = runCatching { api.pgcPlayUrl(signed) }.getOrNull()
-                ?: api.pgcPlayUrlLegacy(signed)
-            val data = parsePlayUrl(raw)
+            val primaryData = runCatching { api.pgcPlayUrl(signed) }
+                .getOrNull()
+                ?.let(::parsePlayUrl)
+                ?.takeIf { !it.durl.isNullOrEmpty() }
+            val data = primaryData ?: parsePlayUrl(api.pgcPlayUrlLegacy(signed))
             val segment = data.durl?.firstOrNull() ?: error("未拿到可投屏的番剧流")
             PlaybackCdn.candidates(listOf(segment.url) + segment.backupUrl.orEmpty(), cdn)
                 .firstOrNull()

@@ -240,7 +240,7 @@ class VideoRepository(
             )
             val signed = WbiUtils.sign(params, keys.first, keys.second)
             val data = runCatching { api.playUrl(signed) }.getOrNull()
-                ?.takeIf { it.code == 0 }?.data
+                ?.takeIf { it.code == 0 && !it.data?.durl.isNullOrEmpty() }?.data
                 ?: api.playUrlLegacy(
                     mapOf(
                         "bvid" to bvid,

@@ -10,27 +10,55 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.util.Locale
 
+import javax.net.SocketFactory
+
 internal class DlnaSoapClient(
     private val http: OkHttpClient,
+    private val socketFactoryProvider: () -> SocketFactory? = { null },
 ) {
     suspend fun setAvTransportUri(
         device: DlnaDevice,
         uri: String,
         title: String,
-    ): Result<Unit> = soapCall(
-        controlUrl = device.avTransportControlUrl,
-        action = "SetAVTransportURI",
-        body = buildString {
-            val escapedUri = escapeXml(uri)
-            val escapedTitle = escapeXml(title.ifBlank { "BiliCO Video" })
-            val didl = """<DIDL-Lite xmlns="urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:upnp="urn:schemas-upnp-org:metadata-1-0/upnp/"><item id="0" parentID="-1" restricted="1"><dc:title>$escapedTitle</dc:title><upnp:class>object.item.videoItem</upnp:class><res protocolInfo="http-get:*:video/mp4:*">$escapedUri</res></item></DIDL-Lite>"""
-            append("<u:SetAVTransportURI xmlns:u=\"$AV_TRANSPORT_SERVICE\">")
-            append("<InstanceID>0</InstanceID>")
-            append("<CurrentURI>$escapedUri</CurrentURI>")
-            append("<CurrentURIMetaData>${escapeXml(didl)}</CurrentURIMetaData>")
-            append("</u:SetAVTransportURI>")
-        },
-    ).map { }
+    ): Result<Unit> {
+        val escapedUri = escapeXml(uri)
+        val escapedTitle = escapeXml(title.ifBlank { "BiliCO Video" })
+        val mime = inferMimeType(uri)
+        val didl = """<DIDL-Lite xmlns="urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:upnp="urn:schemas-upnp-org:metadata-1-0/upnp/"><item id="0" parentID="-1" restricted="1"><dc:title>$escapedTitle</dc:title><upnp:class>object.item.videoItem</upnp:class><res protocolInfo="http-get:*:$mime:*">$escapedUri</res></item></DIDL-Lite>"""
+        val withMeta = soapCall(
+            controlUrl = device.avTransportControlUrl,
+            action = "SetAVTransportURI",
+            body = buildString {
+                append("<u:SetAVTransportURI xmlns:u=\"$AV_TRANSPORT_SERVICE\">")
+                append("<InstanceID>0</InstanceID>")
+                append("<CurrentURI>$escapedUri</CurrentURI>")
+                append("<CurrentURIMetaData>${escapeXml(didl)}</CurrentURIMetaData>")
+                append("</u:SetAVTransportURI>")
+            },
+        )
+        if (withMeta.isSuccess) return Result.success(Unit)
+        // 部分电视接收端不接受 DIDL-Lite 元数据，空元数据再兜底一次。
+        return soapCall(
+            controlUrl = device.avTransportControlUrl,
+            action = "SetAVTransportURI",
+            body = buildString {
+                append("<u:SetAVTransportURI xmlns:u=\"$AV_TRANSPORT_SERVICE\">")
+                append("<InstanceID>0</InstanceID>")
+                append("<CurrentURI>$escapedUri</CurrentURI>")
+                append("<CurrentURIMetaData></CurrentURIMetaData>")
+                append("</u:SetAVTransportURI>")
+            },
+        ).map { }
+    }
+
+    private fun inferMimeType(uri: String): String {
+        val path = uri.substringBefore('?').lowercase()
+        return when {
+            path.endsWith(".flv") -> "video/x-flv"
+            path.endsWith(".m3u8") -> "application/vnd.apple.mpegurl"
+            else -> "video/mp4"
+        }
+    }
 
     suspend fun play(device: DlnaDevice): Result<Unit> = soapCall(
         controlUrl = device.avTransportControlUrl,
@@ -89,7 +117,10 @@ internal class DlnaSoapClient(
             .header("SOAPACTION", "\"$AV_TRANSPORT_SERVICE#$action\"")
             .post(envelope.toRequestBody(XML_MEDIA_TYPE))
             .build()
-        val call = http.newCall(request)
+        val client = socketFactoryProvider()?.let { sf ->
+            http.newBuilder().socketFactory(sf).build()
+        } ?: http
+        val call = client.newCall(request)
         val cancelHandle = coroutineContext.job.invokeOnCompletion { cause ->
             if (cause is CancellationException) call.cancel()
         }
