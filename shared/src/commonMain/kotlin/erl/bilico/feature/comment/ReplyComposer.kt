@@ -6,13 +6,14 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -28,12 +29,16 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.input.TransformedText
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
@@ -43,11 +48,14 @@ import erl.bilico.data.model.Comment
 import erl.bilico.data.model.CommentEmote
 import erl.bilico.data.model.CommentEmotePackage
 import erl.bilico.ui.BlurEffectsEnabled
-import erl.bilico.ui.components.COUISmoothCapsuleShape
+import erl.bilico.ui.components.CouiMessageInputAction
+import erl.bilico.ui.components.EmojiIcon
 import erl.bilico.ui.components.EmptyState
 import erl.bilico.ui.components.ErrorState
-import erl.bilico.ui.components.inputCapsuleGlass
+import erl.bilico.ui.components.MessageInputBar
+import erl.bilico.ui.components.MessageSendFilledIcon
 import io.github.suqi8.coui.kmp.basic.CircularProgressIndicator
+import io.github.suqi8.coui.kmp.basic.Icon
 import io.github.suqi8.coui.kmp.basic.LocalToolbarBackdropBlurFraction
 import io.github.suqi8.coui.kmp.basic.LocalTransitionFastGlass
 import io.github.suqi8.coui.kmp.basic.Text
@@ -56,6 +64,9 @@ import io.github.suqi8.coui.kmp.blur.LocalBackdrop
 import io.github.suqi8.coui.kmp.blur.ProgressiveBlur
 import io.github.suqi8.coui.kmp.blur.isBlurEnabled
 import io.github.suqi8.coui.kmp.blur.progressiveTextureBlur
+import io.github.suqi8.coui.kmp.icon.COUIIcons
+import io.github.suqi8.coui.kmp.icon.extended.Close
+import io.github.suqi8.coui.kmp.icon.extended.Photos
 import io.github.suqi8.coui.kmp.theme.COUITheme
 
 private const val TOP_BAR_ENGINE_SIGMA_SCALE = 0.45f
@@ -97,42 +108,34 @@ internal fun ReplyComposer(
         keyboard?.show()
     }
 
+    val hasPictures = pictures.isNotEmpty()
+    val emoteSlotSize = 19.sp
+    val parsedEmotes = remember(draft.text, emotes, emoteSlotSize) {
+        parseEmoteTransform(draft.text, emotes, emoteSlotSize)
+    }
+    val emoteTransformation = remember(emotes, emoteSlotSize) {
+        VisualTransformation { annotated ->
+            val result = parseEmoteTransform(annotated.text, emotes, emoteSlotSize)
+            TransformedText(result.transformed, result.offsetMapping)
+        }
+    }
+    val emotePainter = rememberVectorPainter(EmojiIcon)
+    val photoPainter = rememberVectorPainter(COUIIcons.Photos)
+    val sendPainter = rememberVectorPainter(MessageSendFilledIcon)
+    val scheme = COUITheme.colorScheme
+    val submitReply: () -> Unit = {
+        if (draft.text.isNotBlank() && !isSending) {
+            keyboard?.hide()
+            onSend()
+        }
+    }
+
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(top = 8.dp),
+            .padding(top = if (hasPictures) 8.dp else 0.dp),
     ) {
-        replyTarget?.let { target ->
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp)
-                    .inputCapsuleGlass(backdrop = backdrop, isDark = isDark, cornerRadius = null)
-                    .clip(COUISmoothCapsuleShape(null))
-                    .padding(horizontal = 12.dp, vertical = 5.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = "正在回复 @${target.userName}",
-                    style = COUITheme.textStyles.footnote2,
-                    color = COUITheme.colorScheme.primary,
-                    modifier = Modifier.weight(1f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = "取消",
-                    style = COUITheme.textStyles.footnote2,
-                    color = COUITheme.colorScheme.onSurfaceSecondary,
-                    modifier = Modifier
-                        .clickable(onClick = onClearReplyTarget)
-                        .padding(horizontal = 6.dp, vertical = 2.dp),
-                )
-            }
-            Spacer(Modifier.height(6.dp))
-        }
-
-        if (pictures.isNotEmpty()) {
+        if (hasPictures) {
             PickedPicturesRow(
                 pictures = pictures,
                 onRemove = onRemovePicture,
@@ -140,35 +143,61 @@ internal fun ReplyComposer(
             )
         }
 
-        CapsuleComposerBar(
+        MessageInputBar(
             value = draft,
-            onValueChange = onDraftChange,
-            emotes = emotes,
-            placeholder = if (replyTarget != null) {
-                "回复 @${replyTarget.userName} :"
+            onValueChange = { next ->
+                onDraftChange(deleteWholeEmoteOnBackspace(draft, next, emotes))
+            },
+            onSubmit = submitReply,
+            dark = isDark,
+            backdrop = backdrop,
+            surfaceColor = panelBackground,
+            surfacePadding = PaddingValues(
+                start = 12.dp,
+                top = if (hasPictures) 6.dp else 24.dp,
+                end = 12.dp,
+                bottom = if (emotePanelOpen) 8.dp else bottomPadding,
+            ),
+            placeholder = "发一条友善的评论",
+            header = replyTarget?.let { target ->
+                {
+                    ReplyTargetInlineHeader(
+                        userName = target.userName,
+                        onClear = onClearReplyTarget,
+                    )
+                }
+            },
+            trailingActions = listOf(
+                CouiMessageInputAction(
+                    icon = emotePainter,
+                    contentDescription = "表情",
+                    onClick = onToggleEmote,
+                    tint = if (emotePanelOpen) scheme.primary else null,
+                ),
+                CouiMessageInputAction(
+                    icon = photoPainter,
+                    contentDescription = "图片",
+                    onClick = onPickImage,
+                ),
+            ),
+            primaryAction = if (draft.text.isNotEmpty()) {
+                CouiMessageInputAction(
+                    icon = sendPainter,
+                    contentDescription = "发送",
+                    onClick = submitReply,
+                    enabled = draft.text.isNotBlank() && !isSending,
+                )
             } else {
-                "发一条友善的评论"
+                null
             },
-            onSend = {
-                keyboard?.hide()
-                onSend()
-            },
-            sendEnabled = draft.text.isNotBlank(),
-            isSending = isSending,
-            emotePanelOpen = emotePanelOpen,
-            onToggleEmote = onToggleEmote,
-            onPickImage = onPickImage,
             focusRequester = focusRequester,
             interactionSource = interactionSource,
-            backdrop = backdrop,
-            modifier = Modifier.padding(horizontal = 12.dp),
+            visualTransformation = emoteTransformation,
+            offsetMapping = parsedEmotes.offsetMapping,
+            textOverlay = { layout ->
+                EmoteInlineOverlay(parsed = parsedEmotes, layout = layout)
+            },
         )
-
-        if (emotePanelOpen) {
-            Spacer(Modifier.height(8.dp))
-        } else {
-            Spacer(Modifier.height(bottomPadding))
-        }
 
         InlineEmoteDrawer(
             visible = emotePanelOpen,
@@ -180,6 +209,57 @@ internal fun ReplyComposer(
             onPick = onPickEmote,
             bottomPadding = bottomPadding,
         )
+    }
+}
+
+@Composable
+private fun ReplyTargetInlineHeader(
+    userName: String,
+    onClear: () -> Unit,
+) {
+    val scheme = COUITheme.colorScheme
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 16.dp, top = 9.dp, end = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(
+            modifier = Modifier.weight(1f),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = "回复 ",
+                style = COUITheme.textStyles.footnote2,
+                color = scheme.onSurfaceSecondary,
+                maxLines = 1,
+            )
+            Text(
+                text = "@$userName",
+                style = COUITheme.textStyles.footnote2,
+                fontWeight = FontWeight.SemiBold,
+                color = scheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Box(
+            modifier = Modifier
+                .size(24.dp)
+                .clip(CircleShape)
+                .clickable(
+                    role = Role.Button,
+                    onClick = onClear,
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = COUIIcons.Close,
+                contentDescription = "取消回复",
+                modifier = Modifier.size(14.dp),
+                tint = scheme.onSurfaceSecondary,
+            )
+        }
     }
 }
 

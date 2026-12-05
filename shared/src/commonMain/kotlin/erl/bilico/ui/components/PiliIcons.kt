@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.addPathNodes
@@ -165,6 +166,30 @@ internal val FullscreenExitIcon: ImageVector by lazy {
         path = "M2.2,17.6h4.2v4.2h2.8v-7H2.2v2.8zM6.4,6.4H2.2v2.8h7V2.2H6.4v4.2z" +
             "M14.8,21.8h2.8v-4.2h4.2v-2.8h-7v7zM17.6,6.4V2.2h-2.8v7h7V6.4h-4.2z",
     )
+}
+
+internal val MessageSendFilledIcon: ImageVector by lazy {
+    ImageVector.Builder(
+        name = "MessageSendFilled",
+        defaultWidth = 24.dp,
+        defaultHeight = 24.dp,
+        viewportWidth = 24f,
+        viewportHeight = 24f,
+    ).apply {
+        addPath(
+            pathData = addPathNodes(
+                "M12,1C18.075,1 23,5.925 23,12C23,18.075 18.075,23 12,23C5.925,23 1,18.075 1,12" +
+                    "C1,5.925 5.925,1 12,1ZM12.273,6.57C11.999,6.57 11.735,6.684 11.546,6.884" +
+                    "L7.88,10.764C7.501,11.165 7.519,11.797 7.92,12.177C8.321,12.556 8.954,12.538 " +
+                    "9.333,12.137L11.273,10.083V16.37C11.273,16.922 11.721,17.37 12.273,17.37" +
+                    "C12.826,17.37 13.273,16.922 13.273,16.37V10.084L15.213,12.137" +
+                    "C15.592,12.538 16.226,12.556 16.627,12.177C17.028,11.797 17.046,11.165 " +
+                    "16.667,10.764L13,6.884C12.811,6.684 12.548,6.57 12.273,6.57Z",
+            ),
+            pathFillType = PathFillType.EvenOdd,
+            fill = SolidColor(Color.Black),
+        )
+    }.build()
 }
 
 private fun icon(name: String, path: String, scale: Float = 1f): ImageVector =

@@ -130,7 +130,7 @@ private val ChipTabRimStopsDark: Array<Pair<Float, Float>> = arrayOf(
 )
 
 /** 绘制与 COUI 选中态 `ChipTab` 一致的上下高光边缘、侧边微阴影及底部光晕。 */
-private fun DrawScope.drawChipTabCheckedRim(silhouette: Path, isDark: Boolean) {
+internal fun DrawScope.drawChipTabCheckedRim(silhouette: Path, isDark: Boolean) {
     val width = size.width
     val height = size.height
     if (width <= 0f || height <= 0f) return

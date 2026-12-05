@@ -314,30 +314,45 @@ internal fun ComposerEmoteTextField(
                     .matchParentSize()
                     .padding(horizontal = insideMargin.width, vertical = insideMargin.height),
             ) {
-                parsed.spans.forEach { span ->
-                    if (span.transOffset in 0 until layout.layoutInput.text.length) {
-                        val box = layout.getBoundingBox(span.transOffset)
-                        val slotW = (box.right - box.left).coerceAtLeast(1f)
-                        val slotH = (box.bottom - box.top).coerceAtLeast(1f)
-                        val iconPx = (minOf(slotW, slotH) * 0.92f).roundToInt().coerceAtLeast(1)
-                        val offsetX = (box.left + (slotW - iconPx) / 2f).roundToInt()
-                        val offsetY = (box.top + (slotH - iconPx) / 2f).roundToInt()
-                        val iconDp = with(density) { iconPx.toDp() }
-                        val thumbPx = (iconPx * 1.5f).roundToInt().coerceAtLeast(32)
-                        val imgUrl = remember(span.url, thumbPx) {
-                            Formatters.sizedImageUrl(span.url, thumbPx, thumbPx)
-                        }
-                        AsyncImage(
-                            model = imgUrl,
-                            contentDescription = span.label,
-                            modifier = Modifier
-                                .offset { IntOffset(offsetX, offsetY) }
-                                .size(iconDp),
-                            contentScale = ContentScale.Fit,
-                        )
-                    }
-                }
+                EmoteInlineOverlay(parsed = parsed, layout = layout)
             }
+        }
+    }
+}
+
+@Composable
+internal fun EmoteInlineOverlay(
+    parsed: EmoteTransformResult,
+    layout: TextLayoutResult?,
+) {
+    if (parsed.spans.isEmpty() ||
+        layout == null ||
+        layout.layoutInput.text.text != parsed.transformed.text
+    ) {
+        return
+    }
+    val density = LocalDensity.current
+    parsed.spans.forEach { span ->
+        if (span.transOffset in 0 until layout.layoutInput.text.length) {
+            val box = layout.getBoundingBox(span.transOffset)
+            val slotW = (box.right - box.left).coerceAtLeast(1f)
+            val slotH = (box.bottom - box.top).coerceAtLeast(1f)
+            val iconPx = (minOf(slotW, slotH) * 0.92f).roundToInt().coerceAtLeast(1)
+            val offsetX = (box.left + (slotW - iconPx) / 2f).roundToInt()
+            val offsetY = (box.top + (slotH - iconPx) / 2f).roundToInt()
+            val iconDp = with(density) { iconPx.toDp() }
+            val thumbPx = (iconPx * 1.5f).roundToInt().coerceAtLeast(32)
+            val imgUrl = remember(span.url, thumbPx) {
+                Formatters.sizedImageUrl(span.url, thumbPx, thumbPx)
+            }
+            AsyncImage(
+                model = imgUrl,
+                contentDescription = span.label,
+                modifier = Modifier
+                    .offset { IntOffset(offsetX, offsetY) }
+                    .size(iconDp),
+                contentScale = ContentScale.Fit,
+            )
         }
     }
 }
