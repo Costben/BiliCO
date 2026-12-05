@@ -201,9 +201,10 @@ internal fun BoxScope.VideoPlayerSlot(
             }
         },
         autoNextOverlay = { bottomPad, endPad ->
-            if (showAutoNextInPlayer && autoNextController != null) {
+            if (autoNextController != null) {
                 AutoNextRecommendOverlay(
                     video = autoNextController.target,
+                    visible = showAutoNextInPlayer,
                     remainingSeconds = autoNextController.remainingSeconds,
                     totalSeconds = autoNextController.totalSeconds,
                     fullscreen = fullscreen,

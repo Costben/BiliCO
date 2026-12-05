@@ -3,6 +3,7 @@ package erl.bilico.feature.video
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -27,6 +28,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -149,9 +151,11 @@ internal fun rememberAutoNextRecommendController(
 internal fun BoxScope.PortraitCollapsedAutoNextOverlay(
     controller: AutoNextRecommendController,
     nav: NavState,
+    visible: Boolean = true,
 ) {
     AutoNextRecommendOverlay(
         video = controller.target,
+        visible = visible,
         remainingSeconds = controller.remainingSeconds,
         totalSeconds = controller.totalSeconds,
         fullscreen = false,
@@ -175,24 +179,37 @@ internal fun BoxScope.AutoNextRecommendOverlay(
     onPlayNow: () -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    visible: Boolean = true,
 ) {
     val animatedBottom by animateDpAsState(
         targetValue = bottomPad,
         animationSpec = tween(durationMillis = 200, easing = ColorOSMoveEase),
         label = "autoNextBottomPad",
     )
+    val shouldShow = visible && video != null
+    var retainedVideo by remember { mutableStateOf(video) }
+    val visibilityState = remember { MutableTransitionState(shouldShow) }
+    visibilityState.targetState = shouldShow
+    SideEffect {
+        if (video != null) {
+            retainedVideo = video
+        } else if (visibilityState.isIdle && !visibilityState.currentState) {
+            retainedVideo = null
+        }
+    }
     AnimatedVisibility(
-        visible = video != null,
-        enter = fadeIn(tween(200, easing = ColorOSMoveEase)) +
-            slideInVertically(tween(200, easing = ColorOSMoveEase)) { it / 3 },
-        exit = fadeOut(tween(150)) + slideOutVertically(tween(150)) { it / 3 },
+        visibleState = visibilityState,
+        enter = fadeIn(tween(220, easing = ColorOSMoveEase)) +
+            slideInVertically(tween(220, easing = ColorOSMoveEase)) { it },
+        exit = fadeOut(tween(180, easing = ColorOSMoveEase)) +
+            slideOutVertically(tween(180, easing = ColorOSMoveEase)) { it },
         modifier = modifier
             .align(Alignment.BottomEnd)
             .padding(end = endPad, bottom = animatedBottom),
     ) {
-        if (video != null) {
+        retainedVideo?.let { activeVideo ->
             AutoNextRecommendCard(
-                video = video,
+                video = activeVideo,
                 remainingSeconds = remainingSeconds.coerceAtLeast(1),
                 totalSeconds = totalSeconds.coerceIn(
                     AutoNextPreferences.MIN_COUNTDOWN_SECONDS,

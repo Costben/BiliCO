@@ -604,9 +604,11 @@ fun VideoScreen(
                     modifier = Modifier.navigationBarsPadding(),
                 )
             }
-            if (!fullscreen && playbackEntry?.collapsedBarVisible == true) {
-                PortraitCollapsedAutoNextOverlay(autoNextController, nav)
-            }
+            PortraitCollapsedAutoNextOverlay(
+                controller = autoNextController,
+                nav = nav,
+                visible = !fullscreen && playbackEntry?.collapsedBarVisible == true,
+            )
         },
         portraitCollapsedBar = {
             VideoCollapsedBarSlot(
