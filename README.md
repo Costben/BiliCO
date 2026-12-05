@@ -12,7 +12,7 @@ Kotlin · Jetpack Compose · COUI
 ![Android](https://img.shields.io/badge/Android-8.0%2B%20(API%2026)-3DDC84?style=flat-square&logo=android&logoColor=white)
 ![Kotlin](https://img.shields.io/badge/Kotlin-2.4.0-7F52FF?style=flat-square&logo=kotlin&logoColor=white)
 ![UI](https://img.shields.io/badge/UI-COUI%2017-111111?style=flat-square)
-[![Telegram](https://img.shields.io/badge/Telegram-%E8%AE%A8%E8%AE%BA%E7%BE%A4-26A5E4?style=flat-square&logo=telegram&logoColor=white)](https://t.me/coui_unofficial)
+[![Telegram](https://img.shields.io/badge/Telegram-Group-26A5E4?style=flat-square&logo=telegram&logoColor=white)](https://t.me/coui_unofficial)
 
 [功能一览](#-功能一览) · [下载体验](#-下载体验) · [交流与反馈](#-交流与反馈) · [本地构建](#-本地构建) · [致谢](#-致谢)
 
