@@ -12,8 +12,9 @@ Kotlin · Jetpack Compose · COUI
 ![Android](https://img.shields.io/badge/Android-8.0%2B%20(API%2026)-3DDC84?style=flat-square&logo=android&logoColor=white)
 ![Kotlin](https://img.shields.io/badge/Kotlin-2.4.0-7F52FF?style=flat-square&logo=kotlin&logoColor=white)
 ![UI](https://img.shields.io/badge/UI-COUI%2017-111111?style=flat-square)
+[![Telegram](https://img.shields.io/badge/Telegram-%E8%AE%A8%E8%AE%BA%E7%BE%A4-26A5E4?style=flat-square&logo=telegram&logoColor=white)](https://t.me/coui_unofficial)
 
-[功能一览](#-功能一览) · [下载体验](#-下载体验) · [本地构建](#-本地构建) · [致谢](#-致谢)
+[功能一览](#-功能一览) · [下载体验](#-下载体验) · [交流与反馈](#-交流与反馈) · [本地构建](#-本地构建) · [致谢](#-致谢)
 
 </div>
 
@@ -36,6 +37,10 @@ Kotlin · Jetpack Compose · COUI
 ## 📦 下载体验
 
 前往 [Releases](https://github.com/Costben/BiliCO/releases) 下载最新 APK 安装即可。应用内「设置 → 检查更新」也支持直接检测新版与预发布版本并完成下载安装。
+
+## 💬 交流与反馈
+
+使用问题、功能建议与版本讨论都可以到 Telegram 讨论群：**https://t.me/coui_unofficial**
 
 ## 🛠️ 本地构建
 
