@@ -330,3 +330,85 @@ internal fun roundedRectPath(x: Float, y: Float, w: Float, h: Float, r: Float): 
 
 internal const val UNIFIED_STROKE_WIDTH = 1.8f
 internal const val SECONDARY_ALPHA = 0.38f
+
+// ---------- 设置一级页面 ColorOS 17 双色负空间入口图标（补齐 coui-icons 未覆盖项） ----------
+
+/** 设置·播放器：柔透圆角屏幕 + 实心圆角播放三角。 */
+internal val SettingsPlayerIcon: ImageVector by lazy {
+    val screen = roundedRectPath(2.4f, 4.2f, 19.2f, 15.6f, 4.4f)
+    val play = "M9.75,9.05C9.75,8.28 10.6,7.82 11.24,8.22L16.1,11.17" +
+        "C16.72,11.55 16.72,12.45 16.1,12.83L11.24,15.78C10.6,16.18 9.75,15.72 9.75,14.95V9.05Z"
+    dualToneVector(
+        name = "SettingsPlayer",
+        layers = listOf(
+            VectorLayer(path = screen + play, alpha = SECONDARY_ALPHA, evenOdd = true),
+            VectorLayer(path = play),
+        ),
+    )
+}
+
+/** 设置·弹幕：柔透圆润气泡 + 两条错位实心胶囊弹幕条纹。 */
+internal val SettingsDanmakuIcon: ImageVector by lazy {
+    val bubble = "M12,3.4C6.7,3.4 2.5,7.05 2.5,11.55C2.5,13.85 3.6,15.92 5.4,17.4" +
+        "L4.7,20.3C4.52,21.02 5.25,21.62 5.92,21.28L9.2,19.58C10.1,19.72 11.04,19.8 12,19.8" +
+        "C17.3,19.8 21.5,16.1 21.5,11.55C21.5,7.05 17.3,3.4 12,3.4Z"
+    val bars = roundedRectPath(7.0f, 8.5f, 10.0f, 2.1f, 1.05f) +
+        roundedRectPath(7.0f, 12.6f, 6.8f, 2.1f, 1.05f)
+    dualToneVector(
+        name = "SettingsDanmaku",
+        layers = listOf(
+            VectorLayer(path = bubble + bars, alpha = SECONDARY_ALPHA, evenOdd = true),
+            VectorLayer(path = bars),
+        ),
+    )
+}
+
+/** 设置·空降助手：柔透圆角方框 + 实心跳过片段双形。 */
+internal val SettingsSponsorIcon: ImageVector by lazy {
+    val box = roundedRectPath(2.8f, 4.0f, 18.4f, 16.0f, 4.6f)
+    val skip = "M6.8,8.55C6.8,7.92 7.52,7.55 8.05,7.9L12.75,11.15" +
+        "C13.22,11.48 13.22,12.18 12.75,12.51L8.05,15.76C7.52,16.11 6.8,15.74 6.8,15.11V8.55Z" +
+        roundedRectPath(14.5f, 7.8f, 2.3f, 8.1f, 1.15f)
+    dualToneVector(
+        name = "SettingsSponsor",
+        layers = listOf(
+            VectorLayer(path = box + skip, alpha = SECONDARY_ALPHA, evenOdd = true),
+            VectorLayer(path = skip),
+        ),
+    )
+}
+
+/** 设置·内容过滤与屏蔽：柔透圆润盾牌 + 实心禁行斜圈。 */
+internal val SettingsBlockIcon: ImageVector by lazy {
+    val shield = "M12,2.7C12.45,2.7 12.9,2.82 13.35,3.02L18.55,5.15" +
+        "C19.58,5.58 20.2,6.52 20.2,7.65V12.35C20.2,16.55 16.95,19.45 12.9,21.15" +
+        "C12.32,21.39 11.68,21.39 11.1,21.15C7.05,19.45 3.8,16.55 3.8,12.35V7.65" +
+        "C3.8,6.52 4.42,5.58 5.45,5.15L10.65,3.02C11.1,2.82 11.55,2.7 12,2.7Z"
+    val outer = circlePath(12f, 11.8f, 4.45f)
+    val upperCut = "M10.715,9.313 A2.8,2.8 0 0,1 14.487,13.085 Z"
+    val lowerCut = "M13.285,14.287 A2.8,2.8 0 0,1 9.513,10.515 Z"
+    val forbid = outer + upperCut + lowerCut
+    dualToneVector(
+        name = "SettingsBlock",
+        layers = listOf(
+            VectorLayer(path = shield + forbid, alpha = SECONDARY_ALPHA, evenOdd = true),
+            VectorLayer(path = forbid, evenOdd = true),
+        ),
+    )
+}
+
+/** 设置·存储：柔透文件夹 + 实心双段存储容量条。 */
+internal val SettingsStorageIcon: ImageVector by lazy {
+    val folder = "M2.5,7.2C2.5,5.1 4.1,3.5 6.2,3.5H9.1C10.15,3.5 11.1,4.02 11.68,4.88" +
+        "L12.4,5.95H17.8C19.9,5.95 21.5,7.55 21.5,9.65V16.8C21.5,18.9 19.9,20.5 17.8,20.5" +
+        "H6.2C4.1,20.5 2.5,18.9 2.5,16.8V7.2Z"
+    val bars = roundedRectPath(6.5f, 10.5f, 11.0f, 2.2f, 1.1f) +
+        roundedRectPath(6.5f, 14.3f, 6.8f, 2.2f, 1.1f)
+    dualToneVector(
+        name = "SettingsStorage",
+        layers = listOf(
+            VectorLayer(path = folder + bars, alpha = SECONDARY_ALPHA, evenOdd = true),
+            VectorLayer(path = bars),
+        ),
+    )
+}

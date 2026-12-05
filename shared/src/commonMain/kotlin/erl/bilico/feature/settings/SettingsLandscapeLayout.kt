@@ -6,13 +6,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
@@ -30,12 +27,11 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import erl.bilico.platform.rememberHorizontalSafePadding
 import erl.bilico.ui.components.SectionTitle
+import erl.bilico.ui.components.ShortListOverscrollHost
 import erl.bilico.ui.components.navBottomPadding
 import erl.bilico.ui.glassBarContentTop
-import erl.bilico.ui.meEntryIconColor
 import io.github.suqi8.coui.kmp.basic.Card
 import io.github.suqi8.coui.kmp.basic.CardDefaults
-import io.github.suqi8.coui.kmp.basic.Icon
 import io.github.suqi8.coui.kmp.basic.Text
 import io.github.suqi8.coui.kmp.squircle.SquircleShape
 import io.github.suqi8.coui.kmp.theme.COUITheme
@@ -62,7 +58,7 @@ internal fun SettingsLandscapePane(
         groups.groupBy { it.headerGroupKey }.map { (key, list) ->
             SettingsPrimaryCategory(
                 key = key,
-                title = list.first().title,
+                title = list.first().group?.title ?: list.first().title,
                 group = list.first().group,
                 sections = list,
             )
@@ -81,13 +77,20 @@ internal fun SettingsLandscapePane(
     val scheme = COUITheme.colorScheme
 
     Row(modifier = modifier.fillMaxSize()) {
-        LazyColumn(
-            state = leftListState,
+        ShortListOverscrollHost(
+            listState = leftListState,
             modifier = Modifier
                 .weight(0.34f)
-                .fillMaxHeight()
-                .scrollEndHaptic()
-                .testTag("settings_landscape_primary_list"),
+                .fillMaxHeight(),
+        ) { listScrollEnabled ->
+            LazyColumn(
+                state = leftListState,
+                userScrollEnabled = listScrollEnabled,
+                overscrollEffect = null,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .scrollEndHaptic()
+                    .testTag("settings_landscape_primary_list"),
             contentPadding = PaddingValues(
                 start = 12.dp + safePadding.calculateLeftPadding(layoutDirection),
                 top = contentTop,
@@ -115,15 +118,6 @@ internal fun SettingsLandscapePane(
                                 .testTag("settings_category_${category.key}"),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            category.group?.let { meta ->
-                                Icon(
-                                    imageVector = meta.icon,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(20.dp),
-                                    tint = if (selected) scheme.primary else meEntryIconColor(meta.palette),
-                                )
-                                Spacer(Modifier.width(10.dp))
-                            }
                             Text(
                                 text = category.title,
                                 style = COUITheme.textStyles.body1,
@@ -137,14 +131,22 @@ internal fun SettingsLandscapePane(
                 }
             }
         }
+        }
 
-        LazyColumn(
-            state = rightListState,
+        ShortListOverscrollHost(
+            listState = rightListState,
             modifier = Modifier
                 .weight(0.66f)
-                .fillMaxHeight()
-                .scrollEndHaptic()
-                .testTag("settings_landscape_detail_list"),
+                .fillMaxHeight(),
+        ) { listScrollEnabled ->
+            LazyColumn(
+                state = rightListState,
+                userScrollEnabled = listScrollEnabled,
+                overscrollEffect = null,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .scrollEndHaptic()
+                    .testTag("settings_landscape_detail_list"),
             contentPadding = PaddingValues(
                 start = 6.dp,
                 top = contentTop,
@@ -155,9 +157,12 @@ internal fun SettingsLandscapePane(
         ) {
             val sections = activeCategory?.sections.orEmpty()
             sections.forEachIndexed { index, section ->
-                if (index == 0) {
+                if (index == 0 || sections.size > 1) {
                     item(key = "detail-title-${section.key}") {
-                        SectionTitle(text = section.title, topPadding = 4.dp)
+                        SectionTitle(
+                            text = section.title,
+                            topPadding = if (index == 0) 4.dp else 14.dp,
+                        )
                     }
                 }
                 item(key = "detail-card-${section.key}") {
@@ -167,6 +172,7 @@ internal fun SettingsLandscapePane(
                     )
                 }
             }
+        }
         }
     }
 }

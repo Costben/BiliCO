@@ -1,6 +1,9 @@
 package erl.bilico.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.rememberScrollableState
+import androidx.compose.foundation.gestures.scrollable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,8 +25,12 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
+import androidx.compose.foundation.rememberOverscrollEffect
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -60,6 +67,7 @@ import io.github.suqi8.coui.kmp.basic.AppBarBlurOverlayDefaults
 import io.github.suqi8.coui.kmp.blur.LayerBackdrop
 import io.github.suqi8.coui.kmp.blur.LocalBackdrop
 import io.github.suqi8.coui.kmp.blur.rememberLayerBackdrop
+import io.github.suqi8.coui.kmp.utils.overScrollVertical
 import io.github.suqi8.coui.kmp.utils.scrollEndHaptic
 
 /**
@@ -107,25 +115,29 @@ fun SecondaryPage(
                 .layerBackdropIf(BlurEffectsEnabled, backdrop)
                 .background(pageColor)
         ) {
-            val list: @Composable () -> Unit = {
-                val horizontalPadding = rememberSingleColumnHorizontalPadding()
-                val direction = LocalLayoutDirection.current
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .nestedScroll(scrollBehavior.nestedScrollConnection)
-                        .scrollEndHaptic(),
-                    contentPadding = PaddingValues(
-                        start = horizontalPadding.calculateLeftPadding(direction),
-                        top = contentTop,
-                        end = horizontalPadding.calculateRightPadding(direction),
-                        bottom = contentBottomPadding ?: defaultBottomPadding,
-                    ),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                    content = content,
-                )
-            }
+            val list: @Composable (userScrollEnabled: Boolean, useDefaultOverscroll: Boolean) -> Unit =
+                { userScrollEnabled, useDefaultOverscroll ->
+                    val horizontalPadding = rememberSingleColumnHorizontalPadding()
+                    val direction = LocalLayoutDirection.current
+                    val defaultOverscroll = if (useDefaultOverscroll) rememberOverscrollEffect() else null
+                    LazyColumn(
+                        state = listState,
+                        userScrollEnabled = userScrollEnabled,
+                        overscrollEffect = defaultOverscroll,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .nestedScroll(scrollBehavior.nestedScrollConnection)
+                            .scrollEndHaptic(),
+                        contentPadding = PaddingValues(
+                            start = horizontalPadding.calculateLeftPadding(direction),
+                            top = contentTop,
+                            end = horizontalPadding.calculateRightPadding(direction),
+                            bottom = contentBottomPadding ?: defaultBottomPadding,
+                        ),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        content = content,
+                    )
+                }
             if (onRefresh != null) {
                 FullPagePullToRefresh(
                     isRefreshing = refreshing == true,
@@ -135,10 +147,15 @@ fun SecondaryPage(
                     colors = fullPagePullToRefreshColors(backgroundColor = pageColor),
                     refreshTexts = FullPageRefreshTexts,
                     completeHoldDurationMillis = FullPageRefreshHoldMillis,
-                    content = list,
+                    content = { list(true, true) },
                 )
             } else {
-                list()
+                ShortListOverscrollHost(
+                    listState = listState,
+                    modifier = Modifier.fillMaxSize(),
+                ) { listScrollEnabled ->
+                    list(listScrollEnabled, false)
+                }
             }
         }
 
@@ -171,7 +188,30 @@ fun SecondaryPage(
     }
 }
 
-/** [SecondaryPage] 的双列版本：番剧、图集这类以封面为主的列表用它。 */
+@Composable
+fun ShortListOverscrollHost(
+    listState: LazyListState,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    content: @Composable (listScrollEnabled: Boolean) -> Unit,
+) {
+    val fallbackScrollState = rememberScrollableState { 0f }
+    val fitsInViewport by remember(listState, enabled) {
+        derivedStateOf { enabled && !listState.canScrollForward && !listState.canScrollBackward }
+    }
+    Box(
+        modifier = modifier
+            .overScrollVertical(nestedScrollToParent = false)
+            .scrollable(
+                state = fallbackScrollState,
+                orientation = Orientation.Vertical,
+                enabled = fitsInViewport,
+                overscrollEffect = null,
+            ),
+    ) {
+        content(!fitsInViewport)
+    }
+}
 @Composable
 fun SecondaryGridPage(
     title: String,

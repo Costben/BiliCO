@@ -42,6 +42,7 @@ import erl.bilico.feature.pgc.PgcScreen
 import erl.bilico.feature.search.SearchScreen
 import erl.bilico.feature.settings.AboutScreen
 import erl.bilico.feature.settings.BlockManagerScreen
+import erl.bilico.feature.settings.SettingsCategoryScreen
 import erl.bilico.feature.settings.SettingsScreen
 import erl.bilico.feature.settings.StatsOverlaySettingsScreen
 import erl.bilico.feature.settings.WideScreenSettingsScreen
@@ -312,6 +313,7 @@ private fun RouteContent(route: Route, nav: NavState, container: AppContainer) {
         Route.Downloads -> DownloadsScreen(container, nav)
         Route.Following -> FollowingScreen(container, nav)
         Route.Settings -> SettingsScreen(container, nav)
+        is Route.SettingsCategory -> SettingsCategoryScreen(container, nav, route.categoryKey)
         Route.StatsOverlaySettings -> StatsOverlaySettingsScreen(container, nav)
         Route.WideScreenSettings -> WideScreenSettingsScreen(container, nav)
         Route.BlockManager -> BlockManagerScreen(container, nav)

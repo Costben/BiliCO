@@ -14,7 +14,7 @@ import io.github.suqi8.coui.kmp.basic.DropdownEntry
 import io.github.suqi8.coui.kmp.basic.DropdownItem
 
 /** 设置页「播放器」分组条目，包含播放画质、后台/画中画、手势交互、顶栏/浮窗与自动连播。 */
-internal fun playerSettingsEntries(
+internal fun playerSettingsSections(
     quality: Int,
     cdnOption: String,
     lineSwitchHint: Boolean,
@@ -53,7 +53,7 @@ internal fun playerSettingsEntries(
     onPlayerConicLightChange: (Boolean) -> Unit,
     onAutoNextRecommendPopupChange: (Boolean) -> Unit,
     onAutoNextCountdownSecondsChange: (Int) -> Unit,
-): List<SettingsEntry> {
+): List<SettingsGroupSection> {
     val selectedQuality = DefaultQuality.fromId(quality)
     val qualitySummary = if (selectedQuality.needVip) {
         "需要大会员，无权限或片源不支持时自动降到可用最高画质"
@@ -67,7 +67,7 @@ internal fun playerSettingsEntries(
         yFraction = statsOverlayY,
         visibleCount = statsOverlayVisibleCount,
     )
-    return listOf(
+    val playbackEntries = listOf(
         SettingsEntry(
             id = "quality",
             title = "默认清晰度",
@@ -183,6 +183,8 @@ internal fun playerSettingsEntries(
                 cardListPosition = pos,
             )
         },
+    )
+    val gestureEntries = listOf(
         SettingsEntry(
             id = "auto_rotate",
             title = "自动横屏",
@@ -253,6 +255,8 @@ internal fun playerSettingsEntries(
                 cardListPosition = pos,
             )
         },
+    )
+    val uiEntries = listOf(
         SettingsEntry(
             id = "player_top_bar",
             title = "播放器顶栏",
@@ -339,6 +343,29 @@ internal fun playerSettingsEntries(
                 cardListPosition = pos,
             )
         },
+    )
+    return listOf(
+        SettingsGroupSection(
+            key = "player_playback",
+            title = "画质与播放",
+            entries = playbackEntries,
+            headerGroupKey = "player",
+            group = SettingsGroup.Player,
+        ),
+        SettingsGroupSection(
+            key = "player_gesture",
+            title = "横竖屏与手势",
+            entries = gestureEntries,
+            headerGroupKey = "player",
+            group = SettingsGroup.Player,
+        ),
+        SettingsGroupSection(
+            key = "player_ui",
+            title = "界面与连播",
+            entries = uiEntries,
+            headerGroupKey = "player",
+            group = SettingsGroup.Player,
+        ),
     )
 }
 

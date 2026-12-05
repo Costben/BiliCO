@@ -17,7 +17,7 @@ import erl.bilico.ui.accentColorSummary
 import io.github.suqi8.coui.kmp.theme.COUITheme
 
 /** 设置页「显示」分组条目，包含主题配色、信息流排版与页面返回动效。 */
-internal fun displaySettingsEntries(
+internal fun displaySettingsSections(
     darkMode: Int,
     allowLandscape: Boolean,
     landscapeAutoFullscreen: Boolean,
@@ -54,14 +54,14 @@ internal fun displaySettingsEntries(
     onReturnBounceChange: (Boolean) -> Unit,
     onPredictiveBackFollowChange: (Boolean) -> Unit,
     onPredictiveBackBackdropStyleChange: (PredictiveBackBackdropStyle) -> Unit,
-): List<SettingsEntry> {
+): List<SettingsGroupSection> {
     val accentSummary = accentColorSummary(accentColor)
     val wideScreenSummary = buildList {
         if (allowLandscape) add("非视频页面横屏")
         if (landscapeAutoFullscreen) add("横屏自动全屏")
         if (foldableMode) add("折叠屏模式")
     }.joinToString(" · ").ifEmpty { "全部关闭" }
-    return listOf(
+    val appearanceEntries = listOf(
         SettingsEntry(
             id = "dark",
             title = "深色模式",
@@ -145,6 +145,8 @@ internal fun displaySettingsEntries(
                 onSelectedIndexChange = onMeIconColorModeChange,
             )
         },
+    )
+    val feedEntries = listOf(
         SettingsEntry(
             id = "cover_aspect",
             title = "封面比例",
@@ -289,6 +291,8 @@ internal fun displaySettingsEntries(
                 cardListPosition = pos,
             )
         },
+    )
+    val motionEntries = listOf(
         SettingsEntry(
             id = "return_bounce",
             title = "返回动画回弹",
@@ -338,10 +342,33 @@ internal fun displaySettingsEntries(
             )
         },
     )
+    return listOf(
+        SettingsGroupSection(
+            key = "display_appearance",
+            title = "外观与主题",
+            entries = appearanceEntries,
+            headerGroupKey = "display",
+            group = SettingsGroup.Display,
+        ),
+        SettingsGroupSection(
+            key = "display_feed",
+            title = "首页与信息流",
+            entries = feedEntries,
+            headerGroupKey = "display",
+            group = SettingsGroup.Display,
+        ),
+        SettingsGroupSection(
+            key = "display_motion",
+            title = "返回与动效",
+            entries = motionEntries,
+            headerGroupKey = "display",
+            group = SettingsGroup.Display,
+        ),
+    )
 }
 
 /** 下标即存储值：0 跟随系统，1 浅色，2 深色。 */
-private val DARK_MODE_OPTIONS = listOf("跟随系统", "浅色", "深色")
+internal val DARK_MODE_OPTIONS = listOf("跟随系统", "浅色", "深色")
 /** 下标即存储值：0 默认色（ColorOS 17 彩色），1 黑白色，2 强调色。 */
 private val ME_ICON_COLOR_OPTIONS = listOf("默认色", "黑白色", "强调色")
 private val PREDICTIVE_BACK_BACKDROP_OPTIONS = PredictiveBackBackdropStyle.entries.map { it.label }

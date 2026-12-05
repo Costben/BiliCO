@@ -33,15 +33,18 @@ import androidx.compose.ui.unit.dp
 import erl.bilico.ui.AppBarSurface
 import erl.bilico.ui.rememberAppBarVeiledBackdrop
 import io.github.suqi8.coui.kmp.blur.LocalBackdrop
-import erl.bilico.ui.MeIconPalette
 import erl.bilico.ui.PinnedBarDensity
 import erl.bilico.ui.components.BackIconButton
 import erl.bilico.ui.components.EmptyState
 import erl.bilico.ui.components.PreferenceDivider
 import erl.bilico.ui.components.SearchClearButton
 import erl.bilico.ui.components.navBottomPadding
+import erl.bilico.ui.components.SettingsBlockIcon
+import erl.bilico.ui.components.SettingsDanmakuIcon
+import erl.bilico.ui.components.SettingsPlayerIcon
+import erl.bilico.ui.components.SettingsSponsorIcon
+import erl.bilico.ui.components.SettingsStorageIcon
 import erl.bilico.ui.glassBarContentTop
-import erl.bilico.ui.meEntryIconColor
 import erl.bilico.ui.pageContainerColor
 import erl.bilico.ui.topBarScrollPx
 import io.github.suqi8.coui.kmp.basic.AppBarBlurOverlayDefaults
@@ -57,33 +60,27 @@ import io.github.suqi8.coui.kmp.basic.Text
 import io.github.suqi8.coui.kmp.basic.TopAppBarDefaults
 import io.github.suqi8.coui.kmp.basic.TopAppBarSearchBar
 import io.github.suqi8.coui.kmp.icon.COUIIcons
-import io.github.suqi8.coui.kmp.icon.extended.Blocklist
-import io.github.suqi8.coui.kmp.icon.extended.Contacts
-import io.github.suqi8.coui.kmp.icon.extended.Folder
-import io.github.suqi8.coui.kmp.icon.extended.Forward
-import io.github.suqi8.coui.kmp.icon.extended.Info
-import io.github.suqi8.coui.kmp.icon.extended.Messages
-import io.github.suqi8.coui.kmp.icon.extended.Play
-import io.github.suqi8.coui.kmp.icon.extended.Theme
-import io.github.suqi8.coui.kmp.icon.extended.Update
+import io.github.suqi8.coui.kmp.icon.dualtone.About
+import io.github.suqi8.coui.kmp.icon.dualtone.Account
+import io.github.suqi8.coui.kmp.icon.dualtone.AppUpdate
+import io.github.suqi8.coui.kmp.icon.dualtone.Appearance
 import io.github.suqi8.coui.kmp.theme.COUITheme
 import io.github.suqi8.coui.kmp.utils.scrollEndHaptic
 
-/** 设置页分组元信息，用于在 [SearchResultGroupCard] 顶部绘制分组图标与色彩。 */
+/** 设置页分组元信息，用于在 [SearchResultGroupCard]、一级目录页与横屏导航栏绘制分组图标。 */
 internal enum class SettingsGroup(
     val title: String,
     val icon: ImageVector,
-    val palette: MeIconPalette,
 ) {
-    Display("显示", COUIIcons.Theme, MeIconPalette.Orange),
-    Player("播放器", COUIIcons.Play, MeIconPalette.Blue),
-    Sponsor("空降助手", COUIIcons.Forward, MeIconPalette.Yellow),
-    Danmaku("弹幕", COUIIcons.Messages, MeIconPalette.Green),
-    Block("内容过滤与屏蔽", COUIIcons.Blocklist, MeIconPalette.Orange),
-    Storage("存储", COUIIcons.Folder, MeIconPalette.Yellow),
-    Update("更新", COUIIcons.Update, MeIconPalette.Neutral),
-    About("关于", COUIIcons.Info, MeIconPalette.Neutral),
-    Account("账号", COUIIcons.Contacts, MeIconPalette.Blue),
+    Display("显示", COUIIcons.DualTone.Appearance),
+    Player("播放器", SettingsPlayerIcon),
+    Sponsor("空降助手", SettingsSponsorIcon),
+    Danmaku("弹幕", SettingsDanmakuIcon),
+    Block("内容过滤与屏蔽", SettingsBlockIcon),
+    Storage("存储", SettingsStorageIcon),
+    Update("更新", COUIIcons.DualTone.AppUpdate),
+    About("关于", COUIIcons.DualTone.About),
+    Account("账号", COUIIcons.DualTone.Account),
 }
 
 /** 一条支持搜索过滤的设置项，渲染时按过滤后的实际位置动态分配 [CardListPosition]。 */
@@ -154,7 +151,12 @@ internal fun filterSettingsGroups(
             val score = entry.matchScore(section.title, terms)
             if (score > 0) {
                 val bucket = buckets.getOrPut(section.headerGroupKey) {
-                    GroupBucket(template = section.copy(key = section.headerGroupKey))
+                    GroupBucket(
+                        template = section.copy(
+                            key = section.headerGroupKey,
+                            title = section.group?.title ?: section.title,
+                        ),
+                    )
                 }
                 bucket.scoredEntries.add(entry to score)
             }
@@ -234,7 +236,7 @@ private fun SettingsSearchGroupIcon(group: SettingsGroup) {
         imageVector = group.icon,
         contentDescription = null,
         modifier = Modifier.size(SearchResultGroupCardDefaults.HeaderIconSize),
-        tint = meEntryIconColor(group.palette),
+        tint = COUITheme.colorScheme.primary,
     )
 }
 
