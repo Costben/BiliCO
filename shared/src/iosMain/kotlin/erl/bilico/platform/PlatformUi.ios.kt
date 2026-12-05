@@ -53,7 +53,7 @@ internal fun findKeyWindow(): UIWindow? {
         ?: windows.firstOrNull() as? UIWindow
 }
 
-private fun topViewController(): UIViewController? {
+internal fun topViewController(): UIViewController? {
     var top = findKeyWindow()?.rootViewController ?: return null
     while (true) {
         val presented = top.presentedViewController ?: break

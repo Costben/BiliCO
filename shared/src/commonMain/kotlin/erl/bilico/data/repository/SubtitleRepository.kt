@@ -170,21 +170,24 @@ class SubtitleRepository(
         }
     }
 
-    private fun parseSubtitleBody(raw: String): List<SubtitleCue> {
-        if (raw.isBlank()) return emptyList()
-        val root = BiliClient.json.parseToJsonElement(raw).jsonObject
-        val body = root["body"] as? JsonArray ?: return emptyList()
-        return body.mapNotNull { el ->
-            val obj = el as? JsonObject ?: return@mapNotNull null
-            val from = (obj["from"] as? JsonPrimitive)?.doubleOrNull ?: return@mapNotNull null
-            val to = (obj["to"] as? JsonPrimitive)?.doubleOrNull ?: return@mapNotNull null
-            val content = (obj["content"] as? JsonPrimitive)?.content?.trim().orEmpty()
-            if (content.isBlank() || !from.isFinite() || !to.isFinite() || to <= from) {
-                return@mapNotNull null
-            }
-            val startMs = (from * 1000.0).toLong().coerceAtLeast(0L)
-            val endMs = (to * 1000.0).toLong().coerceAtLeast(startMs)
-            SubtitleCue(startMs = startMs, endMs = endMs, content = content)
-        }.sortedBy { it.startMs }
-    }
+    private fun parseSubtitleBody(raw: String): List<SubtitleCue> =
+        parseBiliSubtitleJson(raw)
+}
+
+internal fun parseBiliSubtitleJson(raw: String): List<SubtitleCue> {
+    if (raw.isBlank()) return emptyList()
+    val root = BiliClient.json.parseToJsonElement(raw).jsonObject
+    val body = root["body"] as? JsonArray ?: return emptyList()
+    return body.mapNotNull { el ->
+        val obj = el as? JsonObject ?: return@mapNotNull null
+        val from = (obj["from"] as? JsonPrimitive)?.doubleOrNull ?: return@mapNotNull null
+        val to = (obj["to"] as? JsonPrimitive)?.doubleOrNull ?: return@mapNotNull null
+        val content = (obj["content"] as? JsonPrimitive)?.content?.trim().orEmpty()
+        if (content.isBlank() || !from.isFinite() || !to.isFinite() || to <= from) {
+            return@mapNotNull null
+        }
+        val startMs = (from * 1000.0).toLong().coerceAtLeast(0L)
+        val endMs = (to * 1000.0).toLong().coerceAtLeast(startMs)
+        SubtitleCue(startMs = startMs, endMs = endMs, content = content)
+    }.sortedBy { it.startMs }
 }

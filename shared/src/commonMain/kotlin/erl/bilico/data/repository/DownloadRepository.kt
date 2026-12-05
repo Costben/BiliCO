@@ -31,7 +31,7 @@ import kotlin.concurrent.Volatile
  * 离线缓存仓库：任务队列调度、音视频断点下载、封面/弹幕/字幕落盘与离线播放数据源拼装。
  */
 class DownloadRepository(
-    context: PlatformContext,
+    private val context: PlatformContext,
     private val scope: CoroutineScope,
     private val client: BiliClient,
     private val videoRepository: VideoRepository,
@@ -306,6 +306,29 @@ class DownloadRepository(
         storage.toOfflinePlaybackSource(task)
 
     fun taskDiskUsage(task: DownloadTask): Long = storage.taskDiskUsage(task)
+
+    fun hasLocalDanmaku(task: DownloadTask): Boolean =
+        DownloadExporter.hasLocalDanmaku(storage, task)
+
+    fun hasLocalSubtitles(task: DownloadTask): Boolean =
+        DownloadExporter.hasLocalSubtitles(storage, task)
+
+    fun canExportAudio(task: DownloadTask): Boolean =
+        task.isCompleted && (task.hasAudio || task.videoExt.equals("mp4", ignoreCase = true))
+
+    suspend fun exportTasks(
+        tasks: List<DownloadTask>,
+        directory: ExportDirectory,
+        options: DownloadExportOptions,
+        onProgress: (DownloadExportProgress) -> Unit,
+    ): DownloadExportResult = DownloadExporter.exportTasks(
+        context = context,
+        storage = storage,
+        tasks = tasks,
+        directory = directory,
+        options = options,
+        onProgress = onProgress,
+    )
 
     // ---------- 队列调度与下载执行 ----------
 

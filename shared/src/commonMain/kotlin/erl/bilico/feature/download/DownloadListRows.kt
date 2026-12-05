@@ -231,7 +231,7 @@ internal fun CompletedDownloadRow(
         if (coverUrl.startsWith("file://")) coverUrl else Formatters.sizedImageUrl(coverUrl, coverWidthPx, coverHeightPx)
     }
 
-    Row(modifier) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         Box(
             modifier = Modifier
                 .width(RowCoverWidth)

@@ -4,7 +4,11 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import erl.bilico.data.model.DownloadStatus
 import erl.bilico.data.model.DownloadTask
+import erl.bilico.data.repository.DownloadExportOptions
+import erl.bilico.data.repository.DownloadExportProgress
+import erl.bilico.data.repository.DownloadExportResult
 import erl.bilico.data.repository.DownloadRepository
+import erl.bilico.data.repository.ExportDirectory
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -113,4 +117,17 @@ class DownloadsViewModel(
         if (ids.isNotEmpty()) repository.delete(ids)
         exitSelection()
     }
+
+    fun hasLocalDanmaku(task: DownloadTask): Boolean = repository.hasLocalDanmaku(task)
+
+    fun hasLocalSubtitles(task: DownloadTask): Boolean = repository.hasLocalSubtitles(task)
+
+    fun canExportAudio(task: DownloadTask): Boolean = repository.canExportAudio(task)
+
+    suspend fun exportTasks(
+        tasks: List<DownloadTask>,
+        directory: ExportDirectory,
+        options: DownloadExportOptions,
+        onProgress: (DownloadExportProgress) -> Unit,
+    ): DownloadExportResult = repository.exportTasks(tasks, directory, options, onProgress)
 }

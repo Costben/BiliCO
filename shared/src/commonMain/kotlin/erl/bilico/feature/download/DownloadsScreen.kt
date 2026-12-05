@@ -3,38 +3,50 @@
 package erl.bilico.feature.download
 
 import erl.bilico.platform.PlatformBackHandler
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandHorizontally
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkHorizontally
+import erl.bilico.platform.rememberHorizontalSafePadding
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import erl.bilico.data.model.DownloadTask
 import erl.bilico.di.AppContainer
+import erl.bilico.ui.BlurEffectsEnabled
 import erl.bilico.ui.NavState
+import erl.bilico.ui.PinnedBarDensity
 import erl.bilico.ui.Route
 import erl.bilico.ui.components.ConfirmDialog
 import erl.bilico.ui.components.EmptyState
 import erl.bilico.ui.components.MultiSelectSlideRow
 import erl.bilico.ui.components.SecondaryPage
 import erl.bilico.ui.components.SectionTitle
-import erl.bilico.ui.components.TopBarTextButton
+import erl.bilico.ui.components.compactNavBarBottomPadding
+import io.github.suqi8.coui.kmp.basic.BottomFloatingToolbar
+import io.github.suqi8.coui.kmp.basic.BottomFloatingToolbarDefaults
+import io.github.suqi8.coui.kmp.basic.BottomFloatingToolbarGroup
+import io.github.suqi8.coui.kmp.basic.BottomFloatingToolbarItem
 import io.github.suqi8.coui.kmp.basic.CardDefaults
 import io.github.suqi8.coui.kmp.basic.HighlightedIconButton
 import io.github.suqi8.coui.kmp.basic.Icon
@@ -43,14 +55,21 @@ import io.github.suqi8.coui.kmp.basic.SwipeRevealBox
 import io.github.suqi8.coui.kmp.basic.SwipeRevealDefaults
 import io.github.suqi8.coui.kmp.basic.couiTopAppBarActionItem
 import io.github.suqi8.coui.kmp.basic.rememberSwipeRevealState
+import io.github.suqi8.coui.kmp.blur.LocalBackdrop
+import io.github.suqi8.coui.kmp.blur.rememberLayerBackdrop
 import io.github.suqi8.coui.kmp.icon.COUIIcons
+import io.github.suqi8.coui.kmp.icon.extended.Close
 import io.github.suqi8.coui.kmp.icon.extended.Delete
 import io.github.suqi8.coui.kmp.icon.extended.FileDownloads
 import io.github.suqi8.coui.kmp.icon.extended.Pause
 import io.github.suqi8.coui.kmp.icon.extended.Play
 import io.github.suqi8.coui.kmp.icon.extended.SelectAll
+import io.github.suqi8.coui.kmp.icon.extended.Share
 import io.github.suqi8.coui.kmp.theme.COUITheme
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.yield
+import kotlin.math.roundToInt
 
 @Composable
 fun DownloadsScreen(
@@ -65,6 +84,11 @@ fun DownloadsScreen(
     val scope = rememberCoroutineScope()
     var openKey by remember { mutableStateOf<String?>(null) }
     var confirmBatchDelete by remember { mutableStateOf(false) }
+    var exportTargets by remember { mutableStateOf<List<DownloadTask>?>(null) }
+    val selectedCompleted = remember(state.completedTasks, state.selectedIds) {
+        state.completedTasks.filter { it.id in state.selectedIds }
+    }
+    val backdrop = rememberLayerBackdrop()
 
     PlatformBackHandler(enabled = state.selectionMode) { viewModel.exitSelection() }
 
@@ -74,45 +98,47 @@ fun DownloadsScreen(
         else -> "离线缓存"
     }
 
-    SecondaryPage(
-        title = barTitle,
-        onBack = { if (state.selectionMode) viewModel.exitSelection() else nav.pop() },
-        listState = listState,
-        platformBarMaterial = false,
-        actions = {
-            if (state.selectionMode) {
-                TopBarTextButton(
-                    text = if (state.selectedIds.containsAll(state.allIds) && state.allIds.isNotEmpty()) {
-                        "全不选"
-                    } else {
-                        "全选"
-                    },
-                    onClick = viewModel::toggleSelectAll,
-                )
-                AnimatedVisibility(
-                    visible = state.selectedIds.isNotEmpty(),
-                    enter = fadeIn() + expandHorizontally(),
-                    exit = fadeOut() + shrinkHorizontally(),
-                ) {
+    Box(modifier = Modifier.fillMaxSize().clipToBounds()) {
+        SecondaryPage(
+            title = barTitle,
+            onBack = { if (state.selectionMode) viewModel.exitSelection() else nav.pop() },
+            listState = listState,
+            platformBarMaterial = false,
+            backdrop = backdrop,
+            contentBottomPadding = if (state.selectionMode) 96.dp + compactNavBarBottomPadding() else null,
+            actions = {
+                if (state.selectionMode) {
+                    val allSelected = state.selectedIds.containsAll(state.allIds) && state.allIds.isNotEmpty()
                     HighlightedIconButton(
-                        onClick = { confirmBatchDelete = true },
+                        onClick = viewModel::toggleSelectAll,
                         modifier = Modifier
                             .couiTopAppBarActionItem()
-                            .testTag("downloads_batch_delete"),
+                            .testTag("downloads_select_all"),
                     ) {
                         Icon(
-                            imageVector = COUIIcons.Delete,
-                            contentDescription = "删除选中缓存",
+                            imageVector = COUIIcons.SelectAll,
+                            contentDescription = if (allSelected) "全不选" else "全选",
                             modifier = Modifier.size(24.dp),
-                            tint = COUITheme.colorScheme.error,
+                            tint = if (allSelected) {
+                                COUITheme.colorScheme.primary
+                            } else {
+                                COUITheme.colorScheme.onSurface
+                            },
                         )
                     }
-                }
-                TopBarTextButton(
-                    text = "取消",
-                    onClick = viewModel::exitSelection,
-                )
-            } else if (state.hasAnyTask) {
+                    HighlightedIconButton(
+                        onClick = viewModel::exitSelection,
+                        modifier = Modifier
+                            .couiTopAppBarActionItem()
+                            .testTag("downloads_cancel_select"),
+                    ) {
+                        Icon(
+                            imageVector = COUIIcons.Close,
+                            contentDescription = "取消",
+                            modifier = Modifier.size(24.dp),
+                        )
+                    }
+                } else if (state.hasAnyTask) {
                 if (state.hasRunning) {
                     HighlightedIconButton(
                         onClick = viewModel::pauseAll,
@@ -219,7 +245,7 @@ fun DownloadsScreen(
             ) { task ->
                 val swipe = rememberSwipeRevealState()
                 val cardCornerRadius = COUITheme.dimens.card.cornerRadius
-                val swipeStyle = SwipeRevealDefaults.cardStyle(
+                val swipeStyle = SwipeRevealDefaults.largeActionStyle(
                     cornerRadius = cardCornerRadius,
                     cornerWeight = CardDefaults.Weight,
                     containerColor = CardDefaults.defaultColors().color,
@@ -242,6 +268,15 @@ fun DownloadsScreen(
                 ) {
                     SwipeRevealBox(
                         actions = listOf(
+                            SwipeRevealAction(
+                                icon = COUIIcons.Share,
+                                description = "导出",
+                                onClick = {
+                                    openKey = null
+                                    scope.launch { swipe.close() }
+                                    exportTargets = listOf(task)
+                                },
+                            ),
                             SwipeRevealAction(
                                 description = "删除",
                                 onClick = { viewModel.deleteTask(task.id) },
@@ -293,6 +328,58 @@ fun DownloadsScreen(
                 }
             }
         }
+        }
+
+        var keepToolbarMounted by remember { mutableStateOf(state.selectionMode) }
+        var toolbarVisible by remember { mutableStateOf(state.selectionMode) }
+        LaunchedEffect(state.selectionMode) {
+            if (state.selectionMode) {
+                keepToolbarMounted = true
+                toolbarVisible = false
+                yield()
+                toolbarVisible = true
+            } else {
+                toolbarVisible = false
+                delay(450)
+                keepToolbarMounted = false
+            }
+        }
+        val extraHidePx = with(LocalDensity.current) { (compactNavBarBottomPadding() + 24.dp).roundToPx() }
+        val extraHideFraction by animateFloatAsState(
+            targetValue = if (toolbarVisible) 0f else 1f,
+            animationSpec = BottomFloatingToolbarDefaults.TranslationYSpring,
+        )
+
+        if (keepToolbarMounted) {
+            CompositionLocalProvider(LocalBackdrop provides if (BlurEffectsEnabled) backdrop else null) {
+                PinnedBarDensity {
+                    BottomFloatingToolbar(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(rememberHorizontalSafePadding())
+                            .padding(bottom = compactNavBarBottomPadding())
+                            .offset { IntOffset(0, (extraHideFraction * extraHidePx).roundToInt()) },
+                        backdrop = if (BlurEffectsEnabled) backdrop else null,
+                        visible = toolbarVisible,
+                    ) {
+                        BottomFloatingToolbarGroup {
+                            BottomFloatingToolbarItem(
+                                label = "导出",
+                                icon = COUIIcons.Share,
+                                enabled = state.selectionMode && selectedCompleted.isNotEmpty(),
+                                onClick = { exportTargets = selectedCompleted },
+                            )
+                            BottomFloatingToolbarItem(
+                                label = "删除",
+                                icon = COUIIcons.Delete,
+                                enabled = state.selectionMode && state.selectedIds.isNotEmpty(),
+                                onClick = { confirmBatchDelete = true },
+                            )
+                        }
+                    }
+                }
+            }
+        }
     }
 
     if (confirmBatchDelete) {
@@ -304,6 +391,18 @@ fun DownloadsScreen(
             onConfirm = {
                 confirmBatchDelete = false
                 viewModel.deleteSelected()
+            },
+        )
+    }
+
+    val targets = exportTargets
+    if (!targets.isNullOrEmpty()) {
+        DownloadExportDialog(
+            tasks = targets,
+            viewModel = viewModel,
+            onDismiss = { exportTargets = null },
+            onExportFinished = {
+                if (state.selectionMode) viewModel.exitSelection()
             },
         )
     }
