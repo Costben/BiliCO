@@ -32,8 +32,11 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import erl.bilico.ui.AppBarSurface
 import erl.bilico.ui.BlurEffectsEnabled
-import erl.bilico.ui.rememberAppBarVeiledBackdrop
+import io.github.suqi8.coui.kmp.basic.ProvideAppBarMaterialRecorder
+import io.github.suqi8.coui.kmp.blur.LayerBackdrop
 import io.github.suqi8.coui.kmp.blur.LocalBackdrop
+import io.github.suqi8.coui.kmp.blur.rememberLayerBackdrop
+import io.github.suqi8.coui.kmp.blur.rememberLayeredBackdrop
 import erl.bilico.ui.PinnedBarDensity
 import erl.bilico.ui.components.BackIconButton
 import erl.bilico.ui.components.EmptyState
@@ -345,16 +348,28 @@ internal fun SettingsSearchTopBar(
                     1f
                 }
             }
-            val barButtonBackdrop = rememberAppBarVeiledBackdrop(
-                containerColor = pageColor,
-                scrollFraction = barScrollFraction,
-            )
-            AppBarSurface(
-                modifier = Modifier.fillMaxWidth(),
-                containerColor = pageColor,
-                scrollFraction = barScrollFraction,
-            ) {
-                Box(Modifier.fillMaxWidth().height(pageBarHeight))
+            val upstream = LocalBackdrop.current
+            val upstreamLayer = upstream as? LayerBackdrop
+            val barLayer = if (barBlurEnabled && upstream != null) {
+                if (upstreamLayer != null) rememberLayerBackdrop(upstream = upstreamLayer) else rememberLayerBackdrop()
+            } else {
+                null
+            }
+            val barButtonBackdrop = if (barBlurEnabled && upstream != null && barLayer != null) {
+                rememberLayeredBackdrop(parent = upstream, overlay = barLayer)
+            } else if (barBlurEnabled) {
+                upstream
+            } else {
+                null
+            }
+            ProvideAppBarMaterialRecorder(barLayer) {
+                AppBarSurface(
+                    modifier = Modifier.fillMaxWidth(),
+                    containerColor = pageColor,
+                    scrollFraction = barScrollFraction,
+                ) {
+                    Box(Modifier.fillMaxWidth().height(pageBarHeight))
+                }
             }
             CompositionLocalProvider(LocalBackdrop provides barButtonBackdrop) {
                 Box(
