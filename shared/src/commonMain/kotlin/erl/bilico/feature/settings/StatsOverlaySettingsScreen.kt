@@ -93,85 +93,88 @@ fun StatsOverlaySettingsScreen(
             }
         }
 
-        item(key = "position-title") { SectionTitle("显示位置") }
-
-        item(key = "position") {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                cornerRadius = CardDefaults.GroupCornerRadius,
-                insideMargin = PaddingValues(14.dp),
-                weight = CardDefaults.GroupWeight,
-            ) {
-                StatsPositionPreview(
-                    xFraction = xFraction,
-                    yFraction = yFraction,
-                    visibleFields = visibleFields,
-                    onPositionCommit = prefs::setPosition,
-                )
-                Spacer(Modifier.height(10.dp))
-                Row(
+        item(key = "details") {
+            SettingsExpandableItem(visible = enabled) {
+                Column(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    StatsOverlayCorner.entries.forEach { corner ->
-                        CornerButton(
-                            label = corner.label,
-                            selected = activeCorner == corner,
-                            onClick = { prefs.setCorner(corner) },
-                            modifier = Modifier.weight(1f),
+                    SectionTitle("显示位置")
+
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        cornerRadius = CardDefaults.GroupCornerRadius,
+                        insideMargin = PaddingValues(14.dp),
+                        weight = CardDefaults.GroupWeight,
+                    ) {
+                        StatsPositionPreview(
+                            xFraction = xFraction,
+                            yFraction = yFraction,
+                            visibleFields = visibleFields,
+                            onPositionCommit = prefs::setPosition,
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            StatsOverlayCorner.entries.forEach { corner ->
+                                CornerButton(
+                                    label = corner.label,
+                                    selected = activeCorner == corner,
+                                    onClick = { prefs.setCorner(corner) },
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = "当前：${StatsOverlayPreferences.positionLabel(xFraction, yFraction)}，可直接拖动预览框内文字或点击四角快捷定位；播放时直接长按浮窗文字可关闭",
+                            style = COUITheme.textStyles.footnote1,
+                            color = COUITheme.colorScheme.onSurfaceSecondary,
                         )
                     }
-                }
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    text = "当前：${StatsOverlayPreferences.positionLabel(xFraction, yFraction)}，可直接拖动预览框内文字或点击四角快捷定位；播放时直接长按浮窗文字可关闭",
-                    style = COUITheme.textStyles.footnote1,
-                    color = COUITheme.colorScheme.onSurfaceSecondary,
-                )
-            }
-        }
 
-        item(key = "fields-title") {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 12.dp, bottom = 6.dp, start = 4.dp, end = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(
-                    text = "显示项目（${visibleFields.size}/${StatsOverlayField.entries.size}）",
-                    style = COUITheme.textStyles.footnote1.copy(fontWeight = FontWeight.Medium),
-                    color = COUITheme.colorScheme.onSurfaceSecondary,
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    QuickTextAction("全选", onClick = prefs::selectAllFields)
-                    QuickTextAction("恢复默认", onClick = prefs::resetFieldsToDefault)
-                }
-            }
-        }
-
-        item(key = "fields") {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                cornerRadius = CardDefaults.GroupCornerRadius,
-                insideMargin = PaddingValues(0.dp),
-                weight = CardDefaults.GroupWeight,
-            ) {
-                val all = StatsOverlayField.entries
-                all.forEachIndexed { index, field ->
-                    val position = when (index) {
-                        0 -> CardListPosition.Head
-                        all.lastIndex -> CardListPosition.Tail
-                        else -> CardListPosition.Middle
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 12.dp, bottom = 6.dp, start = 4.dp, end = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = "显示项目（${visibleFields.size}/${StatsOverlayField.entries.size}）",
+                            style = COUITheme.textStyles.footnote1.copy(fontWeight = FontWeight.Medium),
+                            color = COUITheme.colorScheme.onSurfaceSecondary,
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            QuickTextAction("全选", onClick = prefs::selectAllFields)
+                            QuickTextAction("恢复默认", onClick = prefs::resetFieldsToDefault)
+                        }
                     }
-                    SwitchPreference(
-                        checked = field.id in visibleFields,
-                        onCheckedChange = { checked -> prefs.setFieldVisible(field.id, checked) },
-                        title = field.label,
-                        modifier = Modifier.testTag("stats_field_${field.id}"),
-                        cardListPosition = position,
-                    )
+
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        cornerRadius = CardDefaults.GroupCornerRadius,
+                        insideMargin = PaddingValues(0.dp),
+                        weight = CardDefaults.GroupWeight,
+                    ) {
+                        val all = StatsOverlayField.entries
+                        all.forEachIndexed { index, field ->
+                            val position = when (index) {
+                                0 -> CardListPosition.Head
+                                all.lastIndex -> CardListPosition.Tail
+                                else -> CardListPosition.Middle
+                            }
+                            SwitchPreference(
+                                checked = field.id in visibleFields,
+                                onCheckedChange = { checked -> prefs.setFieldVisible(field.id, checked) },
+                                title = field.label,
+                                modifier = Modifier.testTag("stats_field_${field.id}"),
+                                cardListPosition = position,
+                            )
+                        }
+                    }
                 }
             }
         }

@@ -19,7 +19,11 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -95,6 +99,7 @@ internal class SettingsEntry(
     val title: String,
     val summary: String = "",
     val keywords: String = "",
+    val visible: Boolean = true,
     val content: @Composable (CardListPosition) -> Unit,
 ) {
     fun matchScore(groupTitle: String, terms: List<String>): Int =
@@ -154,6 +159,7 @@ internal fun filterSettingsGroups(
     val buckets = LinkedHashMap<String, GroupBucket>()
     for (section in groups) {
         for (entry in section.entries) {
+            if (!entry.visible) continue
             val score = entry.matchScore(section.title, terms)
             if (score > 0) {
                 val bucket = buckets.getOrPut(section.headerGroupKey) {
@@ -183,17 +189,40 @@ internal fun SettingsGroupCard(
     entries: List<SettingsEntry>,
     showDividers: Boolean = false,
 ) {
+    val visibleEntries = entries.filter { it.visible }
+    val positionsById = remember(visibleEntries) {
+        buildMap(visibleEntries.size) {
+            visibleEntries.forEachIndexed { visibleIndex, entry ->
+                put(entry.id, visibleIndex to cardPositionFor(visibleIndex, visibleEntries.size))
+            }
+        }
+    }
     Card(
         modifier = Modifier.fillMaxWidth(),
         cornerRadius = CardDefaults.GroupCornerRadius,
         insideMargin = PaddingValues(0.dp),
         weight = CardDefaults.GroupWeight,
     ) {
-        entries.forEachIndexed { index, entry ->
-            if (showDividers && index > 0) {
-                PreferenceDivider()
+        entries.forEach { entry ->
+            key(entry.id) {
+                val visibleMeta = positionsById[entry.id]
+                var lastPosition by remember {
+                    mutableStateOf(visibleMeta?.second ?: CardListPosition.Middle)
+                }
+                var lastShowDivider by remember {
+                    mutableStateOf(showDividers && (visibleMeta?.first ?: 0) > 0)
+                }
+                if (entry.visible && visibleMeta != null) {
+                    lastPosition = visibleMeta.second
+                    lastShowDivider = showDividers && visibleMeta.first > 0
+                }
+                SettingsExpandableItem(visible = entry.visible) {
+                    if (lastShowDivider) {
+                        PreferenceDivider()
+                    }
+                    entry.content(lastPosition)
+                }
             }
-            entry.content(cardPositionFor(index, entries.size))
         }
     }
 }

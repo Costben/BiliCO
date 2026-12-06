@@ -320,6 +320,7 @@ internal fun playerSettingsSections(
             title = "连播倒计时",
             summary = "倒计时结束后自动播放下一个推荐视频",
             keywords = "自动连播 秒数 下一集",
+            visible = autoNextRecommendPopup,
         ) { pos ->
             val sliderState = rememberDraftIntSliderState(
                 autoNextCountdownSeconds.coerceIn(

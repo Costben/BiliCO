@@ -80,7 +80,7 @@ internal fun WideScreenSettingsScreen(
                     modifier = Modifier.testTag("settings_foldable_mode"),
                     cardListPosition = if (foldableMode) CardListPosition.Middle else CardListPosition.Tail,
                 )
-                if (foldableMode) {
+                SettingsExpandableItem(visible = foldableMode) {
                     SettingsDropdownRow(
                         items = FOLDABLE_COLUMN_OPTIONS,
                         selectedIndex = (foldableColumns - FeedPreferences.MIN_COLUMNS)

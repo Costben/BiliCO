@@ -1,6 +1,13 @@
 package erl.bilico.feature.settings
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -12,6 +19,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import io.github.suqi8.coui.kmp.anim.COUIMoveEase
 import io.github.suqi8.coui.kmp.basic.BasicComponent
 import io.github.suqi8.coui.kmp.basic.CardListPosition
 import io.github.suqi8.coui.kmp.basic.DropdownEntry
@@ -23,6 +31,33 @@ import io.github.suqi8.coui.kmp.preference.OverlayDropdownPreference
 import io.github.suqi8.coui.kmp.preference.SliderPreference
 import io.github.suqi8.coui.kmp.preference.SwitchPreference
 import io.github.suqi8.coui.kmp.theme.COUITheme
+
+/** 统一的设置子项展开/收起过渡动画，沿用 COUI 列表展开曲线。 */
+@Composable
+internal fun SettingsExpandableItem(
+    visible: Boolean,
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    AnimatedVisibility(
+        visible = visible,
+        modifier = modifier,
+        enter = expandVertically(
+            animationSpec = tween(durationMillis = 300, easing = COUIMoveEase),
+            expandFrom = Alignment.Top,
+        ) + fadeIn(
+            animationSpec = tween(durationMillis = 240, easing = COUIMoveEase),
+        ),
+        exit = shrinkVertically(
+            animationSpec = tween(durationMillis = 260, easing = COUIMoveEase),
+            shrinkTowards = Alignment.Top,
+        ) + fadeOut(
+            animationSpec = tween(durationMillis = 200, easing = COUIMoveEase),
+        ),
+    ) {
+        Column(modifier = Modifier.fillMaxWidth(), content = content)
+    }
+}
 
 /** 支持搜索高亮与路径副标题的箭头设置项，直接复用 COUI [ArrowPreference] 的 String / AnnotatedString 重载。 */
 @Composable

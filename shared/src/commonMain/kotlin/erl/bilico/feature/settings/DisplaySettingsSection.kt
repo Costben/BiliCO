@@ -347,6 +347,7 @@ internal fun displaySettingsSections(
             title = "显示排行榜箭头",
             summary = "在顶栏「展开菜单」样式下显示切换箭头；关闭后可隐藏箭头，仍可点击标题切换分区",
             keywords = "排行榜 分区 箭头 隐藏 显示 展开 菜单",
+            visible = rankingSectionStyle == RankingSectionStyle.MENU,
         ) { pos ->
             SettingsSwitchRow(
                 checked = rankingSectionArrow,

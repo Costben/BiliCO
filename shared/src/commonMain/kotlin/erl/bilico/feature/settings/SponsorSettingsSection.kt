@@ -36,6 +36,7 @@ internal fun sponsorSettingsEntries(
         id = "sponsor_mode",
         title = "空降方式",
         keywords = "SponsorBlock 自动跳过 手动提示 标记",
+        visible = enabled,
     ) { pos ->
         SettingsDropdownRow(
             items = skipModeOptions,
@@ -52,6 +53,7 @@ internal fun sponsorSettingsEntries(
         title = "跳过片段类型",
         summary = "已启用 ${selectedCategoryCount} 类",
         keywords = "SponsorBlock 赞助 广告 三连 片头 片尾",
+        visible = enabled,
     ) { pos ->
         SettingsArrowRow(
             title = "跳过片段类型",
