@@ -30,11 +30,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -61,6 +56,8 @@ import io.github.suqi8.coui.kmp.basic.preciseClickAnchor
 import io.github.suqi8.coui.kmp.basic.rememberPreciseClickState
 import io.github.suqi8.coui.kmp.icon.COUIIcons
 import io.github.suqi8.coui.kmp.icon.extended.More
+import io.github.suqi8.coui.kmp.icon.line.SearchGridLayout
+import io.github.suqi8.coui.kmp.icon.line.SearchListLayout
 import io.github.suqi8.coui.kmp.theme.COUITheme
 
 private val SearchGridCoverShape = RoundedCornerShape(8.dp)
@@ -139,7 +136,7 @@ internal fun SearchLayoutToggleRow(
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Icon(
-                imageVector = if (gridMode) SearchListLayoutIcon else SearchGridLayoutIcon,
+                imageVector = if (gridMode) COUIIcons.Line.SearchListLayout else COUIIcons.Line.SearchGridLayout,
                 contentDescription = if (gridMode) "切换为单列" else "切换为网格",
                 modifier = Modifier.size(13.dp),
                 tint = scheme.onSurface,
@@ -323,39 +320,4 @@ private fun SearchVideoGridCard(
             )
         }
     }
-}
-
-private val SearchGridLayoutIcon: ImageVector by lazy {
-    ImageVector.Builder(
-        name = "SearchGridLayout",
-        defaultWidth = 24.dp,
-        defaultHeight = 24.dp,
-        viewportWidth = 24f,
-        viewportHeight = 24f,
-    ).apply {
-        val stroke = SolidColor(Color.Black)
-        path(stroke = stroke, strokeLineWidth = 2f, strokeLineJoin = StrokeJoin.Round) {
-            moveTo(4f, 4f); lineTo(10f, 4f); lineTo(10f, 10f); lineTo(4f, 10f); close()
-            moveTo(14f, 4f); lineTo(20f, 4f); lineTo(20f, 10f); lineTo(14f, 10f); close()
-            moveTo(4f, 14f); lineTo(10f, 14f); lineTo(10f, 20f); lineTo(4f, 20f); close()
-            moveTo(14f, 14f); lineTo(20f, 14f); lineTo(20f, 20f); lineTo(14f, 20f); close()
-        }
-    }.build()
-}
-
-private val SearchListLayoutIcon: ImageVector by lazy {
-    ImageVector.Builder(
-        name = "SearchListLayout",
-        defaultWidth = 24.dp,
-        defaultHeight = 24.dp,
-        viewportWidth = 24f,
-        viewportHeight = 24f,
-    ).apply {
-        val stroke = SolidColor(Color.Black)
-        path(stroke = stroke, strokeLineWidth = 2f, strokeLineCap = StrokeCap.Round) {
-            moveTo(4f, 6f); lineTo(20f, 6f)
-            moveTo(4f, 12f); lineTo(20f, 12f)
-            moveTo(4f, 18f); lineTo(20f, 18f)
-        }
-    }.build()
 }

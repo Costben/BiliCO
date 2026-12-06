@@ -25,18 +25,17 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.graphics.vector.addPathNodes
-import erl.bilico.ui.components.SECONDARY_ALPHA
-import erl.bilico.ui.components.VectorLayer
-import erl.bilico.ui.components.dualToneVector
-import erl.bilico.ui.components.roundedRectPath
 import erl.bilico.ui.components.unifiedStrokeIcon
+import io.github.suqi8.coui.kmp.icon.COUIIcons
+import io.github.suqi8.coui.kmp.icon.dualtone.Dislike as DualToneDislike
+import io.github.suqi8.coui.kmp.icon.dualtone.Like as DualToneLike
+import io.github.suqi8.coui.kmp.icon.line.Dislike as LineDislike
+import io.github.suqi8.coui.kmp.icon.line.Like as LineLike
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
@@ -410,77 +409,26 @@ internal fun parseCommentColor(hex: String): Color? {
 }
 
 internal val ReplyCurveIcon: ImageVector by lazy {
-    commentVector(
+    unifiedStrokeIcon(
         name = "ReplyCurve",
-        path = "M10,9V5l-7,7 7,7v-4.1c5,0 8.5,1.6 11,5.1 -1,-5 -4,-10 -11,-11z",
-    )
-}
-
-internal val LikeOutlineIcon: ImageVector by lazy {
-    unifiedStrokeIcon(
-        name = "LikeOutline",
         paths = listOf(
-            "M7.4,10.3V19.9H4.8C3.75,19.9 3.1,19.25 3.1,18.2V12C3.1,10.95 3.75,10.3 4.8,10.3H7.4Z",
-            "M7.4,10.3L10.95,4.35C11.45,3.5 12.55,3.25 13.4,3.75C14.15,4.18 14.5,5.05 14.25,5.88" +
-                "L13.35,9.1H18.1C19.75,9.1 20.9,10.28 20.72,11.92L20.02,17.65" +
-                "C19.82,19.05 18.65,19.9 17.15,19.9H7.4",
+            "M9.2,4.8L4.4,9.6L9.2,14.4",
+            "M4.4,9.6H13.4C16.82,9.6 19.6,12.38 19.6,15.8V18.8",
         ),
     )
 }
 
-internal val LikeFilledIcon: ImageVector by lazy {
-    dualToneVector(
-        name = "LikeFilled",
-        layers = listOf(
-            VectorLayer(path = roundedRectPath(2.2f, 9.8f, 4.5f, 11.0f, 1.7f), alpha = SECONDARY_ALPHA),
-            VectorLayer(
-                path = "M8.3,10.1L11.55,3.85C12.05,2.9 13.25,2.62 14.15,3.18" +
-                    "C14.95,3.68 15.32,4.65 15.02,5.55L13.92,8.95H18.45" +
-                    "C20.42,8.95 21.85,10.42 21.58,12.38L20.82,17.95" +
-                    "C20.56,19.68 19.15,20.8 17.4,20.8H10.2C8.95,20.8 8.3,20.15 8.3,18.9V10.1Z",
-            ),
-        ),
-    )
-}
+internal val LikeOutlineIcon: ImageVector
+    get() = COUIIcons.Line.LineLike
 
-internal val DislikeOutlineIcon: ImageVector by lazy {
-    unifiedStrokeIcon(
-        name = "DislikeOutline",
-        paths = listOf(
-            "M16.6,13.7V4.1H19.2C20.25,4.1 20.9,4.75 20.9,5.8V12C20.9,13.05 20.25,13.7 19.2,13.7H16.6Z",
-            "M16.6,13.7L13.05,19.65C12.55,20.5 11.45,20.75 10.6,20.25C9.85,19.82 9.5,18.95 9.75,18.12" +
-                "L10.65,14.9H5.9C4.25,14.9 3.1,13.72 3.28,12.08L3.98,6.35" +
-                "C4.18,4.95 5.35,4.1 6.85,4.1H16.6",
-        ),
-    )
-}
+internal val LikeFilledIcon: ImageVector
+    get() = COUIIcons.DualTone.DualToneLike
 
-internal val DislikeFilledIcon: ImageVector by lazy {
-    dualToneVector(
-        name = "DislikeFilled",
-        layers = listOf(
-            VectorLayer(path = roundedRectPath(17.3f, 3.2f, 4.5f, 11.0f, 1.7f), alpha = SECONDARY_ALPHA),
-            VectorLayer(
-                path = "M15.7,13.9L12.45,20.15C11.95,21.1 10.75,21.38 9.85,20.82" +
-                    "C9.05,20.32 8.68,19.35 8.98,18.45L10.08,15.05H5.55" +
-                    "C3.58,15.05 2.15,13.58 2.42,11.62L3.18,6.05" +
-                    "C3.44,4.32 4.85,3.2 6.6,3.2H13.8C15.05,3.2 15.7,3.85 15.7,5.1V13.9Z",
-            ),
-        ),
-    )
-}
+internal val DislikeOutlineIcon: ImageVector
+    get() = COUIIcons.Line.LineDislike
 
-private fun commentVector(name: String, path: String): ImageVector =
-    ImageVector.Builder(
-        name = name,
-        defaultWidth = 24.dp,
-        defaultHeight = 24.dp,
-        viewportWidth = 24f,
-        viewportHeight = 24f,
-    ).addPath(
-        pathData = addPathNodes(path),
-        fill = SolidColor(Color.Black),
-    ).build()
+internal val DislikeFilledIcon: ImageVector
+    get() = COUIIcons.DualTone.DualToneDislike
 
 /**
  * 评论区单行昵称 + 等级/UP 徽章：
