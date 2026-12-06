@@ -181,12 +181,7 @@ internal fun VideoPlaybackEffects(
 
     LaunchedEffect(player, bvid, state.source, isTop) {
         if (!isTop) return@LaunchedEffect
-        val switchedFromOrb = PlaybackBridge.consumeRouteSwitchMute(player)
-        if (switchedFromOrb) {
-            player.stop()
-            player.clearMediaItems()
-            PlaybackBridge.activeMediaId = ""
-        }
+        PlaybackBridge.resetPlayerIfSwitchingRoute(player, bvid)
         val source = state.source ?: return@LaunchedEffect
         val currentAttempts = attempts ?: return@LaunchedEffect
         val mediaId = playbackMediaId(bvid, state.selectedCid, source.videoUrl)
@@ -194,6 +189,7 @@ internal fun VideoPlaybackEffects(
             PlaybackBridge.activeMediaId == mediaId
         ) {
             loadedCid = state.selectedCid
+            PlaybackBridge.markRouteOwner(player, bvid)
             currentAttempts.adopt(source, headers, mediaId)
             if (interruptedByNavPush && !player.playWhenReady) {
                 player.play()
@@ -219,6 +215,7 @@ internal fun VideoPlaybackEffects(
         interruptedByNavPush = false
         loadedCid = state.selectedCid
         onClearError()
+        PlaybackBridge.markRouteOwner(player, bvid)
         PlaybackBridge.activeMediaId = mediaId
         currentAttempts.start(source, headers, resumeAt, mediaId, playWhenReady = shouldPlay)
         if (resumeAt > 0L) viewModel.consumeResumePosition()

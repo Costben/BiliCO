@@ -152,6 +152,13 @@ fun VideoScreen(
         }
         onDispose { }
     }
+    if (isTop && player != null) {
+        PlaybackBridge.suppressStaleFrameForRoute(player, bvid)
+    }
+    LaunchedEffect(isTop, player, bvid) {
+        if (!isTop || player == null) return@LaunchedEffect
+        PlaybackBridge.resetPlayerIfSwitchingRoute(player, bvid)
+    }
     LaunchedEffect(isTop, bvid, startPositionMs, initialCid, offline) {
         if (!isTop) return@LaunchedEffect
         if (nav.minimizedEntry?.route is Route.Video) {
@@ -159,11 +166,7 @@ fun VideoScreen(
         }
         val cached = cachedUiState
         if (viewModel.currentBvid != bvid) {
-            player?.let {
-                PlaybackBridge.consumeRouteSwitchMute(it)
-                it.stop()
-                it.clearMediaItems()
-            }
+            player?.let { PlaybackBridge.resetPlayerIfSwitchingRoute(it, bvid) }
             PlaybackBridge.activeMediaId = ""
             viewModel.switchTo(
                 bvid = bvid,
@@ -249,7 +252,10 @@ fun VideoScreen(
         if (!isTop) {
             val position = player?.currentPosition?.coerceAtLeast(0L) ?: clock.positionMs
             if (position > 0L) savedPositionMs = position
-            if (!staysInOrb) isPlaying = false
+            if (!staysInOrb) {
+                isPlaying = false
+                if (player?.isPlaying == true) player.pause()
+            }
             isBuffering = false
             longPressSpeed.onActiveChange(false)
         }

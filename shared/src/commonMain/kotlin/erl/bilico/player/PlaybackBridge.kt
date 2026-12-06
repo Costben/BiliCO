@@ -97,6 +97,12 @@ object PlaybackBridge {
     var mutedForRouteSwitch: Boolean = false
         private set
 
+    @Volatile
+    private var loadedRoutePlayer: BiliPlayer? = null
+
+    @Volatile
+    private var loadedRouteBvid: String = ""
+
     fun bind(
         player: BiliPlayer,
         title: String,
@@ -178,8 +184,45 @@ object PlaybackBridge {
         onSessionStop?.invoke()
     }
 
+    fun markRouteOwner(player: BiliPlayer, bvid: String) {
+        loadedRoutePlayer = player
+        loadedRouteBvid = bvid
+    }
+
+    fun forgetRouteOwner(player: BiliPlayer) {
+        if (loadedRoutePlayer === player) {
+            loadedRoutePlayer = null
+            loadedRouteBvid = ""
+        }
+    }
+
+    fun suppressStaleFrameForRoute(player: BiliPlayer, bvid: String) {
+        val mismatch = loadedRoutePlayer === player && loadedRouteBvid.isNotEmpty() && loadedRouteBvid != bvid
+        if (mutedForRouteSwitch || mismatch) {
+            player.prepareForMediaSwitch()
+        }
+    }
+
+    fun resetPlayerIfSwitchingRoute(player: BiliPlayer, bvid: String): Boolean {
+        val switchedFromOrb = consumeRouteSwitchMute(player)
+        val switchedFromOtherBvid = loadedRoutePlayer === player && loadedRouteBvid.isNotEmpty() && loadedRouteBvid != bvid
+        if (switchedFromOrb || switchedFromOtherBvid) {
+            player.prepareForMediaSwitch()
+            player.stop()
+            player.clearMediaItems()
+            activeMediaId = ""
+            markRouteOwner(player, bvid)
+            return true
+        }
+        markRouteOwner(player, bvid)
+        return false
+    }
+
     fun muteForRouteSwitch() {
-        activePlayer?.volume = 0f
+        activePlayer?.let {
+            it.volume = 0f
+            it.prepareForMediaSwitch()
+        }
         mutedForRouteSwitch = true
         currentIsPlaying = false
     }
@@ -200,6 +243,9 @@ object PlaybackBridge {
             it.stop()
             it.clearMediaItems()
             activeMediaId = ""
+            if (loadedRoutePlayer === it) {
+                loadedRouteBvid = ""
+            }
         }
         currentIsPlaying = false
         onSessionStop?.invoke()
@@ -257,6 +303,7 @@ private class PlaybackPlayerHolder(
         if (released) return
         released = true
         PlaybackBridge.detach(active)
+        PlaybackBridge.forgetRouteOwner(active)
         active.release()
     }
 

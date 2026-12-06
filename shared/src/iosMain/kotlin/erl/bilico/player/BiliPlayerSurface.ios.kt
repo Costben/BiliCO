@@ -202,7 +202,7 @@ actual fun BiliPlayerSurface(
         wasExitingCommitted = false
         frozenFrame = null
     }
-    val hasSnapshotFallback = exitingCommitted && frozenFrame != null
+    val hasSnapshotFallback = exitingCommitted && !player.suppressSurfaceUntilMediaReset && frozenFrame != null
     val playerLayer = remember(player) {
         AVPlayerLayer.playerLayerWithPlayer(player.avPlayer)
     }
@@ -236,9 +236,10 @@ actual fun BiliPlayerSurface(
                         VideoResizeMode.ZOOM -> AVLayerVideoGravityResizeAspectFill
                         VideoResizeMode.FILL -> AVLayerVideoGravityResize
                     }
-                    val nativeAlpha = if (hasSnapshotFallback) 0f else alphaProvider().coerceIn(0f, 1f)
+                    val hideSurface = hasSnapshotFallback || player.suppressSurfaceUntilMediaReset
+                    val nativeAlpha = if (hideSurface) 0f else alphaProvider().coerceIn(0f, 1f)
                     alpha = nativeAlpha.toDouble()
-                    hidden = nativeAlpha <= 0.01f
+                    hidden = hideSurface || nativeAlpha <= 0.01f
                 }
             },
             update = { view ->
@@ -248,9 +249,10 @@ actual fun BiliPlayerSurface(
                     VideoResizeMode.FILL -> AVLayerVideoGravityResize
                 }
                 if (playerLayer.videoGravity != gravity) playerLayer.videoGravity = gravity
-                val nativeAlpha = if (hasSnapshotFallback) 0.0 else alphaProvider().coerceIn(0f, 1f).toDouble()
+                val hideSurface = hasSnapshotFallback || player.suppressSurfaceUntilMediaReset
+                val nativeAlpha = if (hideSurface) 0.0 else alphaProvider().coerceIn(0f, 1f).toDouble()
                 if (view.alpha != nativeAlpha) view.alpha = nativeAlpha
-                val hide = hasSnapshotFallback || nativeAlpha <= 0.01
+                val hide = hideSurface || nativeAlpha <= 0.01
                 if (view.hidden != hide) view.hidden = hide
                 view.applyRotation(stageRotateZ().toDouble(), surfaceWidth, surfaceHeight)
             },

@@ -1,6 +1,9 @@
 package erl.bilico.player
 
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
 import erl.bilico.platform.PlatformContext
 import erl.bilico.platform.currentTimeMillis
@@ -58,6 +61,7 @@ actual class BiliPlayer actual constructor(context: PlatformContext) {
     // 配置一次 AVAudioSession（真机上实测 ~8 次/秒），系统音量 HUD 会被反复顶掉/重弹。
     // 用换源代数去重：setMedia / 清空源各推一代，一代只报一次。
     private var mediaGeneration = 0
+    private var installedGeneration = -1
     private var readyReportedGeneration = -1
     private var startedReportedGeneration = -1
     private var audioReadyReportedGeneration = -1
@@ -71,6 +75,7 @@ actual class BiliPlayer actual constructor(context: PlatformContext) {
     private var lastReportedPlayIntent = false
     private var lastReportedWidth = 0
     private var lastReportedHeight = 0
+    internal var suppressSurfaceUntilMediaReset by mutableStateOf(false)
 
     init {
         ensureAudioSession()
@@ -293,6 +298,7 @@ actual class BiliPlayer actual constructor(context: PlatformContext) {
         videoOutput = output
         applyVolume(avPlayer)
         avPlayer.replaceCurrentItemWithPlayerItem(item)
+        installedGeneration = generation
         attachItemObservers(item, generation)
         if (playWhenReady) {
             avPlayer.play()
@@ -373,11 +379,17 @@ actual class BiliPlayer actual constructor(context: PlatformContext) {
         installPrimaryItem(item, generation, playWhenReady, controlAudioPlayer = true)
     }
 
+    actual fun prepareForMediaSwitch() {
+        suppressSurfaceUntilMediaReset = true
+    }
+
     actual fun clearMediaItems() {
+        suppressSurfaceUntilMediaReset = true
         desiredPlayWhenReady = false
         pendingSeekMs = 0L
         probingDashHls = false
         mediaGeneration++
+        installedGeneration = -1
         lastReportedState = PlayerStates.STATE_IDLE
         dispatch_async(dispatch_get_main_queue()) {
             resetActiveMedia()
@@ -445,7 +457,8 @@ actual class BiliPlayer actual constructor(context: PlatformContext) {
 
     actual fun addListener(listener: BiliPlayerListener) { if (!listeners.contains(listener)) listeners.add(listener) }
     actual fun removeListener(listener: BiliPlayerListener) { listeners.remove(listener) }
-    actual fun captureCurrentFrame(): ImageBitmap? = captureBiliPlayerFrame(avPlayer, videoOutput)
+    actual fun captureCurrentFrame(): ImageBitmap? =
+        if (suppressSurfaceUntilMediaReset) null else captureBiliPlayerFrame(avPlayer, videoOutput)
 
     actual fun release() {
         released = true
@@ -521,6 +534,9 @@ actual class BiliPlayer actual constructor(context: PlatformContext) {
             notifyError("媒体流加载超时")
         }
         if (item?.status == AVPlayerItemStatusReadyToPlay) {
+            if (suppressSurfaceUntilMediaReset && installedGeneration == mediaGeneration) {
+                suppressSurfaceUntilMediaReset = false
+            }
             if (readyAtMs == 0L) readyAtMs = nowMs
             if (readyReportedGeneration != mediaGeneration) {
                 readyReportedGeneration = mediaGeneration
