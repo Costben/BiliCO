@@ -99,6 +99,7 @@ fun PgcScreen(
     val backgroundPlay by container.settings.backgroundPlay.collectAsStateWithLifecycle()
     val autoPip by container.settings.autoPip.collectAsStateWithLifecycle()
     val playbackEndMode by container.settings.playbackEndMode.collectAsStateWithLifecycle()
+    val cdnOption by container.settings.cdnOption.collectAsStateWithLifecycle()
     val darkMode by container.settings.darkMode.collectAsStateWithLifecycle()
     val gestureHaptic by container.settings.gestureHaptic.collectAsStateWithLifecycle()
     val longPressSpeedPercent by container.settings.longPressSpeed.collectAsStateWithLifecycle()
@@ -467,6 +468,8 @@ fun PgcScreen(
                     { castDialogVisible = true }
                 } else null,
                 onDownload = if (state.detail != null) ({ downloadDialogVisible = true }) else null,
+                activeCdnId = cdnOption,
+                onSelectCdn = if (state.offlineMode) null else { cdnId -> viewModel.selectCdn(cdnId, player.currentPosition) },
                 playbackEndMode = playbackEndMode,
                 onSelectPlaybackEndMode = container.settings::setPlaybackEndMode,
                 longPressSpeed = longPressSpeed,

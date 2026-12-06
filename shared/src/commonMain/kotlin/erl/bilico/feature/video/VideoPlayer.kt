@@ -128,6 +128,8 @@ internal fun VideoPlayer(
     audioOnly: Boolean = false,
     onToggleAudioOnly: (() -> Unit)? = null,
     onSelectLine: (() -> Unit)? = null,
+    activeCdnId: String? = null,
+    onSelectCdn: ((String) -> Unit)? = null,
     superChatCount: Int = 0,
     onSuperChatsClick: (() -> Unit)? = null,
     audioOnlyOverlay: (@Composable BoxScope.() -> Unit)? = null,
@@ -425,6 +427,7 @@ internal fun VideoPlayer(
                         portraitMoreMenu = {
                             PlayerMoreMenu(
                                 onShare = onShare, onCast = onCast, onDownload = onDownload, onSelectLine = onSelectLine,
+                                activeCdnId = activeCdnId, onSelectCdn = onSelectCdn,
                                 audioOnly = audioOnly, onToggleAudioOnly = onToggleAudioOnly,
                                 onReportVideo = onReportVideo, playbackEndMode = playbackEndMode,
                                 onSelectPlaybackEndMode = onSelectPlaybackEndMode,
@@ -556,6 +559,7 @@ internal fun VideoPlayer(
                 onHideControls = { controlsVisible = false }, playbackEndMode = playbackEndMode,
                 onSelectPlaybackEndMode = onSelectPlaybackEndMode,
                 onShare = onShare, onCast = onCast, onDownload = onDownload, onSelectLine = onSelectLine,
+                activeCdnId = activeCdnId, onSelectCdn = onSelectCdn,
                 audioOnly = audioOnly, onToggleAudioOnly = onToggleAudioOnly,
                 onReportVideo = onReportVideo, onSubmitSponsor = onSubmitSponsor,
                 onShowStats = { activeMenu = PlayerPopupMenu.NONE; statsVisible = true },

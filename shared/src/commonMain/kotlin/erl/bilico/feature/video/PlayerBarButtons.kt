@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import erl.bilico.data.model.PlaybackEndMode
 import erl.bilico.data.model.QualityOption
 import erl.bilico.data.model.SubtitleTrack
+import erl.bilico.data.repository.CdnOption
 import erl.bilico.feature.live.PlayerSuperChatButton
 import erl.bilico.platform.LocalScreenConfig
 import erl.bilico.ui.BlurEffectsEnabled
@@ -94,6 +95,8 @@ internal fun rememberPlayerMoreMenuItems(
     onCast: (() -> Unit)? = null,
     onDownload: (() -> Unit)? = null,
     onSelectLine: (() -> Unit)? = null,
+    activeCdnId: String? = null,
+    onSelectCdn: ((String) -> Unit)? = null,
     audioOnly: Boolean = false,
     onToggleAudioOnly: (() -> Unit)? = null,
     onReportVideo: (() -> Unit)? = null,
@@ -110,6 +113,7 @@ internal fun rememberPlayerMoreMenuItems(
     val castState by rememberUpdatedState(onCast)
     val downloadState by rememberUpdatedState(onDownload)
     val selectLineState by rememberUpdatedState(onSelectLine)
+    val selectCdnState by rememberUpdatedState(onSelectCdn)
     val toggleAudioState by rememberUpdatedState(onToggleAudioOnly)
     val reportVideoState by rememberUpdatedState(onReportVideo)
     val submitSponsorState by rememberUpdatedState(onSubmitSponsor)
@@ -122,6 +126,7 @@ internal fun rememberPlayerMoreMenuItems(
     val hasCast = onCast != null
     val hasDownload = onDownload != null
     val hasSelectLine = onSelectLine != null
+    val hasSelectCdn = onSelectCdn != null
     val hasToggleAudio = onToggleAudioOnly != null
     val hasReportVideo = onReportVideo != null
     val hasSubmitSponsor = onSubmitSponsor != null
@@ -131,11 +136,23 @@ internal fun rememberPlayerMoreMenuItems(
     val hasDetailAutoPlay = onToggleDetailAutoPlay != null
     return remember(
         playbackEndMode, hasPlaybackEnd, hasShare, hasCast, hasDownload,
-        hasSelectLine, audioOnly, hasToggleAudio, hasReportVideo, hasSubmitSponsor, hasStats,
+        hasSelectLine, activeCdnId, hasSelectCdn, audioOnly, hasToggleAudio, hasReportVideo, hasSubmitSponsor, hasStats,
         hasTopBarSettings, sleepTimerSummary, hasSleepTimer, detailAutoPlay, hasDetailAutoPlay,
     ) {
         buildList {
             if (hasSelectLine) add(CouiMenuItem(label = "切换线路", onClick = { selectLineState?.invoke() }, group = 0))
+            if (hasSelectCdn) {
+                val currentCdn = CdnOption.fromId(activeCdnId)
+                add(CouiMenuItem(
+                    label = "切换 CDN", summary = currentCdn.label, onClick = {}, group = 0,
+                    children = CdnOption.entries.map { option ->
+                        CouiMenuItem(
+                            label = option.label, selected = option == currentCdn,
+                            onClick = { selectCdnState?.invoke(option.id) },
+                        )
+                    },
+                ))
+            }
             if (hasToggleAudio) {
                 add(CouiMenuItem(
                     label = if (audioOnly) "退出黑听（恢复画面）" else "黑听（仅听音频）",
@@ -186,6 +203,8 @@ internal fun PlayerMoreMenu(
     onCast: (() -> Unit)? = null,
     onDownload: (() -> Unit)? = null,
     onSelectLine: (() -> Unit)? = null,
+    activeCdnId: String? = null,
+    onSelectCdn: ((String) -> Unit)? = null,
     audioOnly: Boolean = false,
     onToggleAudioOnly: (() -> Unit)? = null,
     onReportVideo: (() -> Unit)? = null,
@@ -200,7 +219,7 @@ internal fun PlayerMoreMenu(
     var expanded by remember { mutableStateOf(false) }
     val items = rememberPlayerMoreMenuItems(
         playbackEndMode, onSelectPlaybackEndMode, onShare, onCast, onDownload,
-        onSelectLine, audioOnly, onToggleAudioOnly, onReportVideo, onSubmitSponsor, onShowStats,
+        onSelectLine, activeCdnId, onSelectCdn, audioOnly, onToggleAudioOnly, onReportVideo, onSubmitSponsor, onShowStats,
         onOpenTopBarSettings, sleepTimerSummary, onOpenSleepTimer, detailAutoPlay, onToggleDetailAutoPlay,
     )
     Box {
@@ -505,6 +524,8 @@ internal fun PlayerStagePopupMenus(
     onCast: (() -> Unit)? = null,
     onDownload: (() -> Unit)? = null,
     onSelectLine: (() -> Unit)? = null,
+    activeCdnId: String? = null,
+    onSelectCdn: ((String) -> Unit)? = null,
     audioOnly: Boolean = false,
     onToggleAudioOnly: (() -> Unit)? = null,
     onReportVideo: (() -> Unit)? = null,
@@ -535,6 +556,7 @@ internal fun PlayerStagePopupMenus(
             onCast = onCast?.let { open -> { onHideControls(); open() } },
             onDownload = onDownload?.let { open -> { onHideControls(); open() } },
             onSelectLine = onSelectLine?.let { open -> { onHideControls(); open() } },
+            activeCdnId = activeCdnId, onSelectCdn = onSelectCdn,
             audioOnly = audioOnly, onToggleAudioOnly = onToggleAudioOnly,
             onReportVideo = onReportVideo?.let { open -> { onHideControls(); open() } },
             onSubmitSponsor = onSubmitSponsor?.let { open -> { onHideControls(); open() } },

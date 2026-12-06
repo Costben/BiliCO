@@ -96,6 +96,7 @@ internal fun BoxScope.VideoPlayerSlot(
     val sponsorSkipMode by container.settings.sponsorSkipMode.collectAsStateWithLifecycle()
     val sponsorCategories by container.settings.sponsorCategories.collectAsStateWithLifecycle()
     val playbackEndMode by container.settings.playbackEndMode.collectAsStateWithLifecycle()
+    val cdnOption by container.settings.cdnOption.collectAsStateWithLifecycle()
     val topBarLayoutFullscreen by container.settings.playerTopBar.fullscreen.collectAsStateWithLifecycle()
     val topBarLayoutPortrait by container.settings.playerTopBar.portrait.collectAsStateWithLifecycle()
 
@@ -168,6 +169,8 @@ internal fun BoxScope.VideoPlayerSlot(
         onShare = { shareVideo(context, state.detail?.title.orEmpty(), bvid) },
         onCast = onCast,
         onDownload = onDownload,
+        activeCdnId = cdnOption,
+        onSelectCdn = if (state.offlineMode) null else { cdnId -> viewModel.selectCdn(cdnId, player.currentPosition) },
         onReportVideo = onReportVideo,
         longPressSpeed = longPressSpeed,
         longPressSpeedMode = resolveLongPressSpeedMode(

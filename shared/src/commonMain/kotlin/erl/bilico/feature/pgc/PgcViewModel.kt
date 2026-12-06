@@ -199,6 +199,30 @@ class PgcViewModel(
         loadPlayback(episode, qn, notifyDowngrade = true, positionMs.coerceAtLeast(0L))
     }
 
+    /** 在播放器菜单中显式切换播放线路：保存设置并立即按当前进度重取流。 */
+    fun selectCdn(cdnId: String, positionMs: Long) {
+        val current = _state.value
+        if (current.offlineMode) return
+        val option = CdnOption.fromId(cdnId)
+        val previousId = settings.cdnOption.value
+        settings.setCdnOption(option.id)
+        if (option.id == previousId &&
+            current.source != null &&
+            current.playbackError == null &&
+            !current.isPlaybackLoading
+        ) {
+            return
+        }
+        val episode = currentEpisode ?: return
+        loadPlayback(
+            episode = episode,
+            qn = current.requestedQuality,
+            notifyDowngrade = false,
+            positionMs = positionMs.coerceAtLeast(0L),
+        )
+        _state.update { it.copy(message = "已切换线路：${option.label}") }
+    }
+
     /** 账号变了以后按当前清晰度重新取流：大会员档位由 playurl 决定，已取到的流不会自己升级。 */
     fun refreshPlayback(positionMs: Long) {
         val episode = currentEpisode ?: return

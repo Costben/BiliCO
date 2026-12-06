@@ -288,6 +288,30 @@ class VideoViewModel(
         )
     }
 
+    /** 在播放器菜单中显式切换播放线路：保存设置并立即按当前进度重取流。 */
+    fun selectCdn(cdnId: String, positionMs: Long) {
+        val current = _state.value
+        if (current.offlineMode || current.selectedCid <= 0L) return
+        val option = CdnOption.fromId(cdnId)
+        val previousId = settings.cdnOption.value
+        settings.setCdnOption(option.id)
+        if (option.id == previousId &&
+            current.source != null &&
+            current.playbackError == null &&
+            !current.isPlaybackLoading
+        ) {
+            return
+        }
+        loadPlayback(
+            qn = current.requestedQuality,
+            cid = current.selectedCid,
+            notifyDowngrade = false,
+            positionMs = positionMs.coerceAtLeast(0L),
+            cdnOptionId = option.id,
+        )
+        _state.update { it.copy(message = "已切换线路：${option.label}") }
+    }
+
     fun markPlaybackStarted() {
         startTs = currentTimeMillis() / 1000
         lastHeartbeatAt = 0L
