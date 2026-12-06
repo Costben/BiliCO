@@ -228,6 +228,7 @@ private fun HomeTabsCard(
 
 private fun HomeTabType.description(): String = when (this) {
     HomeTabType.RECOMMEND -> "个性化视频推荐"
+    HomeTabType.FOLLOWING -> "关注 UP 主发布的最新视频"
     HomeTabType.HOT -> "全站综合热门视频"
     HomeTabType.RANKING -> "全站及各分区排行榜"
     HomeTabType.BANGUMI -> "番剧区热门排行"

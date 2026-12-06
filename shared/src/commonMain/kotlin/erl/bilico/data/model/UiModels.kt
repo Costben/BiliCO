@@ -273,6 +273,8 @@ data class DynamicVideoCard(
     val cover: String,
     val durationText: String,
     val aid: Long = 0L,
+    val playText: String = "",
+    val danmakuText: String = "",
 )
 
 /** 开播动态的直播间预览：封面、主播 uid、高能观众数与分区名。 */

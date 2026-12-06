@@ -533,6 +533,8 @@ class DynamicRepository(
             cover = Formatters.normalizeImageUrl(cover),
             durationText = durationText,
             aid = resolvedAid,
+            playText = stat?.play.orEmpty(),
+            danmakuText = stat?.danmaku.orEmpty(),
         )
     }
 

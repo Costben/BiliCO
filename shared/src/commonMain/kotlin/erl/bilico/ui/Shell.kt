@@ -189,6 +189,8 @@ fun MainShell(nav: NavState, container: AppContainer) {
     var dynamicComposerOpen by remember { mutableStateOf(false) }
     var editProfileOpen by remember { mutableStateOf(false) }
     val homeTabsLayout by container.settings.feed.homeTabs.collectAsStateWithLifecycle()
+    val rankingSectionStyle by container.settings.feed.rankingSectionStyle.collectAsStateWithLifecycle()
+    var rankingSectionIndex by rememberSaveable { mutableIntStateOf(0) }
     val feedTabs = remember(homeTabsLayout) { homeTabsLayout.visibleTabs() }
     val feedTabLabels = remember(feedTabs) { feedTabs.map { it.label } }
     var segment by rememberSaveable { mutableIntStateOf(0) }
@@ -304,6 +306,9 @@ fun MainShell(nav: NavState, container: AppContainer) {
                                 pagerState = feedPager,
                                 refreshTick = feedRefreshTick,
                                 scrollStates = feedScrollStates,
+                                rankingSectionIndex = rankingSectionIndex,
+                                onRankingSectionSelect = { rankingSectionIndex = it },
+                                rankingSectionStyle = rankingSectionStyle,
                             )
 
                             1 -> DynamicScreen(
@@ -361,6 +366,9 @@ fun MainShell(nav: NavState, container: AppContainer) {
                     panelCovering = feedPanelCovering,
                     bounds = topBarBounds,
                     scrollDensity = pageDensity,
+                    rankingSectionIndex = rankingSectionIndex,
+                    onRankingSectionSelect = { rankingSectionIndex = it },
+                    rankingSectionStyle = rankingSectionStyle,
                     modifier = Modifier
                         .align(Alignment.TopCenter)
                         .fillMaxWidth()

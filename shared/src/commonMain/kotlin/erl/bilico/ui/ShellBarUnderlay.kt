@@ -8,14 +8,20 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.runtime.Composable
@@ -25,25 +31,39 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import erl.bilico.data.settings.HomeTabType
+import erl.bilico.data.settings.RankingSectionStyle
 import erl.bilico.feature.dynamic.DynamicFilters
 import erl.bilico.feature.dynamic.DynamicScrollStates
 import erl.bilico.feature.feed.FeedScrollStates
+import erl.bilico.feature.rank.RANKING_SECTIONS
 import erl.bilico.ui.components.BiliSegmentTabRow
+import erl.bilico.ui.components.CouiMenuItem
+import erl.bilico.ui.components.CouiPopupMenu
 import io.github.suqi8.coui.kmp.basic.AppBarBlurOverlayDefaults
+import io.github.suqi8.coui.kmp.basic.Icon
 import io.github.suqi8.coui.kmp.basic.LocalEdgeToEdge
 import io.github.suqi8.coui.kmp.basic.LocalScrollToTopController
+import io.github.suqi8.coui.kmp.basic.PopupPositionProvider
 import io.github.suqi8.coui.kmp.basic.TabRowDefaults
+import io.github.suqi8.coui.kmp.basic.Text
 import io.github.suqi8.coui.kmp.basic.TwoRowTopAppBar
 import io.github.suqi8.coui.kmp.blur.LocalBackdrop
+import io.github.suqi8.coui.kmp.icon.COUIIcons
+import io.github.suqi8.coui.kmp.icon.basic.ArrowUpDown
+import io.github.suqi8.coui.kmp.theme.COUITheme
 import kotlin.math.roundToInt
 
 /**
@@ -75,6 +95,9 @@ internal fun MainBarUnderlay(
     modifier: Modifier = Modifier,
     /** 列表滚动像素所在的密度；本组件通常挂在钉住密度里，需要页面密度来换算渐显距离。 */
     scrollDensity: Density = LocalDensity.current,
+    rankingSectionIndex: Int = 0,
+    onRankingSectionSelect: (Int) -> Unit = {},
+    rankingSectionStyle: RankingSectionStyle = RankingSectionStyle.CHIPS,
 ) {
     val density = LocalDensity.current
     val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
@@ -214,14 +237,108 @@ internal fun MainBarUnderlay(
                                     label = "mainSegmentCrossfade",
                                 ) { segTab ->
                                     when {
-                                        segTab == 0 && feedNeedsTwoRow -> BiliSegmentTabRow(
-                                            tabs = feedTabLabels,
-                                            selectedTabIndex = feedPager.targetPage
-                                                .coerceIn(0, (feedTabLabels.size - 1).coerceAtLeast(0)),
-                                            onTabSelected = onSegment,
-                                            onTabReselected = { _: Int -> onFeedReselect() },
-                                            backdrop = LocalBackdrop.current,
-                                        )
+                                        segTab == 0 && feedNeedsTwoRow -> {
+                                            val rankingTabIndex = feedTabs.indexOf(HomeTabType.RANKING)
+                                            val menuStyleEnabled =
+                                                rankingSectionStyle == RankingSectionStyle.MENU && rankingTabIndex >= 0
+                                            var rankingMenuOpen by remember { mutableStateOf(false) }
+                                            LaunchedEffect(tab, feedPager.targetPage, searchExpanded, menuStyleEnabled) {
+                                                if (tab != 0 || feedPager.targetPage != rankingTabIndex || searchExpanded || !menuStyleEnabled) {
+                                                    rankingMenuOpen = false
+                                                }
+                                            }
+                                            val currentRankingLabel = remember(rankingSectionIndex) {
+                                                RANKING_SECTIONS.getOrElse(rankingSectionIndex) { RANKING_SECTIONS.first() }.label
+                                            }
+                                            val displayFeedLabels = remember(
+                                                feedTabLabels,
+                                                rankingTabIndex,
+                                                menuStyleEnabled,
+                                                currentRankingLabel,
+                                            ) {
+                                                if (menuStyleEnabled) {
+                                                    feedTabLabels.mapIndexed { idx, label ->
+                                                        if (idx == rankingTabIndex) "$currentRankingLabel　 " else label
+                                                    }
+                                                } else {
+                                                    feedTabLabels
+                                                }
+                                            }
+                                            BiliSegmentTabRow(
+                                                tabs = displayFeedLabels,
+                                                selectedTabIndex = feedPager.targetPage
+                                                    .coerceIn(0, (feedTabLabels.size - 1).coerceAtLeast(0)),
+                                                onTabSelected = onSegment,
+                                                onTabReselected = { idx ->
+                                                    if (menuStyleEnabled && idx == rankingTabIndex) {
+                                                        rankingMenuOpen = !rankingMenuOpen
+                                                    } else {
+                                                        onFeedReselect()
+                                                    }
+                                                },
+                                                backdrop = LocalBackdrop.current,
+                                                tabContent = if (menuStyleEnabled) {
+                                                    { idx, _, _ ->
+                                                        if (idx == rankingTabIndex) {
+                                                            Box(
+                                                                modifier = Modifier
+                                                                    .fillMaxWidth()
+                                                                    .padding(horizontal = 6.dp),
+                                                                contentAlignment = Alignment.Center,
+                                                            ) {
+                                                                Row(
+                                                                    verticalAlignment = Alignment.CenterVertically,
+                                                                    horizontalArrangement = Arrangement.Center,
+                                                                ) {
+                                                                    Text(
+                                                                        text = currentRankingLabel,
+                                                                        fontSize = 14.sp,
+                                                                        fontWeight = FontWeight.Medium,
+                                                                        color = COUITheme.colorScheme.onSurface,
+                                                                        maxLines = 1,
+                                                                        softWrap = false,
+                                                                        overflow = TextOverflow.Ellipsis,
+                                                                        modifier = Modifier.weight(1f, fill = false),
+                                                                    )
+                                                                    Spacer(Modifier.width(3.dp))
+                                                                    Icon(
+                                                                        imageVector = COUIIcons.Basic.ArrowUpDown,
+                                                                        contentDescription = "切换排行榜分区",
+                                                                        modifier = Modifier.size(width = 12.dp, height = 20.5.dp),
+                                                                        tint = COUITheme.colorScheme.onSurface,
+                                                                    )
+                                                                }
+                                                                CouiPopupMenu(
+                                                                    show = rankingMenuOpen,
+                                                                    onDismiss = { rankingMenuOpen = false },
+                                                                    alignment = PopupPositionProvider.Align.Start,
+                                                                    maxHeight = 360.dp,
+                                                                    items = RANKING_SECTIONS.mapIndexed { secIdx, sec ->
+                                                                        CouiMenuItem(
+                                                                            label = sec.label,
+                                                                            selected = secIdx == rankingSectionIndex,
+                                                                            onClick = { onRankingSectionSelect(secIdx) },
+                                                                        )
+                                                                    },
+                                                                )
+                                                            }
+                                                        } else {
+                                                            Text(
+                                                                text = feedTabLabels.getOrElse(idx) { "" },
+                                                                fontSize = 14.sp,
+                                                                fontWeight = FontWeight.Medium,
+                                                                color = COUITheme.colorScheme.onSurface,
+                                                                maxLines = 1,
+                                                                overflow = TextOverflow.Ellipsis,
+                                                                softWrap = false,
+                                                            )
+                                                        }
+                                                    }
+                                                } else {
+                                                    null
+                                                },
+                                            )
+                                        }
 
                                         segTab == 1 && dynamicNeedsTwoRow -> BiliSegmentTabRow(
                                             tabs = DynamicFilters.map { it.second },

@@ -14,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import erl.bilico.data.settings.HomeTabType
+import erl.bilico.data.settings.RankingSectionStyle
 import erl.bilico.di.AppContainer
 import erl.bilico.feature.live.LiveListScreen
 import erl.bilico.feature.pgc.BangumiRankSection
@@ -34,6 +35,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  */
 class FeedScrollStates(
     val recommend: LazyGridState,
+    val following: LazyGridState,
     val hot: LazyGridState,
     val ranking: LazyGridState,
     val bangumi: LazyGridState,
@@ -42,6 +44,7 @@ class FeedScrollStates(
 ) {
     fun stateFor(tab: HomeTabType): LazyGridState = when (tab) {
         HomeTabType.RECOMMEND -> recommend
+        HomeTabType.FOLLOWING -> following
         HomeTabType.HOT -> hot
         HomeTabType.RANKING -> ranking
         HomeTabType.BANGUMI -> bangumi
@@ -53,13 +56,14 @@ class FeedScrollStates(
 @Composable
 fun rememberFeedScrollStates(): FeedScrollStates {
     val recommend = rememberLazyGridState()
+    val following = rememberLazyGridState()
     val hot = rememberLazyGridState()
     val ranking = rememberLazyGridState()
     val bangumi = rememberLazyGridState()
     val cinema = rememberLazyGridState()
     val live = rememberLazyGridState()
-    return remember(recommend, hot, ranking, bangumi, cinema, live) {
-        FeedScrollStates(recommend, hot, ranking, bangumi, cinema, live)
+    return remember(recommend, following, hot, ranking, bangumi, cinema, live) {
+        FeedScrollStates(recommend, following, hot, ranking, bangumi, cinema, live)
     }
 }
 
@@ -75,8 +79,12 @@ fun FeedScreen(
     pagerState: PagerState,
     refreshTick: Int,
     scrollStates: FeedScrollStates = rememberFeedScrollStates(),
+    rankingSectionIndex: Int = 0,
+    onRankingSectionSelect: (Int) -> Unit = {},
+    rankingSectionStyle: RankingSectionStyle = RankingSectionStyle.CHIPS,
 ) {
     val recommendState = scrollStates.recommend
+    val followingState = scrollStates.following
     val hotState = scrollStates.hot
     val rankingState = scrollStates.ranking
     val bangumiState = scrollStates.bangumi
@@ -116,6 +124,16 @@ fun FeedScreen(
                     refreshTick = refreshTick,
                 )
 
+                HomeTabType.FOLLOWING -> FollowingFeedSection(
+                    container = container,
+                    nav = nav,
+                    topInset = segmentTop,
+                    listState = followingState,
+                    active = active,
+                    onCollapse = onCollapse,
+                    refreshTick = refreshTick,
+                )
+
                 HomeTabType.HOT -> HotFeedSection(
                     container = container,
                     nav = nav,
@@ -134,6 +152,9 @@ fun FeedScreen(
                     active = active,
                     onCollapse = onCollapse,
                     refreshTick = refreshTick,
+                    selectedSection = rankingSectionIndex,
+                    onSelectSection = onRankingSectionSelect,
+                    sectionStyle = rankingSectionStyle,
                 )
 
                 HomeTabType.BANGUMI -> BangumiRankSection(

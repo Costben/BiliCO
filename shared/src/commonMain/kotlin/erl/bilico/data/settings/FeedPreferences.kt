@@ -24,13 +24,14 @@ enum class CoverAspect(val code: Int, val label: String, val ratio: Float) {
     }
 }
 
-/** 首页顶部分段分类（对齐 PiliPlus：推荐、热门、排行榜、番剧、影视、直播）。 */
+/** 首页顶部分段分类（推荐、关注、热门、排行榜、番剧、影视、直播）。 */
 enum class HomeTabType(
     val id: String,
     val label: String,
     val summary: String,
 ) {
     RECOMMEND("recommend", "推荐", "个性化推荐视频流"),
+    FOLLOWING("following", "关注", "关注 UP 主发布的最新视频"),
     HOT("hot", "热门", "全站综合热门视频"),
     RANKING("ranking", "排行榜", "全站与各分区实时榜单"),
     BANGUMI("bangumi", "番剧", "番剧热播排行榜"),
@@ -41,6 +42,7 @@ enum class HomeTabType(
     companion object {
         val DEFAULT_ORDER: List<HomeTabType> = listOf(
             RECOMMEND,
+            FOLLOWING,
             HOT,
             RANKING,
             BANGUMI,
@@ -49,6 +51,17 @@ enum class HomeTabType(
         )
 
         fun fromId(id: String): HomeTabType? = entries.firstOrNull { it.id == id }
+    }
+}
+
+/** 排行榜分区选择器的呈现样式：横滑标签或点击展开更多菜单。 */
+enum class RankingSectionStyle(val code: Int, val label: String) {
+    CHIPS(0, "横滑标签"),
+    MENU(1, "展开菜单"),
+    ;
+
+    companion object {
+        fun fromCode(code: Int): RankingSectionStyle = entries.firstOrNull { it.code == code } ?: CHIPS
     }
 }
 
@@ -107,6 +120,9 @@ class FeedPreferences(
     private val _homeTabs = MutableStateFlow(HomeTabsLayout())
     val homeTabs: StateFlow<HomeTabsLayout> = _homeTabs.asStateFlow()
 
+    private val _rankingSectionStyle = MutableStateFlow(RankingSectionStyle.CHIPS)
+    val rankingSectionStyle: StateFlow<RankingSectionStyle> = _rankingSectionStyle.asStateFlow()
+
     suspend fun restore() {
         val prefs = context.biliDataStore.data.first()
         _coverAspect.value = CoverAspect.fromCode(prefs[KEY_COVER_ASPECT] ?: CoverAspect.WIDE.code)
@@ -123,6 +139,9 @@ class FeedPreferences(
         _homeTabs.value = HomeTabsLayout(
             order = parseHomeTabIds(prefs[KEY_HOME_TABS_ORDER]),
             hidden = parseHomeTabIds(prefs[KEY_HOME_TABS_HIDDEN]).toSet(),
+        )
+        _rankingSectionStyle.value = RankingSectionStyle.fromCode(
+            prefs[KEY_RANKING_SECTION_STYLE] ?: RankingSectionStyle.CHIPS.code,
         )
     }
 
@@ -208,6 +227,12 @@ class FeedPreferences(
         }
     }
 
+    fun setRankingSectionStyle(style: RankingSectionStyle) {
+        if (style == _rankingSectionStyle.value) return
+        _rankingSectionStyle.value = style
+        scope.launch { context.biliDataStore.edit { it[KEY_RANKING_SECTION_STYLE] = style.code } }
+    }
+
     private fun parseHomeTabIds(raw: String?): List<String> =
         raw?.split(',')
             ?.mapNotNull { HomeTabType.fromId(it.trim())?.id }
@@ -235,5 +260,6 @@ class FeedPreferences(
         private val KEY_REFRESH_ON_LAUNCH = booleanPreferencesKey("feed_refresh_on_launch")
         private val KEY_HOME_TABS_ORDER = stringPreferencesKey("feed_home_tabs_order")
         private val KEY_HOME_TABS_HIDDEN = stringPreferencesKey("feed_home_tabs_hidden")
+        private val KEY_RANKING_SECTION_STYLE = intPreferencesKey("feed_ranking_section_style")
     }
 }

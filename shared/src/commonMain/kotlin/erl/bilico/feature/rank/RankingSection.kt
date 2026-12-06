@@ -28,6 +28,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import erl.bilico.data.settings.RankingSectionStyle
 import erl.bilico.platform.LocalScreenConfig
 import erl.bilico.platform.adaptiveGridColumns
 import erl.bilico.platform.quantizeCoverWidthPx
@@ -69,7 +70,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import io.github.suqi8.coui.kmp.utils.scrollEndHaptic
 import kotlinx.coroutines.launch
 
-/** 排行榜分段：分区 chips + 整榜列表，接口一次返回全部。 */
+/** 排行榜分段：分区选择（横滑标签或展开菜单）+ 整榜列表，接口一次返回全部。 */
 @Composable
 fun RankingSection(
     container: AppContainer,
@@ -79,10 +80,21 @@ fun RankingSection(
     active: Boolean,
     onCollapse: (Float) -> Unit,
     refreshTick: Int,
+    selectedSection: Int = 0,
+    onSelectSection: ((Int) -> Unit)? = null,
+    sectionStyle: RankingSectionStyle = RankingSectionStyle.CHIPS,
 ) {
     BindScrollToTop(listState, enabled = active)
     val viewModel: RankingViewModel = viewModel { RankingViewModel(container.ranking) }
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val effectiveSection = if (onSelectSection != null) selectedSection else state.section
+    LaunchedEffect(effectiveSection) {
+        viewModel.select(effectiveSection)
+    }
+    val selectSection: (Int) -> Unit = { idx ->
+        onSelectSection?.invoke(idx)
+        viewModel.select(idx)
+    }
     val blocks by container.blocks.snapshot.collectAsStateWithLifecycle()
     val visibleItems = remember(state.items, blocks) {
         state.items.filter { blocks.shouldShowFeedVideo(it) }
@@ -165,11 +177,13 @@ fun RankingSection(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            item(key = "sections", span = { GridItemSpan(maxLineSpan) }) {
-                RankingTabs(
-                    selected = state.section,
-                    onSelect = viewModel::select,
-                )
+            if (sectionStyle == RankingSectionStyle.CHIPS) {
+                item(key = "sections", span = { GridItemSpan(maxLineSpan) }) {
+                    RankingTabs(
+                        selected = effectiveSection,
+                        onSelect = selectSection,
+                    )
+                }
             }
 
             if (state.items.isEmpty()) {

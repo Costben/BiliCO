@@ -355,6 +355,12 @@ data class ArticleMajor(
 )
 
 @Serializable
+data class ArchiveStat(
+    val play: String = "",
+    val danmaku: String = "",
+)
+
+@Serializable
 data class ArchiveMajor(
     @Serializable(with = FlexibleLongSerializer::class)
     val aid: Long = 0,
@@ -363,6 +369,7 @@ data class ArchiveMajor(
     val cover: String = "",
     @SerialName("duration_text") val durationText: String = "",
     @SerialName("jump_url") val jumpUrl: String = "",
+    val stat: ArchiveStat? = null,
 )
 
 @Serializable
