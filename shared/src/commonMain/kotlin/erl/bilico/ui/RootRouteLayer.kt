@@ -231,7 +231,11 @@ internal fun RouteLayer(
             (entry.exiting && !entry.previewing) ||
             (!entry.route.isPlayback() && entry.previewing)
         )
-    val freezeBelow = belowSlideDriver && !bypassExitSnapshot && slideDriver != null && slideDriver.belowFrozen
+    val freezeBelow = belowSlideDriver &&
+        !bypassExitSnapshot &&
+        slideDriver != null &&
+        slideDriver.belowFrozen &&
+        !(entry.route == Route.Main && slideDriver.minimizingToOrb)
     val freezeSnapshot = freezeSelf || freezeBelow
     val hasPlatformView = entry.route.isPlayback() ||
         entry.hasSurfaceView ||

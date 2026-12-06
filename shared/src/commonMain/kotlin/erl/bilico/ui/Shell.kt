@@ -425,7 +425,7 @@ fun MainShell(nav: NavState, container: AppContainer) {
                     },
                     orbOrigin = nav.orbOrigin,
                     orbArtworkUrl = PlaybackBridge.currentArtworkUrl,
-                    orbIsPlaying = PlaybackBridge.currentIsPlaying && onMainTab,
+                    orbIsPlaying = PlaybackBridge.currentIsPlaying && (onMainTab || nav.isMinimizingToOrb),
                     onOrbClick = { if (!feedPanelCovering) nav.restoreMinimized() },
                     onOrbTogglePlay = { PlaybackBridge.togglePlayPause(context) },
                     onOrbStop = { nav.dismissMinimized(pausePlayback = true) },

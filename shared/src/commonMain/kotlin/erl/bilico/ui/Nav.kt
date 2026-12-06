@@ -260,8 +260,6 @@ class NavState {
         val targetOrb = if (shouldMinimizeOnPop(entry)) minimizeTargetOrigin(entry) else null
         val minimize = targetOrb?.bounds != null
         if (minimize) {
-            targetOrb.recording = true
-            targetOrb.refreshKey++
             entry.orbOverrideOrigin = targetOrb
             entry.minimizingToOrb = true
         } else {
@@ -383,8 +381,6 @@ class NavState {
         entry.animating = false
         val targetOrb = if (shouldMinimizeOnPop(entry)) minimizeTargetOrigin(entry) else null
         if (targetOrb?.bounds != null) {
-            targetOrb.recording = true
-            targetOrb.refreshKey++
             entry.orbOverrideOrigin = targetOrb
             entry.minimizingToOrb = true
             entry.belowFrozen = true
