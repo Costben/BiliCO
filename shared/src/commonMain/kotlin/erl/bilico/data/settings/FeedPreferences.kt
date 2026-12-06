@@ -107,11 +107,11 @@ class FeedPreferences(
     private val _refreshCount = MutableStateFlow(DEFAULT_REFRESH_COUNT)
     val refreshCount: StateFlow<Int> = _refreshCount.asStateFlow()
 
+    private val syncStore = KeyValueStore(context, "bilico")
+
     // 启动时同步读出：推荐页的 ViewModel 一创建就要据此决定拉不拉新，等不到异步 restore。
     private val _refreshOnLaunch = MutableStateFlow(
-        KeyValueStore(context, "bilico").let { kv ->
-            if (kv.contains(KEY_REFRESH_ON_LAUNCH.name)) kv.getBoolean(KEY_REFRESH_ON_LAUNCH.name, true) else true
-        },
+        if (syncStore.contains(KEY_REFRESH_ON_LAUNCH.name)) syncStore.getBoolean(KEY_REFRESH_ON_LAUNCH.name, true) else true,
     )
 
     /** 打开 App 时是否自动刷新推荐；关掉就先显示上次的内容，要新的再手动下拉。 */
@@ -120,8 +120,27 @@ class FeedPreferences(
     private val _homeTabs = MutableStateFlow(HomeTabsLayout())
     val homeTabs: StateFlow<HomeTabsLayout> = _homeTabs.asStateFlow()
 
-    private val _rankingSectionStyle = MutableStateFlow(RankingSectionStyle.CHIPS)
+    private val _rankingSectionStyle = MutableStateFlow(
+        RankingSectionStyle.fromCode(
+            syncStore.getInt(KEY_RANKING_SECTION_STYLE.name, RankingSectionStyle.CHIPS.code),
+        ),
+    )
     val rankingSectionStyle: StateFlow<RankingSectionStyle> = _rankingSectionStyle.asStateFlow()
+
+    private val _rankingSectionArrow = MutableStateFlow(
+        if (syncStore.contains(KEY_RANKING_SECTION_ARROW.name)) syncStore.getBoolean(KEY_RANKING_SECTION_ARROW.name, true) else true,
+    )
+    val rankingSectionArrow: StateFlow<Boolean> = _rankingSectionArrow.asStateFlow()
+
+    private val _rankingSectionRid = MutableStateFlow(
+        syncStore.getInt(KEY_RANKING_SECTION_RID.name, 0),
+    )
+    val rankingSectionRid: StateFlow<Int> = _rankingSectionRid.asStateFlow()
+
+    private val _singleRowTopBar = MutableStateFlow(
+        syncStore.getBoolean(KEY_SINGLE_ROW_TOP_BAR.name, false),
+    )
+    val singleRowTopBar: StateFlow<Boolean> = _singleRowTopBar.asStateFlow()
 
     suspend fun restore() {
         val prefs = context.biliDataStore.data.first()
@@ -143,6 +162,9 @@ class FeedPreferences(
         _rankingSectionStyle.value = RankingSectionStyle.fromCode(
             prefs[KEY_RANKING_SECTION_STYLE] ?: RankingSectionStyle.CHIPS.code,
         )
+        _rankingSectionArrow.value = prefs[KEY_RANKING_SECTION_ARROW] ?: true
+        _rankingSectionRid.value = prefs[KEY_RANKING_SECTION_RID] ?: 0
+        _singleRowTopBar.value = prefs[KEY_SINGLE_ROW_TOP_BAR] ?: false
     }
 
     fun setCoverAspect(aspect: CoverAspect) {
@@ -230,7 +252,29 @@ class FeedPreferences(
     fun setRankingSectionStyle(style: RankingSectionStyle) {
         if (style == _rankingSectionStyle.value) return
         _rankingSectionStyle.value = style
+        syncStore.putInt(KEY_RANKING_SECTION_STYLE.name, style.code)
         scope.launch { context.biliDataStore.edit { it[KEY_RANKING_SECTION_STYLE] = style.code } }
+    }
+
+    fun setRankingSectionArrow(visible: Boolean) {
+        if (visible == _rankingSectionArrow.value) return
+        _rankingSectionArrow.value = visible
+        syncStore.putBoolean(KEY_RANKING_SECTION_ARROW.name, visible)
+        scope.launch { context.biliDataStore.edit { it[KEY_RANKING_SECTION_ARROW] = visible } }
+    }
+
+    fun setRankingSectionRid(rid: Int) {
+        if (rid == _rankingSectionRid.value) return
+        _rankingSectionRid.value = rid
+        syncStore.putInt(KEY_RANKING_SECTION_RID.name, rid)
+        scope.launch { context.biliDataStore.edit { it[KEY_RANKING_SECTION_RID] = rid } }
+    }
+
+    fun setSingleRowTopBar(enabled: Boolean) {
+        if (enabled == _singleRowTopBar.value) return
+        _singleRowTopBar.value = enabled
+        syncStore.putBoolean(KEY_SINGLE_ROW_TOP_BAR.name, enabled)
+        scope.launch { context.biliDataStore.edit { it[KEY_SINGLE_ROW_TOP_BAR] = enabled } }
     }
 
     private fun parseHomeTabIds(raw: String?): List<String> =
@@ -261,5 +305,8 @@ class FeedPreferences(
         private val KEY_HOME_TABS_ORDER = stringPreferencesKey("feed_home_tabs_order")
         private val KEY_HOME_TABS_HIDDEN = stringPreferencesKey("feed_home_tabs_hidden")
         private val KEY_RANKING_SECTION_STYLE = intPreferencesKey("feed_ranking_section_style")
+        private val KEY_RANKING_SECTION_ARROW = booleanPreferencesKey("feed_ranking_section_arrow")
+        private val KEY_RANKING_SECTION_RID = intPreferencesKey("feed_ranking_section_rid")
+        private val KEY_SINGLE_ROW_TOP_BAR = booleanPreferencesKey("feed_single_row_top_bar")
     }
 }

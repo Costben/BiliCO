@@ -92,7 +92,9 @@ internal fun rememberSettingsHub(
     val searchHotGrid by container.settings.searchHotGrid.collectAsStateWithLifecycle()
     val searchResultGrid by container.settings.searchResultGrid.collectAsStateWithLifecycle()
     val homeTabsLayout by container.settings.feed.homeTabs.collectAsStateWithLifecycle()
+    val singleRowTopBar by container.settings.feed.singleRowTopBar.collectAsStateWithLifecycle()
     val rankingSectionStyle by container.settings.feed.rankingSectionStyle.collectAsStateWithLifecycle()
+    val rankingSectionArrow by container.settings.feed.rankingSectionArrow.collectAsStateWithLifecycle()
     val topBarLayoutFullscreen by container.settings.playerTopBar.fullscreen.collectAsStateWithLifecycle()
     val topBarLayoutPortrait by container.settings.playerTopBar.portrait.collectAsStateWithLifecycle()
     val danmakuEnabled by container.settings.danmakuEnabled.collectAsStateWithLifecycle()
@@ -157,7 +159,9 @@ internal fun rememberSettingsHub(
                 searchHotGrid = searchHotGrid,
                 searchResultGrid = searchResultGrid,
                 homeTabsSummary = homeTabsSummary,
+                singleRowTopBar = singleRowTopBar,
                 rankingSectionStyle = rankingSectionStyle,
+                rankingSectionArrow = rankingSectionArrow,
                 showVideoDislike = showVideoDislike,
                 returnBounce = returnBounce,
                 predictiveBackFollow = predictiveBackFollow,
@@ -176,7 +180,9 @@ internal fun rememberSettingsHub(
                 onSearchHotGridChange = container.settings::setSearchHotGrid,
                 onSearchResultGridChange = container.settings::setSearchResultGrid,
                 onOpenHomeTabs = { showHomeTabsSettings = true },
+                onSingleRowTopBarChange = container.settings.feed::setSingleRowTopBar,
                 onRankingSectionStyleChange = container.settings.feed::setRankingSectionStyle,
+                onRankingSectionArrowChange = container.settings.feed::setRankingSectionArrow,
                 onShowVideoDislikeChange = container.settings::setShowVideoDislike,
                 onReturnBounceChange = container.settings::setReturnBounce,
                 onPredictiveBackFollowChange = container.settings::setPredictiveBackFollow,

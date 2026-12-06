@@ -35,7 +35,9 @@ internal fun displaySettingsSections(
     searchHotGrid: Boolean,
     searchResultGrid: Boolean,
     homeTabsSummary: String,
+    singleRowTopBar: Boolean,
     rankingSectionStyle: RankingSectionStyle,
+    rankingSectionArrow: Boolean,
     showVideoDislike: Boolean,
     returnBounce: Boolean,
     predictiveBackFollow: Boolean,
@@ -54,7 +56,9 @@ internal fun displaySettingsSections(
     onSearchHotGridChange: (Boolean) -> Unit,
     onSearchResultGridChange: (Boolean) -> Unit,
     onOpenHomeTabs: () -> Unit,
+    onSingleRowTopBarChange: (Boolean) -> Unit,
     onRankingSectionStyleChange: (RankingSectionStyle) -> Unit,
+    onRankingSectionArrowChange: (Boolean) -> Unit,
     onShowVideoDislikeChange: (Boolean) -> Unit,
     onReturnBounceChange: (Boolean) -> Unit,
     onPredictiveBackFollowChange: (Boolean) -> Unit,
@@ -297,6 +301,30 @@ internal fun displaySettingsSections(
             )
         },
         SettingsEntry(
+            id = "single_row_top_bar",
+            title = "首页顶栏单行显示",
+            summary = if (singleRowTopBar) {
+                "当前为单行显示：分类标签栏嵌入顶栏空白处"
+            } else {
+                "当前为双行显示：分类标签栏独立显示在第二行"
+            },
+            keywords = "首页 推荐 顶栏 单行 双行 标签栏 分类 布局 single row topbar",
+        ) { pos ->
+            val summary = if (singleRowTopBar) {
+                "当前为单行显示：分类标签栏嵌入顶栏空白处"
+            } else {
+                "当前为双行显示：分类标签栏独立显示在第二行"
+            }
+            SettingsSwitchRow(
+                checked = singleRowTopBar,
+                onCheckedChange = onSingleRowTopBarChange,
+                title = "首页顶栏单行显示",
+                summary = summary,
+                modifier = Modifier.testTag("settings_single_row_top_bar"),
+                cardListPosition = pos,
+            )
+        },
+        SettingsEntry(
             id = "ranking_section_style",
             title = "排行榜分区样式",
             summary = rankingSectionStyle.label,
@@ -312,6 +340,21 @@ internal fun displaySettingsSections(
                 onSelectedIndexChange = { index ->
                     onRankingSectionStyleChange(RankingSectionStyle.fromCode(index))
                 },
+            )
+        },
+        SettingsEntry(
+            id = "ranking_section_arrow",
+            title = "显示排行榜箭头",
+            summary = "在顶栏「展开菜单」样式下显示切换箭头；关闭后可隐藏箭头，仍可点击标题切换分区",
+            keywords = "排行榜 分区 箭头 隐藏 显示 展开 菜单",
+        ) { pos ->
+            SettingsSwitchRow(
+                checked = rankingSectionArrow,
+                onCheckedChange = onRankingSectionArrowChange,
+                title = "显示排行榜箭头",
+                summary = "在顶栏「展开菜单」样式下显示切换箭头；关闭后可隐藏箭头，仍可点击标题切换分区",
+                modifier = Modifier.testTag("settings_ranking_section_arrow"),
+                cardListPosition = pos,
             )
         },
         SettingsEntry(

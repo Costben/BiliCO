@@ -305,7 +305,7 @@ internal fun FollowingFeedSection(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(top = topInset + feedSegmentRowHeight(), bottom = 66.dp + navBottomPadding()),
+                .padding(top = topInset, bottom = 66.dp + navBottomPadding()),
             contentAlignment = Alignment.Center,
         ) {
             EmptyState(
@@ -325,7 +325,7 @@ internal fun FollowingFeedSection(
         onRefresh = { scope.launch { viewModel.refresh() } },
         modifier = Modifier.fillMaxSize(),
         state = pullState,
-        contentPadding = PaddingValues(top = topInset + feedSegmentRowHeight()),
+        contentPadding = PaddingValues(top = topInset),
         colors = fullPagePullToRefreshColors(backgroundColor = pageContainerColor()),
         refreshTexts = FullPageRefreshTexts,
         completeHoldDurationMillis = FullPageRefreshHoldMillis,
@@ -336,7 +336,7 @@ internal fun FollowingFeedSection(
             modifier = Modifier.fillMaxSize().scrollEndHaptic(),
             contentPadding = PaddingValues(
                 start = 12.dp + safePadding.calculateLeftPadding(layoutDirection),
-                top = topInset + feedSegmentRowHeight(),
+                top = topInset,
                 end = 12.dp + safePadding.calculateRightPadding(layoutDirection),
                 bottom = 66.dp + navBottomPadding(),
             ),

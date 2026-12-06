@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -55,6 +56,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
+import erl.bilico.data.settings.HomeTabType
+import erl.bilico.data.settings.RankingSectionStyle
 import erl.bilico.data.util.Formatters
 import erl.bilico.di.LocalAppContainer
 import erl.bilico.feature.search.FeedTitleRow
@@ -183,7 +186,6 @@ internal fun RowScope.TabActions(
 
         ME_TAB_INDEX -> {
             var meMenuExpanded by remember { mutableStateOf(false) }
-            val menuScheme = COUITheme.colorScheme
             Box {
                 HighlightedIconButton(
                     onClick = { meMenuExpanded = true },
@@ -480,11 +482,14 @@ internal fun MainTitleRow(
     onSortMenuOpen: () -> Unit,
     onEditProfile: () -> Unit,
     panelAlpha: () -> Float,
+    feedTabs: List<HomeTabType>,
     feedTabLabels: List<String>,
+    feedPager: PagerState,
     onSegment: (Int) -> Unit,
     onFeedReselect: () -> Unit,
     rankingSectionIndex: Int,
     onRankingSectionSelect: (Int) -> Unit,
+    rankingSectionStyle: RankingSectionStyle,
     rankingSectionArrow: Boolean,
     singleRowFeedTopBar: Boolean,
     modifier: Modifier = Modifier,
@@ -496,6 +501,27 @@ internal fun MainTitleRow(
         label = "mainTitleRow",
     ) { page ->
         if (page == 0) {
+            val inlineTabs: (@Composable () -> Unit)? = if (singleRowFeedTopBar && feedTabs.size > 1) {
+                {
+                    FeedSegmentTabBar(
+                        tab = tab,
+                        searchExpanded = searchExpanded,
+                        feedTabs = feedTabs,
+                        feedTabLabels = feedTabLabels,
+                        feedPager = feedPager,
+                        onSegment = onSegment,
+                        onFeedReselect = onFeedReselect,
+                        rankingSectionIndex = rankingSectionIndex,
+                        onRankingSectionSelect = onRankingSectionSelect,
+                        rankingSectionStyle = rankingSectionStyle,
+                        rankingSectionArrow = rankingSectionArrow,
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalPadding = 0.dp,
+                    )
+                }
+            } else {
+                null
+            }
             FeedTitleRow(
                 searchState = searchState,
                 onQueryChange = onQueryChange,
@@ -512,6 +538,7 @@ internal fun MainTitleRow(
                 onSortMenuOpen = onSortMenuOpen,
                 panelAlpha = panelAlpha,
                 modifier = Modifier.fillMaxWidth(),
+                inlineTabs = inlineTabs,
             )
         } else {
             val pageCollapsed: () -> Float = when (page) {

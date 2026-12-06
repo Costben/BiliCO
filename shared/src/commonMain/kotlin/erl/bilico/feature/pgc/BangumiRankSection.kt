@@ -44,7 +44,6 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import erl.bilico.data.model.BangumiCard
 import erl.bilico.data.util.Formatters
 import erl.bilico.di.AppContainer
-import erl.bilico.feature.feed.feedSegmentRowHeight
 import erl.bilico.ui.NavState
 import erl.bilico.ui.TitleRowHeight
 import erl.bilico.ui.Route
@@ -126,7 +125,7 @@ fun BangumiRankSection(
         onRefresh = { scope.launch { viewModel.refresh() } },
         modifier = Modifier.fillMaxSize(),
         state = pullState,
-        contentPadding = PaddingValues(top = topInset + feedSegmentRowHeight()),
+        contentPadding = PaddingValues(top = topInset),
         colors = fullPagePullToRefreshColors(backgroundColor = pageContainerColor()),
         refreshTexts = FullPageRefreshTexts,
         completeHoldDurationMillis = FullPageRefreshHoldMillis,
@@ -137,7 +136,7 @@ fun BangumiRankSection(
             modifier = Modifier.fillMaxSize().scrollEndHaptic(),
             contentPadding = PaddingValues(
                 start = 12.dp + safePadding.calculateLeftPadding(layoutDirection),
-                top = topInset + feedSegmentRowHeight(),
+                top = topInset,
                 end = 12.dp + safePadding.calculateRightPadding(layoutDirection),
                 bottom = 66.dp + navBottomPadding(),
             ),

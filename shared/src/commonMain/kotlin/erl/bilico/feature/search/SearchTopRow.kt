@@ -1,12 +1,19 @@
 package erl.bilico.feature.search
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -17,6 +24,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import erl.bilico.ui.FeedAvatar
@@ -28,6 +36,7 @@ import erl.bilico.ui.pageContainerColor
 import io.github.suqi8.coui.kmp.basic.HighlightedIconButton
 import io.github.suqi8.coui.kmp.basic.Icon
 import io.github.suqi8.coui.kmp.basic.SearchFilterTopAppBar
+import io.github.suqi8.coui.kmp.basic.TopAppBarDefaults
 import io.github.suqi8.coui.kmp.basic.TopAppBarSearchBar
 import io.github.suqi8.coui.kmp.basic.couiTopAppBarActionItem
 import io.github.suqi8.coui.kmp.blur.LocalBackdrop
@@ -65,8 +74,12 @@ internal fun FeedTitleRow(
     onSortMenuOpen: () -> Unit,
     panelAlpha: () -> Float,
     modifier: Modifier = Modifier,
+    inlineTabs: (@Composable () -> Unit)? = null,
 ) {
-    val titleHeightPx = with(LocalDensity.current) { TitleRowHeight.toPx() }
+    val density = LocalDensity.current
+    val titleHeightPx = with(density) { TitleRowHeight.toPx() }
+    // 搜索展开时会瞬间收起右侧搜索/消息按钮，导致父容器宽度变宽；锁住标签栏常态宽度，防止淡出瞬间向右拉宽。
+    var restingTabsWidthPx by remember { mutableIntStateOf(0) }
     SearchTopAppBar(
         searchState = searchState,
         onQueryChange = onQueryChange,
@@ -80,21 +93,51 @@ internal fun FeedTitleRow(
         panelAlpha = panelAlpha,
         collapsed = collapsed,
         titleContent = {
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .height(TitleRowHeight)
-                    .clipToBounds(),
-            ) {
-                FeedAvatar(
-                    url = avatarUrl,
-                    onClick = onAvatarClick,
+            if (inlineTabs != null) {
+                Row(
                     modifier = Modifier
-                        .align(Alignment.CenterStart)
-                        .graphicsLayer {
-                            translationY = -collapsed() * titleHeightPx / 2f
+                        .fillMaxWidth()
+                        .height(TitleRowHeight),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    FeedAvatar(
+                        url = avatarUrl,
+                        onClick = onAvatarClick,
+                    )
+                    Spacer(Modifier.width(TopAppBarDefaults.NavigationIconGap))
+                    Box(
+                        modifier = if (searchExpanded && restingTabsWidthPx > 0) {
+                            Modifier
+                                .widthIn(max = with(density) { restingTabsWidthPx.toDp() })
+                                .fillMaxWidth()
+                        } else {
+                            Modifier
+                                .weight(1f)
+                                .onSizeChanged { restingTabsWidthPx = it.width }
                         },
-                )
+                        contentAlignment = Alignment.CenterStart,
+                    ) {
+                        inlineTabs()
+                    }
+                    Spacer(Modifier.width(6.dp))
+                }
+            } else {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(TitleRowHeight)
+                        .clipToBounds(),
+                ) {
+                    FeedAvatar(
+                        url = avatarUrl,
+                        onClick = onAvatarClick,
+                        modifier = Modifier
+                            .align(Alignment.CenterStart)
+                            .graphicsLayer {
+                                translationY = -collapsed() * titleHeightPx / 2f
+                            },
+                    )
+                }
             }
         },
         extraActions = {

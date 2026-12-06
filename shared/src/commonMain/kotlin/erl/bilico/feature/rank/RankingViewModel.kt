@@ -45,8 +45,11 @@ data class RankingUiState(
 
 class RankingViewModel(
     private val repository: RankingRepository,
+    initialSection: Int = 0,
 ) : ViewModel() {
-    private val _state = MutableStateFlow(RankingUiState())
+    private val _state = MutableStateFlow(
+        RankingUiState(section = initialSection.coerceIn(0, RANKING_SECTIONS.lastIndex)),
+    )
     val state: StateFlow<RankingUiState> = _state.asStateFlow()
 
     private var job: Job? = null

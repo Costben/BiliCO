@@ -43,7 +43,6 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import erl.bilico.di.AppContainer
 import erl.bilico.feature.feed.FeedCard
 import erl.bilico.feature.feed.FeedColumns
-import erl.bilico.feature.feed.feedSegmentRowHeight
 import erl.bilico.feature.feed.rememberWatchLaterAction
 import erl.bilico.ui.LocalTopBarBounds
 import erl.bilico.ui.TitleRowHeight
@@ -85,7 +84,12 @@ fun RankingSection(
     sectionStyle: RankingSectionStyle = RankingSectionStyle.CHIPS,
 ) {
     BindScrollToTop(listState, enabled = active)
-    val viewModel: RankingViewModel = viewModel { RankingViewModel(container.ranking) }
+    val viewModel: RankingViewModel = viewModel {
+        RankingViewModel(
+            repository = container.ranking,
+            initialSection = if (onSelectSection != null) selectedSection else 0,
+        )
+    }
     val state by viewModel.state.collectAsStateWithLifecycle()
     val effectiveSection = if (onSelectSection != null) selectedSection else state.section
     LaunchedEffect(effectiveSection) {
@@ -159,7 +163,7 @@ fun RankingSection(
         onRefresh = { scope.launch { viewModel.refresh() } },
         modifier = Modifier.fillMaxSize(),
         state = pullState,
-        contentPadding = PaddingValues(top = topInset + feedSegmentRowHeight()),
+        contentPadding = PaddingValues(top = topInset),
         colors = fullPagePullToRefreshColors(backgroundColor = pageContainerColor()),
         refreshTexts = FullPageRefreshTexts,
         completeHoldDurationMillis = FullPageRefreshHoldMillis,
@@ -170,7 +174,7 @@ fun RankingSection(
             modifier = Modifier.fillMaxSize().scrollEndHaptic(),
             contentPadding = PaddingValues(
                 start = 12.dp + safePadding.calculateLeftPadding(layoutDirection),
-                top = topInset + feedSegmentRowHeight(),
+                top = topInset,
                 end = 12.dp + safePadding.calculateRightPadding(layoutDirection),
                 bottom = 66.dp + navBottomPadding(),
             ),

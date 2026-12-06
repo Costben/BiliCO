@@ -67,6 +67,7 @@ import erl.bilico.feature.feed.FeedScrollStates
 import erl.bilico.feature.feed.rememberFeedScrollStates
 import erl.bilico.feature.me.MeScreen
 import erl.bilico.feature.me.ProfileEditHost
+import erl.bilico.feature.rank.RANKING_SECTIONS
 import erl.bilico.feature.search.HomeSearchOverlay
 import erl.bilico.feature.search.SearchSortMenuHost
 import erl.bilico.feature.search.SearchViewModel
@@ -77,9 +78,11 @@ import io.github.suqi8.coui.kmp.basic.AppBarBlurOverlayDefaults
 import io.github.suqi8.coui.kmp.basic.LocalEdgeToEdge
 import io.github.suqi8.coui.kmp.basic.LocalPlatformBottomBarMaterialEnabled
 import io.github.suqi8.coui.kmp.basic.LocalTransitionFastGlass
+import io.github.suqi8.coui.kmp.basic.ProvideAppBarMaterialRecorder
 import io.github.suqi8.coui.kmp.basic.rememberSearchResultsTransitionState
 import io.github.suqi8.coui.kmp.blur.LocalBackdrop
 import io.github.suqi8.coui.kmp.blur.rememberLayerBackdrop
+import io.github.suqi8.coui.kmp.blur.rememberLayeredBackdrop
 import kotlin.math.abs
 
 /** 底栏切页的交叉淡入时长。 */
@@ -99,6 +102,11 @@ fun MainShell(nav: NavState, container: AppContainer) {
     val tab = nav.mainTab
     val holder = rememberSaveableStateHolder()
     val backdrop = rememberLayerBackdrop()
+    val mainBarLayer = rememberLayerBackdrop(upstream = backdrop)
+    val mainBarBackdrop = rememberLayeredBackdrop(
+        parent = backdrop,
+        overlay = mainBarLayer,
+    )
     val searchBackdrop = rememberLayerBackdrop()
     val topBarBounds = remember { TopBarBounds() }
     var feedCollapse by remember { mutableFloatStateOf(0f) }
@@ -189,8 +197,16 @@ fun MainShell(nav: NavState, container: AppContainer) {
     var dynamicComposerOpen by remember { mutableStateOf(false) }
     var editProfileOpen by remember { mutableStateOf(false) }
     val homeTabsLayout by container.settings.feed.homeTabs.collectAsStateWithLifecycle()
+    val singleRowFeedTopBar by container.settings.feed.singleRowTopBar.collectAsStateWithLifecycle()
     val rankingSectionStyle by container.settings.feed.rankingSectionStyle.collectAsStateWithLifecycle()
-    var rankingSectionIndex by rememberSaveable { mutableIntStateOf(0) }
+    val rankingSectionArrow by container.settings.feed.rankingSectionArrow.collectAsStateWithLifecycle()
+    val rankingSectionRid by container.settings.feed.rankingSectionRid.collectAsStateWithLifecycle()
+    val rankingSectionIndex = remember(rankingSectionRid) {
+        RANKING_SECTIONS.indexOfFirst { it.rid == rankingSectionRid }.coerceAtLeast(0)
+    }
+    val onRankingSectionSelect: (Int) -> Unit = { idx ->
+        RANKING_SECTIONS.getOrNull(idx)?.let { container.settings.feed.setRankingSectionRid(it.rid) }
+    }
     val feedTabs = remember(homeTabsLayout) { homeTabsLayout.visibleTabs() }
     val feedTabLabels = remember(feedTabs) { feedTabs.map { it.label } }
     var segment by rememberSaveable { mutableIntStateOf(0) }
@@ -210,13 +226,13 @@ fun MainShell(nav: NavState, container: AppContainer) {
     val pageDensity = LocalDensity.current
     val titleHeightPx = with(pageDensity) { TitleRowHeight.toPx() }
     val feedCollapsedFraction: () -> Float = {
-        if (searchExpanded) 0f else (feedCollapse / titleHeightPx).coerceIn(0f, 1f)
+        if (searchExpanded || singleRowFeedTopBar) 0f else (feedCollapse / titleHeightPx).coerceIn(0f, 1f)
     }
     val dynamicCollapsedFraction: () -> Float = {
         (dynamicCollapse / titleHeightPx).coerceIn(0f, 1f)
     }
     val rawCollapseTarget = when (tab) {
-        0 -> (feedCollapse / titleHeightPx).coerceIn(0f, 1f)
+        0 -> if (singleRowFeedTopBar) 0f else (feedCollapse / titleHeightPx).coerceIn(0f, 1f)
         1 -> (dynamicCollapse / titleHeightPx).coerceIn(0f, 1f)
         else -> 0f
     }
@@ -307,8 +323,9 @@ fun MainShell(nav: NavState, container: AppContainer) {
                                 refreshTick = feedRefreshTick,
                                 scrollStates = feedScrollStates,
                                 rankingSectionIndex = rankingSectionIndex,
-                                onRankingSectionSelect = { rankingSectionIndex = it },
+                                onRankingSectionSelect = onRankingSectionSelect,
                                 rankingSectionStyle = rankingSectionStyle,
+                                singleRowTopBar = singleRowFeedTopBar,
                             )
 
                             1 -> DynamicScreen(
@@ -341,7 +358,8 @@ fun MainShell(nav: NavState, container: AppContainer) {
             LocalEdgeToEdge provides true,
         ) {
             PinnedBarDensity {
-                MainBarUnderlay(
+                ProvideAppBarMaterialRecorder(if (BlurEffectsEnabled) mainBarLayer else null) {
+                    MainBarUnderlay(
                     tab = tab,
                     loggedIn = account != null,
                     collapsed = collapsed,
@@ -367,13 +385,16 @@ fun MainShell(nav: NavState, container: AppContainer) {
                     bounds = topBarBounds,
                     scrollDensity = pageDensity,
                     rankingSectionIndex = rankingSectionIndex,
-                    onRankingSectionSelect = { rankingSectionIndex = it },
+                    onRankingSectionSelect = onRankingSectionSelect,
                     rankingSectionStyle = rankingSectionStyle,
+                    rankingSectionArrow = rankingSectionArrow,
+                    singleRowFeedTopBar = singleRowFeedTopBar,
                     modifier = Modifier
                         .align(Alignment.TopCenter)
                         .fillMaxWidth()
                         .graphicsLayer {},
                 )
+                }
             }
         }
 
@@ -457,27 +478,11 @@ fun MainShell(nav: NavState, container: AppContainer) {
         }
 
         // Layer 5: 标题行与展开后的 TopAppBarSearchBar（在最顶层，确保搜索胶囊和“取消”按钮不被面板遮挡）
-        // 搜索面板挂载期间稳定采样 searchBackdrop，避免收起首帧切换 Backdrop 重建 CouiBackdrop；
-        // 常态下给按钮叠加同源顶栏渐隐蒙层，避免深色封面滚过时圆钮比周围毛玻璃顶栏更暗。
-        val titleDensity = LocalDensity.current
-        val titleBarBackdrop = rememberAppBarVeiledBackdrop(
-            containerColor = pageContainerColor(),
-            upstream = backdrop,
-            scrollFraction = {
-                when (tab) {
-                    0 -> pagerTopBarScrollAlpha(feedPager, feedTabs.size, titleDensity) { idx ->
-                        feedTabs.getOrNull(idx)?.let { feedScrollStates.stateFor(it).topBarScrollPx() } ?: 0f
-                    }
-                    1 -> if (account == null) 0f else pagerTopBarScrollAlpha(dynamicPager, DynamicFilters.size, titleDensity) { idx ->
-                        DynamicFilters.getOrNull(idx)?.first?.let(dynamicScrollStates::scrollPxFor) ?: 0f
-                    }
-                    else -> AppBarBlurOverlayDefaults.scrollAlpha(meListState.topBarScrollPx(), titleDensity)
-                }
-            },
-        )
+        // 搜索面板挂载期间稳定采样 searchBackdrop；常态下采样 Layer 2 单遍录制的顶栏成品层，
+        // 让极简单行标签栏与顶部按钮真实承接顶栏渐进模糊与渐变遮罩。
         CompositionLocalProvider(
             LocalBackdrop provides if (BlurEffectsEnabled) {
-                if (feedPanelCovering) searchBackdrop else titleBarBackdrop
+                if (feedPanelCovering) searchBackdrop else mainBarBackdrop
             } else {
                 null
             },
@@ -510,6 +515,16 @@ fun MainShell(nav: NavState, container: AppContainer) {
                         if (account == null) showToast(context, "登录后可用")
                         else editProfileOpen = true
                     },
+                    feedTabs = feedTabs,
+                    feedTabLabels = feedTabLabels,
+                    feedPager = feedPager,
+                    onSegment = { segment = it },
+                    onFeedReselect = { feedRefreshTick++ },
+                    rankingSectionIndex = rankingSectionIndex,
+                    onRankingSectionSelect = onRankingSectionSelect,
+                    rankingSectionStyle = rankingSectionStyle,
+                    rankingSectionArrow = rankingSectionArrow,
+                    singleRowFeedTopBar = singleRowFeedTopBar,
                     panelAlpha = {
                         if (shellBlurEnabled) {
                             panelAlpha.value * AppBarBlurOverlayDefaults.scrollAlpha(searchListState.topBarScrollPx(), searchBarDensity)

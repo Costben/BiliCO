@@ -82,6 +82,7 @@ fun FeedScreen(
     rankingSectionIndex: Int = 0,
     onRankingSectionSelect: (Int) -> Unit = {},
     rankingSectionStyle: RankingSectionStyle = RankingSectionStyle.CHIPS,
+    singleRowTopBar: Boolean = false,
 ) {
     val recommendState = scrollStates.recommend
     val followingState = scrollStates.following
@@ -90,7 +91,12 @@ fun FeedScreen(
     val bangumiState = scrollStates.bangumi
     val cinemaState = scrollStates.cinema
     val liveState = scrollStates.live
-    val segmentTop = topInset + 8.dp
+    val hasSecondRow = tabs.size > 1 && !singleRowTopBar
+    val segmentTop = if (hasSecondRow) {
+        topInset + 8.dp + feedSegmentRowHeight()
+    } else {
+        topInset + 12.dp
+    }
 
     // 点胶囊翻页；滑完一页再把选中态写回去。
     // 回写必须等翻页停稳：动画途中 currentPage 会先经过中间那页，写回去会把动画打断在半路。

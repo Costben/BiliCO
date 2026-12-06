@@ -235,7 +235,7 @@ internal fun RecommendFeed(
         onRefresh = { viewModel.refresh() },
         modifier = Modifier.fillMaxSize(),
         state = pullState,
-        contentPadding = PaddingValues(top = topInset + feedSegmentRowHeight()),
+        contentPadding = PaddingValues(top = topInset),
         colors = fullPagePullToRefreshColors(backgroundColor = pageContainerColor()),
         refreshTexts = FullPageRefreshTexts,
         completeHoldDurationMillis = FullPageRefreshHoldMillis,
@@ -249,7 +249,7 @@ internal fun RecommendFeed(
                 .graphicsLayer { alpha = listAlpha.value },
             contentPadding = PaddingValues(
                 start = 12.dp + safePadding.calculateLeftPadding(layoutDirection),
-                top = topInset + feedSegmentRowHeight(),
+                top = topInset,
                 end = 12.dp + safePadding.calculateRightPadding(layoutDirection),
                 bottom = 66.dp + navBottomPadding(),
             ),
