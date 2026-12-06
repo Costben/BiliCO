@@ -36,13 +36,11 @@ internal fun updateSettingsEntries(
         SettingsEntry(
             id = "update_changelog",
             title = "更新日志",
-            summary = "检查更新页面 · 历史版本与发布说明",
             keywords = "版本记录 发布说明 changelog",
         ) { pos ->
             SettingsArrowRow(
                 title = "更新日志",
                 modifier = Modifier.testTag("settings_changelog"),
-                summary = "检查更新页面 · 历史版本与发布说明",
                 cardListPosition = pos,
                 onClick = onOpenChangelog,
             )

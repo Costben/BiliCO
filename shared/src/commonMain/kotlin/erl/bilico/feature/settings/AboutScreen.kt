@@ -20,6 +20,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -43,6 +44,7 @@ import io.github.suqi8.coui.kmp.preference.AppInfoPreference
 import io.github.suqi8.coui.kmp.preference.ArrowPreference
 import io.github.suqi8.coui.kmp.theme.COUITheme
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 private data class UpstreamRef(
     val title: String,
@@ -126,8 +128,10 @@ fun AboutScreen(
     nav: NavState,
 ) {
     val context = LocalPlatformContext.current
+    val scope = rememberCoroutineScope()
     val appIcon = rememberAppIconPainter()
-    val versionText = "v${currentAppVersionName(context)} (${currentAppVersionCode(context)})"
+    val versionName = remember { currentAppVersionName(context) }
+    val versionText = "v$versionName (${currentAppVersionCode(context)})"
     var versionTapCount by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(versionTapCount) {
@@ -200,9 +204,17 @@ fun AboutScreen(
                 )
                 PreferenceDivider()
                 ArrowPreference(
-                    title = "检查更新与更新日志",
+                    title = "检查更新",
+                    summary = if (container.updater.checkingUpdate) "正在检查…" else "当前版本 $versionName",
+                    modifier = Modifier.testTag("about_check_update"),
+                    cardListPosition = CardListPosition.Middle,
+                    onClick = { scope.launch { container.updater.checkUpdate(manual = true) } },
+                )
+                PreferenceDivider()
+                ArrowPreference(
+                    title = "更新日志",
                     summary = "查看历史版本与发布说明",
-                    modifier = Modifier.testTag("about_updates"),
+                    modifier = Modifier.testTag("about_changelog"),
                     cardListPosition = CardListPosition.Tail,
                     onClick = { nav.push(Route.Update) },
                 )
