@@ -475,7 +475,7 @@ internal fun BoxScope.SearchVideoCoverBadges(playText: String, durationText: Str
             horizontalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             Icon(
-                imageVector = COUIIcons.Demibold.Play,
+                imageVector = COUIIcons.Play,
                 contentDescription = null,
                 modifier = Modifier.size(10.dp),
                 tint = Color.White,

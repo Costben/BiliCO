@@ -61,12 +61,15 @@ import erl.bilico.feature.search.FeedTitleRow
 import erl.bilico.feature.search.SearchUiState
 import erl.bilico.ui.components.CouiMenuItem
 import erl.bilico.ui.components.CouiPopupMenu
+import erl.bilico.ui.components.MenuEditIcon
+import erl.bilico.ui.components.MenuSettingsIcon
 import erl.bilico.ui.components.NavDynamicFilledIcon
 import erl.bilico.ui.components.NavDynamicOutlineIcon
 import erl.bilico.ui.components.NavHomeFilledIcon
 import erl.bilico.ui.components.NavHomeOutlineIcon
 import erl.bilico.ui.components.NavMeFilledIcon
 import erl.bilico.ui.components.NavMeOutlineIcon
+import erl.bilico.ui.components.menuIcon
 import io.github.suqi8.coui.kmp.basic.Badge
 import io.github.suqi8.coui.kmp.basic.BottomFloatingAccessoryNavigationBar
 import io.github.suqi8.coui.kmp.basic.BottomFloatingAccessoryNavigationBarDefaults
@@ -83,10 +86,8 @@ import io.github.suqi8.coui.kmp.icon.COUIIcons
 import io.github.suqi8.coui.kmp.icon.basic.Search
 import io.github.suqi8.coui.kmp.icon.extended.Add
 import io.github.suqi8.coui.kmp.icon.extended.Contacts
-import io.github.suqi8.coui.kmp.icon.extended.Edit
 import io.github.suqi8.coui.kmp.icon.extended.Email
 import io.github.suqi8.coui.kmp.icon.extended.More
-import io.github.suqi8.coui.kmp.icon.extended.Settings
 import io.github.suqi8.coui.kmp.theme.COUITheme
 
 /** 顶栏左上角头像的直径。 */
@@ -199,30 +200,12 @@ internal fun RowScope.TabActions(
                     items = listOf(
                         CouiMenuItem(
                             label = "编辑资料",
-                            icon = { iconModifier ->
-                                Box(iconModifier, contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = COUIIcons.Edit,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(18.dp),
-                                        tint = menuScheme.onSurfaceContainer,
-                                    )
-                                }
-                            },
+                            icon = menuIcon(MenuEditIcon),
                             onClick = onEditProfile,
                         ),
                         CouiMenuItem(
                             label = "设置",
-                            icon = { iconModifier ->
-                                Box(iconModifier, contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = COUIIcons.Settings,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(18.dp),
-                                        tint = menuScheme.onSurfaceContainer,
-                                    )
-                                }
-                            },
+                            icon = menuIcon(MenuSettingsIcon),
                             onClick = { nav.push(Route.Settings) },
                         ),
                     ),
@@ -497,6 +480,13 @@ internal fun MainTitleRow(
     onSortMenuOpen: () -> Unit,
     onEditProfile: () -> Unit,
     panelAlpha: () -> Float,
+    feedTabLabels: List<String>,
+    onSegment: (Int) -> Unit,
+    onFeedReselect: () -> Unit,
+    rankingSectionIndex: Int,
+    onRankingSectionSelect: (Int) -> Unit,
+    rankingSectionArrow: Boolean,
+    singleRowFeedTopBar: Boolean,
     modifier: Modifier = Modifier,
 ) {
     Crossfade(

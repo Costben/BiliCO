@@ -52,7 +52,15 @@ import erl.bilico.ui.components.Avatar
 import erl.bilico.ui.components.CouiMenuItem
 import erl.bilico.ui.components.CouiPopupMenu
 import erl.bilico.ui.components.DanmakuStatIcon
+import erl.bilico.ui.components.MenuBlockUserIcon
+import erl.bilico.ui.components.MenuDislikeIcon
+import erl.bilico.ui.components.MenuDownloadIcon
+import erl.bilico.ui.components.MenuKeywordBlockIcon
+import erl.bilico.ui.components.MenuReportIcon
+import erl.bilico.ui.components.MenuShareIcon
+import erl.bilico.ui.components.MenuWatchLaterIcon
 import erl.bilico.ui.components.OfficialVerifyBadge
+import erl.bilico.ui.components.menuIcon
 import io.github.suqi8.coui.kmp.basic.Card
 import io.github.suqi8.coui.kmp.basic.Icon
 import io.github.suqi8.coui.kmp.basic.Text
@@ -481,18 +489,19 @@ internal fun rememberVideoCardMenuItems(
 
     return remember(video, onWatchLater, container, context, scope) {
         buildList {
-            add(CouiMenuItem("稍后再看", onWatchLater))
+            add(CouiMenuItem("稍后再看", onWatchLater, icon = menuIcon(MenuWatchLaterIcon)))
             if (container != null) {
-                add(CouiMenuItem("离线缓存", { showDownload = true }))
+                add(CouiMenuItem("离线缓存", { showDownload = true }, icon = menuIcon(MenuDownloadIcon)))
             }
-            add(CouiMenuItem("分享", { shareVideo(context, video) }))
+            add(CouiMenuItem("分享", { shareVideo(context, video) }, icon = menuIcon(MenuShareIcon)))
             if (container != null) {
-                add(CouiMenuItem("我不想看", onClick = { showDislike = true }, group = 1))
-                add(CouiMenuItem("关键词屏蔽", onClick = { showKeyword = true }, group = 1))
+                add(CouiMenuItem("我不想看", onClick = { showDislike = true }, icon = menuIcon(MenuDislikeIcon), group = 1))
+                add(CouiMenuItem("关键词屏蔽", onClick = { showKeyword = true }, icon = menuIcon(MenuKeywordBlockIcon), group = 1))
                 if (video.upMid > 0L) {
                     add(
                         CouiMenuItem(
                             label = "屏蔽该 UP 主",
+                            icon = menuIcon(MenuBlockUserIcon),
                             group = 1,
                             onClick = {
                                 if (container.session.isLoggedIn() && container.session.csrf().isNotBlank()) {
@@ -518,7 +527,15 @@ internal fun rememberVideoCardMenuItems(
                     )
                 }
                 if (video.aid > 0L) {
-                    add(CouiMenuItem("举报视频", onClick = { showReport = true }, group = 2))
+                    add(
+                        CouiMenuItem(
+                            label = "举报视频",
+                            onClick = { showReport = true },
+                            icon = menuIcon(MenuReportIcon, alert = true),
+                            alert = true,
+                            group = 2,
+                        ),
+                    )
                 }
             }
         }
@@ -562,8 +579,8 @@ internal fun MoreMenu(
             show = expanded,
             onDismiss = { expanded = false },
             items = items ?: listOf(
-                CouiMenuItem("稍后再看", onWatchLater),
-                CouiMenuItem("分享", onShare),
+                CouiMenuItem("稍后再看", onWatchLater, icon = menuIcon(MenuWatchLaterIcon)),
+                CouiMenuItem("分享", onShare, icon = menuIcon(MenuShareIcon)),
             ),
         )
     }

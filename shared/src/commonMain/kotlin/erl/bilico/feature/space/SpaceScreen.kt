@@ -73,13 +73,13 @@ import erl.bilico.ui.components.UserMoreMenu
 import erl.bilico.ui.layerBackdropIf
 import erl.bilico.ui.pageContainerColor
 import erl.bilico.ui.pinnedHeight
-import erl.bilico.ui.rememberAppBarVeiledBackdrop
 import erl.bilico.ui.topBarScrollPx
 import io.github.suqi8.coui.kmp.basic.AppBarBlurOverlayDefaults
 import io.github.suqi8.coui.kmp.basic.HighlightedIconButton
 import io.github.suqi8.coui.kmp.basic.Icon
 import io.github.suqi8.coui.kmp.basic.LocalEdgeToEdge
 import io.github.suqi8.coui.kmp.basic.PopupPositionProvider
+import io.github.suqi8.coui.kmp.basic.ProvideAppBarMaterialRecorder
 import io.github.suqi8.coui.kmp.basic.StickySegmentTabBarOverlay
 import io.github.suqi8.coui.kmp.basic.StickyTwoRowBarUnderlay
 import io.github.suqi8.coui.kmp.basic.TabRowDefaults
@@ -91,6 +91,7 @@ import io.github.suqi8.coui.kmp.basic.TwoStageHeaderCollapseMath
 import io.github.suqi8.coui.kmp.basic.couiTopAppBarActionItem
 import io.github.suqi8.coui.kmp.blur.LocalBackdrop
 import io.github.suqi8.coui.kmp.blur.rememberLayerBackdrop
+import io.github.suqi8.coui.kmp.blur.rememberLayeredBackdrop
 import io.github.suqi8.coui.kmp.icon.COUIIcons
 import io.github.suqi8.coui.kmp.icon.extended.Sort
 import io.github.suqi8.coui.kmp.theme.COUITheme
@@ -393,23 +394,27 @@ fun SpaceScreen(
         }
 
         // 双行连续玻璃材质与吸顶胶囊都挂在 layerBackdrop 之外，避免自采样递归。
+        val spaceBarLayer = rememberLayerBackdrop(upstream = backdrop)
+        val spaceBarBackdrop = rememberLayeredBackdrop(parent = backdrop, overlay = spaceBarLayer)
         CompositionLocalProvider(
             LocalBackdrop provides if (BlurEffectsEnabled) backdrop else null,
             LocalEdgeToEdge provides true,
         ) {
             PinnedBarDensity {
-                StickyTwoRowBarUnderlay(
-                    row1Alpha = scrollAlpha,
-                    row2Alpha = row2Alpha,
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .fillMaxWidth(),
-                    firstRowHeight = firstRowHeight,
-                    secondRowHeight = TwoRowTopAppBarDefaults.SegmentSecondRowHeight,
-                    containerColor = pageColor,
-                    backdrop = if (BlurEffectsEnabled) backdrop else null,
-                    platformRenderer = false,
-                )
+                ProvideAppBarMaterialRecorder(if (BlurEffectsEnabled) spaceBarLayer else null) {
+                    StickyTwoRowBarUnderlay(
+                        row1Alpha = scrollAlpha,
+                        row2Alpha = row2Alpha,
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .fillMaxWidth(),
+                        firstRowHeight = firstRowHeight,
+                        secondRowHeight = TwoRowTopAppBarDefaults.SegmentSecondRowHeight,
+                        containerColor = pageColor,
+                        backdrop = if (BlurEffectsEnabled) backdrop else null,
+                        platformRenderer = false,
+                    )
+                }
                 StickySegmentTabBarOverlay(
                     tabs = labels,
                     selectedTabIndex = pagerState.currentPage.coerceIn(0, (labels.size - 1).coerceAtLeast(0)),
@@ -423,20 +428,15 @@ fun SpaceScreen(
                     modifier = Modifier.align(Alignment.TopCenter),
                     row2Alpha = row2Alpha,
                     containerColor = pageColor,
-                    backdrop = if (BlurEffectsEnabled) backdrop else null,
+                    backdrop = if (BlurEffectsEnabled) spaceBarBackdrop else null,
                     tabTestTag = "space_tabs",
                 )
             }
         }
 
-        // 第一行（返回 / 标题 / 排序 / 更多）叠在双行材质之上，按钮采同一块玻璃。
-        val row1Backdrop = rememberAppBarVeiledBackdrop(
-            containerColor = pageColor,
-            scrollFraction = scrollAlpha,
-            upstream = if (BlurEffectsEnabled) backdrop else null,
-        )
+        // 第一行（返回 / 标题 / 排序 / 更多）叠在双行材质之上，按钮采同一块已录制顶栏成品层。
         CompositionLocalProvider(
-            LocalBackdrop provides row1Backdrop,
+            LocalBackdrop provides if (BlurEffectsEnabled) spaceBarBackdrop else null,
             LocalEdgeToEdge provides true,
         ) {
             PinnedBarDensity {

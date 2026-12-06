@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.relocation.BringIntoViewRequester
@@ -28,6 +29,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInWindow
@@ -45,6 +47,7 @@ import io.github.suqi8.coui.kmp.anim.BezierGravityPathMath
 import io.github.suqi8.coui.kmp.basic.DropdownEntry
 import io.github.suqi8.coui.kmp.basic.DropdownImpl
 import io.github.suqi8.coui.kmp.basic.DropdownItem
+import io.github.suqi8.coui.kmp.basic.Icon
 import io.github.suqi8.coui.kmp.basic.ListPopupColumn
 import io.github.suqi8.coui.kmp.basic.ListPopupContent
 import io.github.suqi8.coui.kmp.basic.ListPopupDefaults
@@ -54,12 +57,14 @@ import io.github.suqi8.coui.kmp.basic.PopupPositionProvider
 import io.github.suqi8.coui.kmp.basic.PreciseClickState
 import io.github.suqi8.coui.kmp.overlay.OverlayCascadingListPopup
 import io.github.suqi8.coui.kmp.overlay.OverlayListPopup
+import io.github.suqi8.coui.kmp.theme.COUITheme
 import io.github.suqi8.coui.kmp.theme.LocalDismissState
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
  * 菜单里的一行：文案加要做的事；[selected] 为 true 时带选中标记；[icon] 可选左侧图标；
+ * [alert] 为 true 时按 ColorOS 警示红高亮文字与图标；
  * [summary] 是标题下方的辅助说明；[hint] 是标题右侧的附加内容（如开关、标签）；
  * [keepOpen] 为 true 时点完不收起菜单；[children] 非空时点击展开 COUI 二级子菜单；
  * [group] 不同的相邻分组之间自动插入 COUI 分割线。
@@ -69,12 +74,35 @@ internal class CouiMenuItem(
     val onClick: () -> Unit = {},
     val selected: Boolean = false,
     val icon: (@Composable (Modifier) -> Unit)? = null,
+    val alert: Boolean = false,
     val hint: (@Composable () -> Unit)? = null,
     val summary: String? = null,
     val keepOpen: Boolean = false,
     val children: List<CouiMenuItem>? = null,
     val group: Int = 0,
 )
+
+/** 在 COUI 弹层图标槽位内居中渲染统一尺寸与语义色的线性菜单图标。 */
+internal fun menuIcon(
+    vector: ImageVector,
+    alert: Boolean = false,
+    selected: Boolean = false,
+    size: Dp = 20.dp,
+): @Composable (Modifier) -> Unit = { iconModifier ->
+    val scheme = COUITheme.colorScheme
+    Box(iconModifier, contentAlignment = Alignment.Center) {
+        Icon(
+            imageVector = vector,
+            contentDescription = null,
+            modifier = Modifier.size(size),
+            tint = when {
+                alert -> scheme.error
+                selected -> scheme.primary
+                else -> scheme.onSurfaceContainer
+            },
+        )
+    }
+}
 
 private fun CouiMenuItem.toDropdownItem(): DropdownItem = DropdownItem(
     text = label,
@@ -84,6 +112,7 @@ private fun CouiMenuItem.toDropdownItem(): DropdownItem = DropdownItem(
     summary = summary,
     children = children?.map { it.toDropdownItem() },
     hint = hint,
+    alert = alert,
 )
 
 /** 按 [CouiMenuItem.group] 切分为连续分组，供 COUI 级联弹层自动在组间绘制分割线。 */

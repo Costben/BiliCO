@@ -42,6 +42,13 @@ import erl.bilico.feature.comment.parseCommentColor
 import erl.bilico.ui.components.Avatar
 import erl.bilico.ui.components.CouiMenuItem
 import erl.bilico.ui.components.CouiPopupMenu
+import erl.bilico.ui.components.MenuBlockUserIcon
+import erl.bilico.ui.components.MenuDeleteIcon
+import erl.bilico.ui.components.MenuKeywordBlockIcon
+import erl.bilico.ui.components.MenuReportIcon
+import erl.bilico.ui.components.MenuShareIcon
+import erl.bilico.ui.components.MenuWatchLaterIcon
+import erl.bilico.ui.components.menuIcon
 import io.github.suqi8.coui.kmp.basic.Icon
 import io.github.suqi8.coui.kmp.basic.Text
 import io.github.suqi8.coui.kmp.icon.COUIIcons
@@ -265,14 +272,15 @@ internal fun rememberDynamicMenuItems(
         buildList {
             val video = item.video
             if (video != null && onWatchLater != null) {
-                add(CouiMenuItem("稍后再看", { onWatchLater(video) }))
+                add(CouiMenuItem("稍后再看", { onWatchLater(video) }, icon = menuIcon(MenuWatchLaterIcon)))
             }
-            add(CouiMenuItem("分享动态", { shareDynamic(context, item) }))
+            add(CouiMenuItem("分享动态", { shareDynamic(context, item) }, icon = menuIcon(MenuShareIcon)))
             if (container != null) {
                 if (item.authorMid > 0L) {
                     add(
                         CouiMenuItem(
                             label = "屏蔽 UP 主",
+                            icon = menuIcon(MenuBlockUserIcon),
                             group = 1,
                             onClick = {
                                 container.blocks.blockUserLocally(
@@ -285,13 +293,29 @@ internal fun rememberDynamicMenuItems(
                         ),
                     )
                 }
-                add(CouiMenuItem("按关键词屏蔽", onClick = { showKeyword = true }, group = 1))
+                add(CouiMenuItem("按关键词屏蔽", onClick = { showKeyword = true }, icon = menuIcon(MenuKeywordBlockIcon), group = 1))
                 if (item.dynamicId.isNotBlank() && item.authorMid > 0L) {
-                    add(CouiMenuItem("举报动态", onClick = { showReport = true }, group = 2))
+                    add(
+                        CouiMenuItem(
+                            label = "举报动态",
+                            onClick = { showReport = true },
+                            icon = menuIcon(MenuReportIcon, alert = true),
+                            alert = true,
+                            group = 2,
+                        ),
+                    )
                 }
             }
             if (onDelete != null) {
-                add(CouiMenuItem("删除动态", onDelete, group = 2))
+                add(
+                    CouiMenuItem(
+                        label = "删除动态",
+                        onClick = onDelete,
+                        icon = menuIcon(MenuDeleteIcon, alert = true),
+                        alert = true,
+                        group = 2,
+                    ),
+                )
             }
         }
     }

@@ -232,6 +232,7 @@ fun UserMoreMenu(
                     add(
                         CouiMenuItem(
                             label = "复制标题",
+                            icon = menuIcon(MenuCopyIcon),
                             group = 0,
                             onClick = {
                                 clipboard.setText(AnnotatedString(trimmedTitle))
@@ -245,6 +246,7 @@ fun UserMoreMenu(
                     add(
                         CouiMenuItem(
                             label = "复制简介",
+                            icon = menuIcon(MenuCopyIcon),
                             group = 0,
                             onClick = {
                                 clipboard.setText(AnnotatedString(trimmedDesc))
@@ -253,10 +255,18 @@ fun UserMoreMenu(
                         ),
                     )
                 }
-                add(CouiMenuItem("关键词屏蔽", onClick = { showKeyword = true }, group = 1))
+                add(
+                    CouiMenuItem(
+                        label = "关键词屏蔽",
+                        icon = menuIcon(MenuKeywordBlockIcon),
+                        onClick = { showKeyword = true },
+                        group = 1,
+                    ),
+                )
                 add(
                     CouiMenuItem(
                         label = if (isLocalBlocked) "取消本地屏蔽" else "本地屏蔽该 UP 主",
+                        icon = menuIcon(if (isLocalBlocked) MenuUnblockUserIcon else MenuLocalBlockUserIcon),
                         group = 1,
                         onClick = {
                             if (isLocalBlocked) {
@@ -272,6 +282,7 @@ fun UserMoreMenu(
                 add(
                     CouiMenuItem(
                         label = if (isServerBlack) "取消屏蔽该 UP 主" else "屏蔽该 UP 主",
+                        icon = menuIcon(if (isServerBlack) MenuUnblockUserIcon else MenuBlockUserIcon),
                         group = 1,
                         onClick = {
                             scope.launch {
@@ -289,9 +300,25 @@ fun UserMoreMenu(
                         },
                     ),
                 )
-                add(CouiMenuItem("举报 UP 主", onClick = { showMemberReport = true }, group = 2))
+                add(
+                    CouiMenuItem(
+                        label = "举报 UP 主",
+                        icon = menuIcon(MenuReportIcon, alert = true),
+                        alert = true,
+                        onClick = { showMemberReport = true },
+                        group = 2,
+                    ),
+                )
                 if (videoAid > 0L) {
-                    add(CouiMenuItem("举报视频", onClick = { showVideoReport = true }, group = 2))
+                    add(
+                        CouiMenuItem(
+                            label = "举报视频",
+                            icon = menuIcon(MenuReportIcon, alert = true),
+                            alert = true,
+                            onClick = { showVideoReport = true },
+                            group = 2,
+                        ),
+                    )
                 }
             },
         )

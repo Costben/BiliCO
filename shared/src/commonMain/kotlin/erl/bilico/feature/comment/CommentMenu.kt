@@ -27,6 +27,12 @@ import erl.bilico.data.model.Comment
 import erl.bilico.ui.components.ConfirmDialog
 import erl.bilico.ui.components.CouiMenuItem
 import erl.bilico.ui.components.CouiPopupMenu
+import erl.bilico.ui.components.MenuBlockUserIcon
+import erl.bilico.ui.components.MenuCopyIcon
+import erl.bilico.ui.components.MenuDeleteIcon
+import erl.bilico.ui.components.MenuKeywordBlockIcon
+import erl.bilico.ui.components.MenuReportIcon
+import erl.bilico.ui.components.menuIcon
 import io.github.suqi8.coui.kmp.basic.Icon
 import io.github.suqi8.coui.kmp.icon.COUIIcons
 import io.github.suqi8.coui.kmp.icon.extended.More
@@ -82,6 +88,7 @@ internal fun rememberCommentMenuItems(
                 add(
                     CouiMenuItem(
                         label = "复制评论",
+                        icon = menuIcon(MenuCopyIcon),
                         onClick = {
                             clipboard.setText(AnnotatedString(comment.content))
                             showToast(context, "已复制评论")
@@ -94,6 +101,7 @@ internal fun rememberCommentMenuItems(
                     add(
                         CouiMenuItem(
                             label = "屏蔽该用户",
+                            icon = menuIcon(MenuBlockUserIcon),
                             group = 1,
                             onClick = {
                                 container.blocks.blockUserLocally(
@@ -106,13 +114,36 @@ internal fun rememberCommentMenuItems(
                         ),
                     )
                 }
-                add(CouiMenuItem("按关键词屏蔽", onClick = { showKeyword = true }, group = 1))
+                add(
+                    CouiMenuItem(
+                        label = "按关键词屏蔽",
+                        icon = menuIcon(MenuKeywordBlockIcon),
+                        onClick = { showKeyword = true },
+                        group = 1,
+                    ),
+                )
                 if (commentTarget != null && commentTarget.first > 0L && comment.id > 0L) {
-                    add(CouiMenuItem("举报评论", onClick = { showReport = true }, group = 1))
+                    add(
+                        CouiMenuItem(
+                            label = "举报评论",
+                            icon = menuIcon(MenuReportIcon, alert = true),
+                            alert = true,
+                            onClick = { showReport = true },
+                            group = 1,
+                        ),
+                    )
                 }
             }
             if (enabled) {
-                add(CouiMenuItem("删除评论", onRequestDelete, group = 2))
+                add(
+                    CouiMenuItem(
+                        label = "删除评论",
+                        icon = menuIcon(MenuDeleteIcon, alert = true),
+                        alert = true,
+                        onClick = onRequestDelete,
+                        group = 2,
+                    ),
+                )
             }
         }
     }

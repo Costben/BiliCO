@@ -107,7 +107,7 @@ internal fun PlaybackOrbContent(
                 )
             } else {
                 Icon(
-                    imageVector = COUIIcons.Demibold.Pause,
+                    imageVector = COUIIcons.Pause,
                     contentDescription = null,
                     modifier = Modifier
                         .align(Alignment.Center)
@@ -116,7 +116,7 @@ internal fun PlaybackOrbContent(
                     tint = Color.Black.copy(alpha = 0.32f),
                 )
                 Icon(
-                    imageVector = COUIIcons.Demibold.Pause,
+                    imageVector = COUIIcons.Pause,
                     contentDescription = "已暂停",
                     modifier = Modifier
                         .align(Alignment.Center)
