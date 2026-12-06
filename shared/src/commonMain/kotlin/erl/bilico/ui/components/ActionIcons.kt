@@ -11,19 +11,10 @@ import io.github.suqi8.coui.kmp.icon.line.Coin as LineCoin
 import io.github.suqi8.coui.kmp.icon.line.Download
 import io.github.suqi8.coui.kmp.icon.line.Share
 import io.github.suqi8.coui.kmp.icon.line.StatsFloatingWindow
-import io.github.suqi8.coui.kmp.icon.line.TopBarAudioOnly
-import io.github.suqi8.coui.kmp.icon.line.TopBarAutoPlay
-import io.github.suqi8.coui.kmp.icon.line.TopBarAutoPlayOff
 import io.github.suqi8.coui.kmp.icon.line.TopBarBack
-import io.github.suqi8.coui.kmp.icon.line.TopBarCast
 import io.github.suqi8.coui.kmp.icon.line.TopBarHome
 import io.github.suqi8.coui.kmp.icon.line.TopBarMore
 import io.github.suqi8.coui.kmp.icon.line.TopBarPip
-import io.github.suqi8.coui.kmp.icon.line.TopBarShare
-import io.github.suqi8.coui.kmp.icon.line.TopBarSleepTimer
-import io.github.suqi8.coui.kmp.icon.line.TopBarSponsor
-import io.github.suqi8.coui.kmp.icon.line.TopBarStats
-import io.github.suqi8.coui.kmp.icon.line.TopBarWatchLater
 import io.github.suqi8.coui.kmp.icon.line.WatchLater
 
 internal val StarOutlineIcon: ImageVector
@@ -57,34 +48,34 @@ internal val TopBarHomeIcon: ImageVector
     get() = COUIIcons.Line.TopBarHome
 
 internal val TopBarWatchLaterIcon: ImageVector
-    get() = COUIIcons.Line.TopBarWatchLater
+    get() = MenuWatchLaterIcon
 
 internal val TopBarCastIcon: ImageVector
-    get() = COUIIcons.Line.TopBarCast
+    get() = MenuCastIcon
 
 internal val TopBarShareIcon: ImageVector
-    get() = COUIIcons.Line.TopBarShare
+    get() = MenuShareIcon
 
 internal val TopBarAudioOnlyIcon: ImageVector
-    get() = COUIIcons.Line.TopBarAudioOnly
+    get() = MenuAudioOnlyIcon
 
 internal val TopBarPipIcon: ImageVector
     get() = COUIIcons.Line.TopBarPip
 
 internal val TopBarStatsIcon: ImageVector
-    get() = COUIIcons.Line.TopBarStats
+    get() = MenuStatsIcon
 
 internal val TopBarSponsorIcon: ImageVector
-    get() = COUIIcons.Line.TopBarSponsor
+    get() = MenuSubmitSponsorIcon
 
 internal val TopBarSleepTimerIcon: ImageVector
-    get() = COUIIcons.Line.TopBarSleepTimer
+    get() = MenuSleepTimerIcon
 
 internal val TopBarAutoPlayIcon: ImageVector
-    get() = COUIIcons.Line.TopBarAutoPlay
+    get() = MenuDetailAutoPlayIcon
 
 internal val TopBarAutoPlayOffIcon: ImageVector
-    get() = COUIIcons.Line.TopBarAutoPlayOff
+    get() = MenuDetailAutoPlayOffIcon
 
 internal val TopBarMoreIcon: ImageVector
     get() = COUIIcons.Line.TopBarMore

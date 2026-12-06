@@ -302,6 +302,21 @@ internal val MenuDetailAutoPlayIcon: ImageVector by lazy {
     )
 }
 
+/** 详情页自动播放关闭：超椭圆播放屏 + 斜杠关闭。 */
+internal val MenuDetailAutoPlayOffIcon: ImageVector by lazy {
+    cos17MenuIcon(
+        name = "MenuDetailAutoPlayOff",
+        strokePaths = listOf(
+            "M10.2,4.8H17.2C19.6,4.8 20.6,5.8 20.6,8.2V15.4",
+            "M18.6,18.9C18.2,19.1 17.7,19.2 17.2,19.2H6.8C4.4,19.2 3.4,18.2 3.4,15.8" +
+                "V8.2C3.4,7.3 3.5,6.6 3.9,6.0",
+            "M13.2,10.9L15.4,12.0L14.2,12.6",
+            "M10.2,12.4V14.7L12.0,13.8",
+            "M4.0,4.0L20.0,20.0",
+        ),
+    )
+}
+
 /** 自动连播：跑道形双向循环箭。 */
 internal val MenuLoopPlayIcon: ImageVector by lazy {
     cos17MenuIcon(

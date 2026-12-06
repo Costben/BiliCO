@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import erl.bilico.data.settings.PlayerTopBarItem
 import erl.bilico.player.SleepTimerState
+import erl.bilico.ui.components.MenuExitAudioOnlyIcon
 import erl.bilico.ui.components.PiliGlyph
 import erl.bilico.ui.components.PiliIcon
 import erl.bilico.ui.components.TopBarAudioOnlyIcon
@@ -374,7 +375,7 @@ private fun RowScope.Item(
         }
         PlayerTopBarItem.AUDIO_ONLY -> actions.onToggleAudioOnly?.let {
             PlayerTopBarIconButton(
-                icon = TopBarAudioOnlyIcon,
+                icon = if (audioOnly) MenuExitAudioOnlyIcon else TopBarAudioOnlyIcon,
                 label = if (audioOnly) "退出黑听" else "黑听（仅听音频）",
                 onClick = it,
                 tint = if (audioOnly) COUITheme.colorScheme.primary else Color.White,
