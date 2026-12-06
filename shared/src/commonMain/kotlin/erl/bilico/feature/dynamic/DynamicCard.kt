@@ -70,8 +70,8 @@ import io.github.suqi8.coui.kmp.basic.Text
 import io.github.suqi8.coui.kmp.basic.preciseClickAnchor
 import io.github.suqi8.coui.kmp.basic.rememberPreciseClickState
 import io.github.suqi8.coui.kmp.icon.COUIIcons
-import io.github.suqi8.coui.kmp.icon.extended.Community
 import io.github.suqi8.coui.kmp.icon.extended.Share
+import io.github.suqi8.coui.kmp.icon.line.Comment
 import io.github.suqi8.coui.kmp.theme.COUITheme
 
 private val ForwardCardShape = SquircleShape(10.dp)
@@ -283,7 +283,7 @@ internal fun DynamicCard(
             }
             Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
                 DynamicStatAction(
-                    icon = COUIIcons.Community,
+                    icon = COUIIcons.Line.Comment,
                     label = "评论",
                     count = item.commentCount,
                     onClick = { onOpenDynamic(item, cardOrigin) },

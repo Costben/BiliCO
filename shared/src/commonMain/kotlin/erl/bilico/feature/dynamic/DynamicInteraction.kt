@@ -24,7 +24,7 @@ import erl.bilico.data.model.DynamicHotReply
 import erl.bilico.ui.components.RichCommentText
 import io.github.suqi8.coui.kmp.basic.Icon
 import io.github.suqi8.coui.kmp.icon.COUIIcons
-import io.github.suqi8.coui.kmp.icon.extended.Community
+import io.github.suqi8.coui.kmp.icon.line.Comment
 import io.github.suqi8.coui.kmp.theme.COUITheme
 
 /**
@@ -71,7 +71,7 @@ internal fun DynamicHotReplies(
                         .padding(vertical = 2.dp),
                 ) {
                     Icon(
-                        imageVector = COUIIcons.Community,
+                        imageVector = COUIIcons.Line.Comment,
                         contentDescription = null,
                         modifier = Modifier
                             .padding(top = 2.dp)
