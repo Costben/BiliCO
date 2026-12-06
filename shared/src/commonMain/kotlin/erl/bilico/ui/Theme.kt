@@ -168,6 +168,7 @@ fun BiliCoTheme(
     accentColor: Int = LocalAccentColor.current,
     accentHyperlink: Boolean = LocalAccentHyperlink.current,
     meIconColorMode: Int = LocalMeIconColorMode.current,
+    blurEffectsEnabled: Boolean = LocalBlurEffectsEnabled.current,
     content: @Composable () -> Unit,
 ) {
     val isHueCycle = accentColor == AccentHueCycle
@@ -200,9 +201,10 @@ fun BiliCoTheme(
         LocalAccentColor provides accentColor,
         LocalAccentHyperlink provides accentHyperlink,
         LocalMeIconColorMode provides meIconColorMode,
+        LocalBlurEffectsEnabled provides blurEffectsEnabled,
         // 全局模糊开关：双行顶栏、分段胶囊与玻璃浮层都读它，
         // 关掉时统一退化成实色，而不是各画各的渐变。
-        LocalBlurEnabled provides BlurEffectsEnabled,
+        LocalBlurEnabled provides blurEffectsEnabled,
     ) {
         COUITheme(controller = controller, content = content)
     }

@@ -11,6 +11,7 @@ internal object SettingsKeys {
     const val DEFAULT_LONG_PRESS_SPEED = 200
 
     val KEY_DARK_MODE = intPreferencesKey("dark_mode")
+    val KEY_BLUR_EFFECTS_ENABLED = booleanPreferencesKey("blur_effects_enabled")
     val KEY_ALLOW_LANDSCAPE = booleanPreferencesKey("allow_landscape")
     val KEY_LANDSCAPE_AUTO_FULLSCREEN = booleanPreferencesKey("landscape_auto_fullscreen")
     val KEY_FOLDABLE_MODE = booleanPreferencesKey("foldable_mode")
@@ -72,4 +73,5 @@ internal object SettingsKeys {
     val KEY_UPDATE_CHECKED_AT = longPreferencesKey("update_checked_at")
     val KEY_SKIPPED_UPDATE = stringPreferencesKey("skipped_update_version")
     val KEY_SHOW_VIDEO_DISLIKE = booleanPreferencesKey("show_video_dislike")
+    val KEY_BACKUP_UNLOCKED = booleanPreferencesKey("local_backup_unlocked")
 }

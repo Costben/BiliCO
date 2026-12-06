@@ -437,10 +437,11 @@ internal class VideoBarBackdrops(
     val detail: LayerBackdrop?,
     private val veiledDetail: Backdrop?,
     private val solid: Backdrop,
+    private val blurEnabled: Boolean,
 ) {
     var detailScrolled by mutableStateOf(false)
     val barMaterial: Backdrop?
-        get() = if (!BlurEffectsEnabled) null else if (detailScrolled) veiledDetail ?: detail else solid
+        get() = if (!blurEnabled) null else if (detailScrolled) veiledDetail ?: detail else solid
 }
 
 @Composable
@@ -499,15 +500,21 @@ private fun DrawScope.drawVideoFrameDstOver(frame: ImageBitmap) {
 
 @Composable
 internal fun rememberVideoBarBackdrops(pageBg: Color): VideoBarBackdrops {
-    val detail = if (BlurEffectsEnabled) rememberLayerBackdrop() else null
+    val blurEnabled = BlurEffectsEnabled
+    val detail = if (blurEnabled) rememberLayerBackdrop() else null
     val veiledDetail = rememberAppBarVeiledBackdrop(
         containerColor = pageBg,
         upstream = detail,
         scrollFraction = { 1f },
     )
     val solid = remember(pageBg) { SolidColorBackdrop(pageBg) }
-    return remember(detail, veiledDetail, solid) {
-        VideoBarBackdrops(detail = detail, veiledDetail = veiledDetail, solid = solid)
+    return remember(detail, veiledDetail, solid, blurEnabled) {
+        VideoBarBackdrops(
+            detail = detail,
+            veiledDetail = veiledDetail,
+            solid = solid,
+            blurEnabled = blurEnabled,
+        )
     }
 }
 

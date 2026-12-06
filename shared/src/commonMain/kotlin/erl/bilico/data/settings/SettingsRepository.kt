@@ -22,6 +22,7 @@ import erl.bilico.data.settings.SettingsKeys.KEY_AUTO_PIP
 import erl.bilico.data.settings.SettingsKeys.KEY_AUTO_PLAY_NEXT
 import erl.bilico.data.settings.SettingsKeys.KEY_AUTO_ROTATE_MODE
 import erl.bilico.data.settings.SettingsKeys.KEY_BACKGROUND_PLAY
+import erl.bilico.data.settings.SettingsKeys.KEY_BLUR_EFFECTS_ENABLED
 import erl.bilico.data.settings.SettingsKeys.KEY_CDN
 import erl.bilico.data.settings.SettingsKeys.KEY_LINE_SWITCH_HINT
 import erl.bilico.data.settings.SettingsKeys.KEY_DANMAKU_AREA
@@ -61,6 +62,7 @@ import erl.bilico.data.settings.SettingsKeys.KEY_RETURN_BOUNCE
 import erl.bilico.data.settings.SettingsKeys.KEY_SEARCH_HISTORY
 import erl.bilico.data.settings.SettingsKeys.KEY_SEARCH_HOT_GRID
 import erl.bilico.data.settings.SettingsKeys.KEY_SEARCH_RESULT_GRID
+import erl.bilico.data.settings.SettingsKeys.KEY_BACKUP_UNLOCKED
 import erl.bilico.data.settings.SettingsKeys.KEY_SHOW_VIDEO_DISLIKE
 import erl.bilico.data.settings.SettingsKeys.KEY_SKIPPED_UPDATE
 import erl.bilico.data.settings.SettingsKeys.KEY_SPEED_LOCKED
@@ -115,6 +117,18 @@ class SettingsRepository(
 
     private val _darkMode = MutableStateFlow(0)
     val darkMode: StateFlow<Int> = _darkMode.asStateFlow()
+
+    /** 是否开启全局毛玻璃特效；关闭后顶栏、底栏与弹层退化为纯色以降低性能开销与功耗。 */
+    private val _blurEffectsEnabled = MutableStateFlow(
+        KeyValueStore(context, "bilico").let { kv ->
+            if (kv.contains(KEY_BLUR_EFFECTS_ENABLED.name)) {
+                kv.getBoolean(KEY_BLUR_EFFECTS_ENABLED.name, true)
+            } else {
+                true
+            }
+        },
+    )
+    val blurEffectsEnabled: StateFlow<Boolean> = _blurEffectsEnabled.asStateFlow()
 
     /** 未进入视频或非全屏状态下是否允许应用横屏显示。 */
     private val _allowLandscape = MutableStateFlow(
@@ -229,6 +243,11 @@ class SettingsRepository(
     private val _showVideoDislike = MutableStateFlow(true)
     val showVideoDislike: StateFlow<Boolean> = _showVideoDislike.asStateFlow()
 
+    private val _backupUnlocked = MutableStateFlow(
+        KeyValueStore(context, "bilico").getBoolean(KEY_BACKUP_UNLOCKED.name, false),
+    )
+    val backupUnlocked: StateFlow<Boolean> = _backupUnlocked.asStateFlow()
+
     /** 卡片展开后退回列表时是否保留轻压回弹效果。 */
     private val _returnBounce = MutableStateFlow(true)
     val returnBounce: StateFlow<Boolean> = _returnBounce.asStateFlow()
@@ -321,105 +340,111 @@ class SettingsRepository(
     val skippedUpdateVersion: StateFlow<String> = _skippedUpdateVersion.asStateFlow()
 
     init {
-        scope.launch {
-            val prefs = context.biliDataStore.data.first()
-            _darkMode.value = prefs[KEY_DARK_MODE] ?: 0
-            val allowLandscapeValue = prefs[KEY_ALLOW_LANDSCAPE] ?: false
-            val landscapeAutoFsValue = prefs[KEY_LANDSCAPE_AUTO_FULLSCREEN] ?: false
-            val foldableModeValue = prefs[KEY_FOLDABLE_MODE] ?: false
-            _allowLandscape.value = allowLandscapeValue
-            _landscapeAutoFullscreen.value = landscapeAutoFsValue
-            _foldableMode.value = foldableModeValue
-            val kv = KeyValueStore(context, "bilico")
-            kv.putBoolean(KEY_ALLOW_LANDSCAPE.name, allowLandscapeValue)
-            kv.putBoolean(KEY_LANDSCAPE_AUTO_FULLSCREEN.name, landscapeAutoFsValue)
-            kv.putBoolean(KEY_FOLDABLE_MODE.name, foldableModeValue)
-            _accentColor.value = normalizeAccentColor(prefs[KEY_ACCENT_COLOR] ?: 0)
-            _accentHyperlink.value = prefs[KEY_ACCENT_HYPERLINK] ?: false
-            _meIconColorMode.value = (prefs[KEY_ME_ICON_COLOR_MODE] ?: 0).coerceIn(0, 2)
-            _defaultQuality.value = DefaultQuality.fromId(prefs[KEY_QUALITY] ?: DefaultQuality.P1080.id).id
-            _cdnOption.value = CdnOption.fromId(prefs[KEY_CDN]).id
-            _lineSwitchHint.value = prefs[KEY_LINE_SWITCH_HINT] ?: true
-            _feedSource.value = (prefs[KEY_FEED_SOURCE] ?: 0).coerceIn(0, 1)
-            _searchHistory.value = prefs[KEY_SEARCH_HISTORY]
-                ?.split('\u0001')
-                ?.filter { it.isNotBlank() }
-                ?.take(HISTORY_LIMIT)
-                .orEmpty()
-            _searchHotGrid.value = prefs[KEY_SEARCH_HOT_GRID] ?: true
-            _searchResultGrid.value = prefs[KEY_SEARCH_RESULT_GRID] ?: false
-            val dm = DanmakuSettings(
-                enabled = prefs[KEY_DANMAKU_ENABLED] ?: true,
-                allowScroll = prefs[KEY_DM_ALLOW_SCROLL] ?: true,
-                allowTop = prefs[KEY_DM_ALLOW_TOP] ?: true,
-                allowBottom = prefs[KEY_DM_ALLOW_BOTTOM] ?: true,
-                allowColorful = prefs[KEY_DM_ALLOW_COLORFUL] ?: true,
-                allowSpecial = prefs[KEY_DM_ALLOW_SPECIAL] ?: true,
-                mergeDuplicates = prefs[KEY_DM_MERGE_DUP] ?: true,
-                massiveMode = prefs[KEY_DM_MASSIVE] ?: false,
-                area = (prefs[KEY_DANMAKU_AREA] ?: 1).coerceIn(0, 3),
-                opacity = (prefs[KEY_DANMAKU_OPACITY] ?: 100).coerceIn(10, 100),
-                fontScale = (prefs[KEY_DANMAKU_FONT] ?: 100).coerceIn(50, 200),
-                speed = (prefs[KEY_DM_SPEED] ?: 100).coerceIn(50, 200),
-                strokeWidth = (prefs[KEY_DM_STROKE] ?: 16).coerceIn(0, 30),
-                fontWeight = (prefs[KEY_DM_WEIGHT] ?: 6).coerceIn(1, 9),
-                lineHeight = (prefs[KEY_DM_LINE_HEIGHT] ?: 135).coerceIn(100, 200),
-            )
-            syncDanmakuState(dm)
-            _advancedPlusOne.value = prefs[KEY_ADVANCED_PLUS_ONE] ?: false
-            _inAppBackgroundPlay.value = prefs[KEY_IN_APP_BACKGROUND_PLAY] ?: true
-            _backgroundPlay.value = prefs[KEY_BACKGROUND_PLAY] ?: true
-            _detailAutoPlay.value = prefs[KEY_DETAIL_AUTO_PLAY] ?: true
-            val legacyAutoPlay = prefs[KEY_AUTO_PLAY_NEXT] ?: true
-            val resolvedEndMode = prefs[KEY_PLAYBACK_END_MODE]
-                ?.let(PlaybackEndMode::fromCode)
-                ?: if (legacyAutoPlay) PlaybackEndMode.AUTO_NEXT else PlaybackEndMode.OFF
-            _playbackEndMode.value = resolvedEndMode
-            _autoPlayNext.value = resolvedEndMode == PlaybackEndMode.AUTO_NEXT
-            _autoPip.value = prefs[KEY_AUTO_PIP] ?: true
-            _gestureHaptic.value = prefs[KEY_GESTURE_HAPTIC] ?: true
-            _returnBounce.value = prefs[KEY_RETURN_BOUNCE] ?: true
-            _predictiveBackFollow.value = prefs[KEY_PREDICTIVE_BACK_FOLLOW] ?: true
-            _predictiveBackBackdropStyle.value = PredictiveBackBackdropStyle.fromId(
-                prefs[KEY_PREDICTIVE_BACK_BACKDROP_STYLE] ?: PredictiveBackBackdropStyle.BLUR.id,
-            )
-            _longPressSpeed.value = (prefs[KEY_LONG_PRESS_SPEED] ?: DEFAULT_LONG_PRESS_SPEED)
-                .coerceIn(125, 400)
-            val adjustable = prefs[KEY_ADJUSTABLE_LONG_PRESS_SPEED] ?: false
-            val swipeDownLock = if (adjustable) false else (prefs[KEY_SWIPE_DOWN_LOCK_LONG_PRESS_SPEED] ?: false)
-            _adjustableLongPressSpeed.value = adjustable
-            _swipeDownLockLongPressSpeed.value = swipeDownLock
-            _speedLocked.value = prefs[KEY_SPEED_LOCKED] ?: false
-            _lockedSpeed.value = (prefs[KEY_LOCKED_SPEED] ?: 1f).coerceIn(0.25f, 4f)
-            _autoRotateMode.value = prefs[KEY_AUTO_ROTATE_MODE] ?: 1
-            _gestureVolumeBrightness.value = prefs[KEY_GESTURE_VOL_BRIGHT] ?: true
-            _fullscreenGestureHint.value = prefs[KEY_FS_GESTURE_HINT] ?: true
-            _playerConicLight.value = prefs[KEY_PLAYER_CONIC_LIGHT] ?: true
-            playerTopBar.restore()
-            feed.restore()
-            autoNext.restore()
-            statsOverlay.restore()
-            _sponsorBlockEnabled.value = prefs[KEY_SPONSOR_BLOCK_ENABLED] ?: true
-            _sponsorBadgeEnabled.value = prefs[KEY_SPONSOR_BADGE_ENABLED] ?: true
-            _promotionBadgeEnabled.value = prefs[KEY_PROMOTION_BADGE_ENABLED] ?: true
-            _sponsorSkipMode.value = (prefs[KEY_SPONSOR_SKIP_MODE] ?: 0).coerceIn(0, 2)
-            _sponsorCategories.value = prefs[KEY_SPONSOR_CATEGORIES]
-                ?.split(',')
-                ?.filter { SponsorCategory.fromId(it) != null }
-                ?.toSet()
-                ?: SponsorCategory.DEFAULT_IDS
-            sponsorUserIdCache = prefs[KEY_SPONSOR_USER_ID]?.takeIf { it.length >= 30 }.orEmpty()
-            _autoCheckUpdate.value = prefs[KEY_AUTO_CHECK_UPDATE] ?: true
-            _acceptPrerelease.value = prefs[KEY_ACCEPT_PRERELEASE] ?: true
-            _inAppUpdate.value = prefs[KEY_IN_APP_UPDATE] ?: true
-            _updateCheckedAt.value = prefs[KEY_UPDATE_CHECKED_AT] ?: 0L
-            _skippedUpdateVersion.value = prefs[KEY_SKIPPED_UPDATE] ?: ""
-            _showVideoDislike.value = prefs[KEY_SHOW_VIDEO_DISLIKE] ?: true
-            prefs[KEY_ME_LANDSCAPE_SECTIONS]?.let { raw ->
-                _meLandscapeSections.value = parseMeLandscapeSections(raw)
-            }
-            _loaded.value = true
+        scope.launch { loadFromStore() }
+    }
+
+    suspend fun loadFromStore() {
+        val prefs = context.biliDataStore.data.first()
+        _darkMode.value = prefs[KEY_DARK_MODE] ?: 0
+        val blurEnabledValue = prefs[KEY_BLUR_EFFECTS_ENABLED] ?: true
+        _blurEffectsEnabled.value = blurEnabledValue
+        val allowLandscapeValue = prefs[KEY_ALLOW_LANDSCAPE] ?: false
+        val landscapeAutoFsValue = prefs[KEY_LANDSCAPE_AUTO_FULLSCREEN] ?: false
+        val foldableModeValue = prefs[KEY_FOLDABLE_MODE] ?: false
+        _allowLandscape.value = allowLandscapeValue
+        _landscapeAutoFullscreen.value = landscapeAutoFsValue
+        _foldableMode.value = foldableModeValue
+        val kv = KeyValueStore(context, "bilico")
+        kv.putBoolean(KEY_ALLOW_LANDSCAPE.name, allowLandscapeValue)
+        kv.putBoolean(KEY_LANDSCAPE_AUTO_FULLSCREEN.name, landscapeAutoFsValue)
+        kv.putBoolean(KEY_FOLDABLE_MODE.name, foldableModeValue)
+        kv.putBoolean(KEY_BLUR_EFFECTS_ENABLED.name, blurEnabledValue)
+        _accentColor.value = normalizeAccentColor(prefs[KEY_ACCENT_COLOR] ?: 0)
+        _accentHyperlink.value = prefs[KEY_ACCENT_HYPERLINK] ?: false
+        _meIconColorMode.value = (prefs[KEY_ME_ICON_COLOR_MODE] ?: 0).coerceIn(0, 2)
+        _defaultQuality.value = DefaultQuality.fromId(prefs[KEY_QUALITY] ?: DefaultQuality.P1080.id).id
+        _cdnOption.value = CdnOption.fromId(prefs[KEY_CDN]).id
+        _lineSwitchHint.value = prefs[KEY_LINE_SWITCH_HINT] ?: true
+        _feedSource.value = (prefs[KEY_FEED_SOURCE] ?: 0).coerceIn(0, 1)
+        _searchHistory.value = prefs[KEY_SEARCH_HISTORY]
+            ?.split('\u0001')
+            ?.filter { it.isNotBlank() }
+            ?.take(HISTORY_LIMIT)
+            .orEmpty()
+        _searchHotGrid.value = prefs[KEY_SEARCH_HOT_GRID] ?: true
+        _searchResultGrid.value = prefs[KEY_SEARCH_RESULT_GRID] ?: false
+        val dm = DanmakuSettings(
+            enabled = prefs[KEY_DANMAKU_ENABLED] ?: true,
+            allowScroll = prefs[KEY_DM_ALLOW_SCROLL] ?: true,
+            allowTop = prefs[KEY_DM_ALLOW_TOP] ?: true,
+            allowBottom = prefs[KEY_DM_ALLOW_BOTTOM] ?: true,
+            allowColorful = prefs[KEY_DM_ALLOW_COLORFUL] ?: true,
+            allowSpecial = prefs[KEY_DM_ALLOW_SPECIAL] ?: true,
+            mergeDuplicates = prefs[KEY_DM_MERGE_DUP] ?: true,
+            massiveMode = prefs[KEY_DM_MASSIVE] ?: false,
+            area = (prefs[KEY_DANMAKU_AREA] ?: 1).coerceIn(0, 3),
+            opacity = (prefs[KEY_DANMAKU_OPACITY] ?: 100).coerceIn(10, 100),
+            fontScale = (prefs[KEY_DANMAKU_FONT] ?: 100).coerceIn(50, 200),
+            speed = (prefs[KEY_DM_SPEED] ?: 100).coerceIn(50, 200),
+            strokeWidth = (prefs[KEY_DM_STROKE] ?: 16).coerceIn(0, 30),
+            fontWeight = (prefs[KEY_DM_WEIGHT] ?: 6).coerceIn(1, 9),
+            lineHeight = (prefs[KEY_DM_LINE_HEIGHT] ?: 135).coerceIn(100, 200),
+        )
+        syncDanmakuState(dm)
+        _advancedPlusOne.value = prefs[KEY_ADVANCED_PLUS_ONE] ?: false
+        _inAppBackgroundPlay.value = prefs[KEY_IN_APP_BACKGROUND_PLAY] ?: true
+        _backgroundPlay.value = prefs[KEY_BACKGROUND_PLAY] ?: true
+        _detailAutoPlay.value = prefs[KEY_DETAIL_AUTO_PLAY] ?: true
+        val legacyAutoPlay = prefs[KEY_AUTO_PLAY_NEXT] ?: true
+        val resolvedEndMode = prefs[KEY_PLAYBACK_END_MODE]
+            ?.let(PlaybackEndMode::fromCode)
+            ?: if (legacyAutoPlay) PlaybackEndMode.AUTO_NEXT else PlaybackEndMode.OFF
+        _playbackEndMode.value = resolvedEndMode
+        _autoPlayNext.value = resolvedEndMode == PlaybackEndMode.AUTO_NEXT
+        _autoPip.value = prefs[KEY_AUTO_PIP] ?: true
+        _gestureHaptic.value = prefs[KEY_GESTURE_HAPTIC] ?: true
+        _returnBounce.value = prefs[KEY_RETURN_BOUNCE] ?: true
+        _predictiveBackFollow.value = prefs[KEY_PREDICTIVE_BACK_FOLLOW] ?: true
+        _predictiveBackBackdropStyle.value = PredictiveBackBackdropStyle.fromId(
+            prefs[KEY_PREDICTIVE_BACK_BACKDROP_STYLE] ?: PredictiveBackBackdropStyle.BLUR.id,
+        )
+        _longPressSpeed.value = (prefs[KEY_LONG_PRESS_SPEED] ?: DEFAULT_LONG_PRESS_SPEED)
+            .coerceIn(125, 400)
+        val adjustable = prefs[KEY_ADJUSTABLE_LONG_PRESS_SPEED] ?: false
+        val swipeDownLock = if (adjustable) false else (prefs[KEY_SWIPE_DOWN_LOCK_LONG_PRESS_SPEED] ?: false)
+        _adjustableLongPressSpeed.value = adjustable
+        _swipeDownLockLongPressSpeed.value = swipeDownLock
+        _speedLocked.value = prefs[KEY_SPEED_LOCKED] ?: false
+        _lockedSpeed.value = (prefs[KEY_LOCKED_SPEED] ?: 1f).coerceIn(0.25f, 4f)
+        _autoRotateMode.value = prefs[KEY_AUTO_ROTATE_MODE] ?: 1
+        _gestureVolumeBrightness.value = prefs[KEY_GESTURE_VOL_BRIGHT] ?: true
+        _fullscreenGestureHint.value = prefs[KEY_FS_GESTURE_HINT] ?: true
+        _playerConicLight.value = prefs[KEY_PLAYER_CONIC_LIGHT] ?: true
+        playerTopBar.restore()
+        feed.restore()
+        autoNext.restore()
+        statsOverlay.restore()
+        _sponsorBlockEnabled.value = prefs[KEY_SPONSOR_BLOCK_ENABLED] ?: true
+        _sponsorBadgeEnabled.value = prefs[KEY_SPONSOR_BADGE_ENABLED] ?: true
+        _promotionBadgeEnabled.value = prefs[KEY_PROMOTION_BADGE_ENABLED] ?: true
+        _sponsorSkipMode.value = (prefs[KEY_SPONSOR_SKIP_MODE] ?: 0).coerceIn(0, 2)
+        _sponsorCategories.value = prefs[KEY_SPONSOR_CATEGORIES]
+            ?.split(',')
+            ?.filter { SponsorCategory.fromId(it) != null }
+            ?.toSet()
+            ?: SponsorCategory.DEFAULT_IDS
+        sponsorUserIdCache = prefs[KEY_SPONSOR_USER_ID]?.takeIf { it.length >= 30 }.orEmpty()
+        _autoCheckUpdate.value = prefs[KEY_AUTO_CHECK_UPDATE] ?: true
+        _acceptPrerelease.value = prefs[KEY_ACCEPT_PRERELEASE] ?: true
+        _inAppUpdate.value = prefs[KEY_IN_APP_UPDATE] ?: true
+        _updateCheckedAt.value = prefs[KEY_UPDATE_CHECKED_AT] ?: 0L
+        _skippedUpdateVersion.value = prefs[KEY_SKIPPED_UPDATE] ?: ""
+        _showVideoDislike.value = prefs[KEY_SHOW_VIDEO_DISLIKE] ?: true
+        prefs[KEY_ME_LANDSCAPE_SECTIONS]?.let { raw ->
+            _meLandscapeSections.value = parseMeLandscapeSections(raw)
         }
+        _backupUnlocked.value = prefs[KEY_BACKUP_UNLOCKED] ?: false
+        _loaded.value = true
     }
 
     private fun syncDanmakuState(dm: DanmakuSettings) {
@@ -549,6 +574,12 @@ class SettingsRepository(
     fun setShowVideoDislike(show: Boolean) {
         _showVideoDislike.value = show
         scope.launch { context.biliDataStore.edit { it[KEY_SHOW_VIDEO_DISLIKE] = show } }
+    }
+
+    fun unlockBackup() {
+        if (_backupUnlocked.value) return
+        _backupUnlocked.value = true
+        scope.launch { context.biliDataStore.edit { it[KEY_BACKUP_UNLOCKED] = true } }
     }
 
     fun setReturnBounce(enabled: Boolean) {
@@ -757,6 +788,13 @@ class SettingsRepository(
     fun setDarkMode(mode: Int) {
         _darkMode.value = mode.coerceIn(0, 2)
         scope.launch { context.biliDataStore.edit { it[KEY_DARK_MODE] = _darkMode.value } }
+    }
+
+    fun setBlurEffectsEnabled(enabled: Boolean) {
+        if (enabled == _blurEffectsEnabled.value) return
+        _blurEffectsEnabled.value = enabled
+        KeyValueStore(context, "bilico").putBoolean(KEY_BLUR_EFFECTS_ENABLED.name, enabled)
+        scope.launch { context.biliDataStore.edit { it[KEY_BLUR_EFFECTS_ENABLED] = enabled } }
     }
 
     fun setAllowLandscape(enabled: Boolean) {
