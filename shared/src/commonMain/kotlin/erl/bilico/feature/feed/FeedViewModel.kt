@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -72,7 +73,9 @@ class FeedViewModel(
             )
         }
         viewModelScope.launch {
-            repository.recommend(1, count = settings.feed.refreshCount.value)
+            settings.loaded.first { it }
+            val knownIds = _state.value.items.mapTo(HashSet()) { it.bvid }
+            repository.recommend(1, count = settings.feed.refreshCount.value, excludeBvids = knownIds)
                 .onSuccess { list ->
                     nextPage = 2
                     _state.update { current ->
@@ -126,7 +129,8 @@ class FeedViewModel(
         _state.update { it.copy(isLoadingMore = true) }
         viewModelScope.launch {
             val page = nextPage
-            repository.recommend(page)
+            val knownIds = current.items.mapTo(HashSet()) { it.bvid }
+            repository.recommend(page, excludeBvids = knownIds)
                 .onSuccess { list ->
                     if (list.isEmpty()) {
                         _state.update { it.copy(isLoadingMore = false, isEnd = true) }

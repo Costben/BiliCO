@@ -37,6 +37,7 @@ class FeedRepository(
     private val cookies: CookieStore,
     private val tokenRefresh: TokenRefreshHelper,
     private val settings: SettingsRepository,
+    private val blocks: BlockRepository,
 ) {
     data class FeedUpProfile(
         val face: String,
@@ -53,28 +54,56 @@ class FeedRepository(
     /**
      * 首页推荐：根据设置选择「App 端推荐」或「网页端推荐」。
      * App 端推荐附带每张卡片的「我不想看 / 反馈」动态理由，异常或空数据时自动回退 Web 端 `rcmd`。
-     * [count] 非空时按目标条数拉取（用于下拉刷新控制单次拉取数量）。
+     * [count] 非空时按目标条数拉取（用于下拉刷新控制单次拉取数量），
+     * 并在拉取阶段先扣除已展示视频与屏蔽规则后再继续补足。
      */
-    suspend fun recommend(page: Int, count: Int? = null): Result<List<FeedVideo>> = withContext(ioDispatcher) {
+    suspend fun recommend(
+        page: Int,
+        count: Int? = null,
+        excludeBvids: Set<String> = emptySet(),
+    ): Result<List<FeedVideo>> = withContext(ioDispatcher) {
         runCatching {
             settings.loaded.first { it }
+            blocks.localLoaded.first { it }
             buvid.ensure()
-            if (settings.feedSource.value == 1) {
-                return@runCatching fetchWebRecommend(page, count)
+            val blockSnapshot = blocks.snapshot.value
+            val shouldInclude: (FeedVideo) -> Boolean = { video ->
+                video.bvid !in excludeBvids && blockSnapshot.shouldShowFeedVideo(video)
             }
-            val appItems = runCatching { fetchAppRecommend(page, count) }.getOrNull().orEmpty()
-            if (appItems.isNotEmpty()) return@runCatching appItems
-            fetchWebRecommend(page, count)
+            val targetCount = count?.coerceIn(1, FeedPreferences.MAX_REFRESH_COUNT)
+            if (settings.feedSource.value == 1) {
+                return@runCatching fetchWebRecommend(page, targetCount, shouldInclude)
+            }
+            val appItems = runCatching { fetchAppRecommend(page, targetCount, shouldInclude) }.getOrNull().orEmpty()
+            if (appItems.isEmpty()) {
+                return@runCatching fetchWebRecommend(page, targetCount, shouldInclude)
+            }
+            if (targetCount == null || appItems.size >= targetCount) {
+                return@runCatching appItems
+            }
+            val appBvids = appItems.mapTo(HashSet()) { it.bvid }
+            val topUp = runCatching {
+                fetchWebRecommend(
+                    page = page,
+                    targetCount = targetCount - appItems.size,
+                    shouldInclude = { video -> video.bvid !in appBvids && shouldInclude(video) },
+                )
+            }.getOrNull().orEmpty()
+            (appItems + topUp).take(targetCount)
         }
     }
 
-    private suspend fun fetchAppRecommend(page: Int, count: Int?): List<FeedVideo> {
+    private suspend fun fetchAppRecommend(
+        page: Int,
+        targetCount: Int?,
+        shouldInclude: (FeedVideo) -> Boolean,
+    ): List<FeedVideo> {
         val accessKey = session.readTokens().first
-        val targetCount = count?.coerceIn(1, FeedPreferences.MAX_REFRESH_COUNT)
-        val maxRequests = if (targetCount == null) 1 else MAX_APP_BATCH_REQUESTS
+        val maxRequests = if (targetCount == null) MAX_LOAD_MORE_RETRIES else MAX_APP_BATCH_REQUESTS
         val collected = ArrayList<FeedVideo>(targetCount ?: 12)
         val seenBvids = HashSet<String>()
         var cursorIdx = if (page <= 1) 0L else appFeedCursorIdx
+        var emptyYieldStreak = 0
 
         for (attempt in 0 until maxRequests) {
             val isInitialPull = page <= 1 && attempt == 0
@@ -128,6 +157,7 @@ class FeedRepository(
             val nextIdx = rawItems.lastOrNull { it.idx > 0L }?.idx
             if (nextIdx != null) cursorIdx = nextIdx
 
+            val beforeCount = collected.size
             val includePromoted = settings.promotionBadgeEnabled.value
             rawItems.asSequence()
                 .filter { item ->
@@ -139,13 +169,20 @@ class FeedRepository(
                     }
                 }
                 .mapNotNull { it.toFeedVideo() }
+                .filter(shouldInclude)
                 .forEach { video ->
                     if (seenBvids.add(video.bvid)) collected += video
                 }
 
-            if (targetCount == null || collected.size >= targetCount || rawItems.isEmpty()) {
-                break
+            if (collected.size == beforeCount) {
+                emptyYieldStreak++
+            } else {
+                emptyYieldStreak = 0
             }
+
+            if (targetCount == null && collected.isNotEmpty()) break
+            if (targetCount != null && collected.size >= targetCount) break
+            if (rawItems.isEmpty() || emptyYieldStreak >= MAX_EMPTY_YIELD_STREAK) break
         }
         if (cursorIdx > 0L) appFeedCursorIdx = cursorIdx
 
@@ -236,34 +273,69 @@ class FeedRepository(
             }
         }
 
-    private suspend fun fetchWebRecommend(page: Int, count: Int?): List<FeedVideo> {
+    private suspend fun fetchWebRecommend(
+        page: Int,
+        targetCount: Int?,
+        shouldInclude: (FeedVideo) -> Boolean,
+    ): List<FeedVideo> {
         val keys = wbi.getKeys()
-        val index = page.coerceAtLeast(1).toString()
-        val pageSize = (count ?: DEFAULT_WEB_PAGE_SIZE).coerceIn(1, FeedPreferences.MAX_REFRESH_COUNT)
-        val params = mapOf(
-            "ps" to pageSize.toString(),
-            "fresh_idx" to index,
-            "fresh_idx_1h" to index,
-            "feed_version" to "V8",
-            "fresh_type" to "3",
-            "homepage_ver" to "1",
-            "web_location" to "1430650",
-        )
-        val response = api.recommend(WbiUtils.sign(params, keys.first, keys.second))
-        if (response.code != 0) {
-            error(response.message.ifBlank { "推荐加载失败(${response.code})" })
-        }
+        val maxRequests = if (targetCount == null) MAX_LOAD_MORE_RETRIES else MAX_WEB_BATCH_REQUESTS
+        val collected = ArrayList<FeedVideo>(targetCount ?: DEFAULT_WEB_PAGE_SIZE)
+        val seenBvids = HashSet<String>()
         val includePromoted = settings.promotionBadgeEnabled.value
-        return response.data?.item.orEmpty()
-            .filter { item ->
-                if (item.businessInfo != null) {
-                    includePromoted
-                } else {
-                    item.goto == "av" || item.goto.isNullOrBlank()
-                }
+        var emptyYieldStreak = 0
+
+        for (attempt in 0 until maxRequests) {
+            val remaining = targetCount?.let { (it - collected.size).coerceAtLeast(1) }
+            val pageSize = when {
+                remaining == null -> DEFAULT_WEB_PAGE_SIZE
+                attempt == 0 -> remaining
+                else -> maxOf(remaining * 2, MIN_WEB_TOPUP_SIZE).coerceAtMost(FeedPreferences.MAX_REFRESH_COUNT)
             }
-            .mapNotNull { it.toFeedVideo() }
-            .take(pageSize)
+            val index = (page + attempt).coerceAtLeast(1).toString()
+            val params = mapOf(
+                "ps" to pageSize.toString(),
+                "fresh_idx" to index,
+                "fresh_idx_1h" to index,
+                "feed_version" to "V8",
+                "fresh_type" to "3",
+                "homepage_ver" to "1",
+                "web_location" to "1430650",
+            )
+            val response = api.recommend(WbiUtils.sign(params, keys.first, keys.second))
+            if (response.code != 0) {
+                if (attempt == 0) {
+                    error(response.message.ifBlank { "推荐加载失败(${response.code})" })
+                }
+                break
+            }
+            val rawItems = response.data?.item.orEmpty()
+            val beforeCount = collected.size
+            rawItems.asSequence()
+                .filter { item ->
+                    if (item.businessInfo != null) {
+                        includePromoted
+                    } else {
+                        item.goto == "av" || item.goto.isNullOrBlank()
+                    }
+                }
+                .mapNotNull { it.toFeedVideo() }
+                .filter(shouldInclude)
+                .forEach { video ->
+                    if (seenBvids.add(video.bvid)) collected += video
+                }
+
+            if (collected.size == beforeCount) {
+                emptyYieldStreak++
+            } else {
+                emptyYieldStreak = 0
+            }
+
+            if (targetCount == null && collected.isNotEmpty()) break
+            if (targetCount != null && collected.size >= targetCount) break
+            if (rawItems.isEmpty() || emptyYieldStreak >= MAX_EMPTY_YIELD_STREAK) break
+        }
+        return if (targetCount != null) collected.take(targetCount) else collected
     }
 
     /** 提交推荐卡片「我不想看 / 反馈」到 B 站服务器（`app.bilibili.com/x/feed/dislike`）。 */
@@ -484,7 +556,11 @@ class FeedRepository(
     private companion object {
         const val APP_BUILD = "8430300"
         const val DEFAULT_WEB_PAGE_SIZE = 20
-        const val MAX_APP_BATCH_REQUESTS = 5
+        const val MIN_WEB_TOPUP_SIZE = 10
+        const val MAX_APP_BATCH_REQUESTS = 8
+        const val MAX_WEB_BATCH_REQUESTS = 6
+        const val MAX_LOAD_MORE_RETRIES = 2
+        const val MAX_EMPTY_YIELD_STREAK = 3
         const val MAX_PROFILE_CACHE_SIZE = 2000
         /** 接口单次最多接受 50 个 uid。 */
         const val PROFILE_BATCH_SIZE = 50
