@@ -185,11 +185,16 @@ fun SpaceScreen(
         null -> false
     }
 
+    val barBlurEnabled = BlurEffectsEnabled
     val activeTab = visibleTabs.getOrNull(pagerState.currentPage)
     val scrollAlpha: () -> Float = {
-        val listScroll = scrollPxForTab(activeTab)
-        val scrolled = maxOf(headerCollapsePx + headerTailOffsetPx, headerCollapsePx + listScroll)
-        AppBarBlurOverlayDefaults.scrollAlpha(scrolled, density)
+        if (barBlurEnabled) {
+            val listScroll = scrollPxForTab(activeTab)
+            val scrolled = maxOf(headerCollapsePx + headerTailOffsetPx, headerCollapsePx + listScroll)
+            AppBarBlurOverlayDefaults.scrollAlpha(scrolled, density)
+        } else {
+            1f
+        }
     }
     val dockFraction: () -> Float = {
         TwoStageHeaderCollapseMath.dockFraction(
@@ -198,7 +203,15 @@ fun SpaceScreen(
             rampPx = rampPx,
         )
     }
-    val row2Alpha: () -> Float = { (scrollAlpha() * dockFraction()).coerceIn(0f, 1f) }
+    val row2Alpha: () -> Float = {
+        if (barBlurEnabled) {
+            (scrollAlpha() * dockFraction()).coerceIn(0f, 1f)
+        } else if (dockFraction() > 0.01f) {
+            1f
+        } else {
+            0f
+        }
+    }
 
     LaunchedEffect(dockCollapsePx, tailCollapsePx) {
         if (headerCollapsePx > dockCollapsePx) headerCollapsePx = dockCollapsePx

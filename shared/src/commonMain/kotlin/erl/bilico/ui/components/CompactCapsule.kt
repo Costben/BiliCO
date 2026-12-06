@@ -259,10 +259,20 @@ internal fun Modifier.inputCapsuleGlass(
         shape ?: CapsuleOutlineShape(cornerRadius = cornerRadius, squircleEnabled = squircleEnabled)
     }
     val density = LocalDensity.current
-    val blurActive = BlurEffectsEnabled && isBlurEnabled() && backdrop != null && !LocalTransitionFastGlass.current
+    val materialBlurOn = BlurEffectsEnabled && isBlurEnabled()
+    val blurActive = materialBlurOn && backdrop != null && !LocalTransitionFastGlass.current
     val blurRadiusDp = remember(density) { with(density) { GlassChipDefaults.BlurRadiusPx.toDp().value } }
     val blurColors = remember(isDark, blurActive) {
         if (blurActive) GlassChipDefaults.blurColors(isDark, fraction = 1f) else null
+    }
+    val solidColor = remember(fallbackColor, isDark) {
+        if (fallbackColor.alpha >= 0.999f) {
+            fallbackColor
+        } else if (isDark) {
+            Color(0xFF3E3E3E)
+        } else {
+            Color.White
+        }
     }
     val surfaceStops = if (isDark) ChipTabSurfaceStopsDark else ChipTabSurfaceStopsLight
 
@@ -274,7 +284,7 @@ internal fun Modifier.inputCapsuleGlass(
             offset = Offset(shadow.offset.x.toPx(), shadow.offset.y.toPx())
             alpha = shadow.alpha
         }
-        .then(if (isDark) Modifier.chipTabCausticLight() else Modifier)
+        .then(if (materialBlurOn && isDark) Modifier.chipTabCausticLight() else Modifier)
         .then(
             if (blurColors != null) {
                 val targetBackdrop = backdrop!!
@@ -293,11 +303,15 @@ internal fun Modifier.inputCapsuleGlass(
             val silhouette = Path().apply { addOutline(outline) }
             val surfaceBrush = Brush.verticalGradient(colorStops = surfaceStops, startY = 0f, endY = size.height)
             onDrawWithContent {
-                if (blurColors == null) {
-                    drawPath(path = silhouette, brush = surfaceBrush)
-                }
-                clipPath(silhouette) {
-                    drawChipTabCheckedRim(silhouette = silhouette, isDark = isDark)
+                if (!materialBlurOn) {
+                    drawPath(path = silhouette, color = solidColor)
+                } else {
+                    if (blurColors == null) {
+                        drawPath(path = silhouette, brush = surfaceBrush)
+                    }
+                    clipPath(silhouette) {
+                        drawChipTabCheckedRim(silhouette = silhouette, isDark = isDark)
+                    }
                 }
                 clipPath(silhouette) { this@onDrawWithContent.drawContent() }
             }

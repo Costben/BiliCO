@@ -188,12 +188,18 @@ internal fun PlayerModalHost(
                             blendColors = DialogDefaults.blurColors(),
                             enclosingLayerBlock = modalScaleBlock,
                         )
-                        .materialShadowEdge(
-                            stroke = DialogDefaults.stroke(),
-                            cornerWeight = DialogDefaults.CornerWeight,
-                            cornerRadius = cornerRadius,
-                            edgeStyle = GradientStrokeStyle.EDGE_STYLE_2,
-                            shadowStyle = InnerShadowStyle.SHADOW_STYLE_0,
+                        .then(
+                            if (BlurEffectsEnabled) {
+                                Modifier.materialShadowEdge(
+                                    stroke = DialogDefaults.stroke(),
+                                    cornerWeight = DialogDefaults.CornerWeight,
+                                    cornerRadius = cornerRadius,
+                                    edgeStyle = GradientStrokeStyle.EDGE_STYLE_2,
+                                    shadowStyle = InnerShadowStyle.SHADOW_STYLE_0,
+                                )
+                            } else {
+                                Modifier
+                            },
                         )
                         .clip(dialogShape),
                 ) {

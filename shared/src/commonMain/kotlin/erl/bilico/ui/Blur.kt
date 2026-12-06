@@ -31,12 +31,12 @@ import io.github.suqi8.coui.kmp.blur.LocalBackdrop
 import io.github.suqi8.coui.kmp.blur.layerBackdrop
 import kotlin.math.abs
 
-/** 是否启用全局毛玻璃效果的 CompositionLocal；默认开启。 */
+/** 是否启用全局高阶材质（模糊与透明）的 CompositionLocal；默认开启。 */
 val LocalBlurEffectsEnabled = compositionLocalOf { true }
 
 /**
- * 玻璃效果总开关：跟随设置项实时切换，关闭后顶栏、底栏与弹层统一退回纯色，
- * 以降低模糊采样带来的性能开销与功耗。
+ * 高阶材质总开关：跟随设置项实时切换，关闭后禁用模糊、半透明与玻璃描边高光，
+ * 全部组件统一改用纯色实心显示，以降低性能开销与功耗。
  */
 inline val BlurEffectsEnabled: Boolean
     @Composable get() = LocalBlurEffectsEnabled.current
@@ -208,7 +208,7 @@ fun AppBarSurface(
     Box(
         modifier.drawBehind {
             val alpha = scrollFraction().coerceIn(0f, 1f)
-            if (alpha > 0f) drawRect(containerColor, alpha = alpha)
+            if (alpha > 0.001f) drawRect(containerColor.copy(alpha = 1f))
         },
         content = content,
     )

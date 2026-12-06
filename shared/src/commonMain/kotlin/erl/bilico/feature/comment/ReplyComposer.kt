@@ -273,9 +273,10 @@ internal fun ReplyDetailTopBar(
     topInset: Dp = 0.dp,
 ) {
     val isDark = containerColor.luminance() < 0.5f
-    val blurEnabled = BlurEffectsEnabled && isBlurEnabled() && backdrop != null && !LocalTransitionFastGlass.current
+    val materialBlurOn = BlurEffectsEnabled && isBlurEnabled()
+    val blurEnabled = materialBlurOn && backdrop != null && !LocalTransitionFastGlass.current
     val density = LocalDensity.current
-    val extraHeightPx = with(density) { 14.dp.roundToPx() }
+    val extraHeightPx = if (materialBlurOn) with(density) { 14.dp.roundToPx() } else 0
     val engineBlurRadiusDp = remember(density) {
         with(density) { (30f * 0.57735f / TOP_BAR_ENGINE_SIGMA_SCALE).toDp().value }
     }
@@ -287,35 +288,42 @@ internal fun ReplyDetailTopBar(
             1.00f to containerColor.copy(alpha = 0f),
         )
     }
-    val materialModifier = Modifier
-        .layoutId("material")
-        .fillMaxSize()
-        .drawWithContent {
-            if (scrollFraction() > 0.001f) drawContent()
-        }
-        .graphicsLayer {
-            alpha = scrollFraction().coerceIn(0f, 1f)
-            compositingStrategy = CompositingStrategy.Auto
-        }
-        .then(
-            if (blurEnabled) {
-                val targetBackdrop = backdrop
-                Modifier.progressiveTextureBlur(
-                    backdrop = targetBackdrop,
-                    shape = RectangleShape,
-                    blurRadius = engineBlurRadiusDp,
-                    gradient = ProgressiveBlur(
-                        angle = 90f,
-                        startFraction = 0.52f,
-                        endFraction = 1f,
-                        curve = 2.0f,
-                    ),
-                )
-            } else {
-                Modifier
-            },
-        )
-        .background(gradientBrush)
+    val materialModifier = if (!materialBlurOn) {
+        Modifier
+            .layoutId("material")
+            .fillMaxSize()
+            .background(containerColor.copy(alpha = 1f))
+    } else {
+        Modifier
+            .layoutId("material")
+            .fillMaxSize()
+            .drawWithContent {
+                if (scrollFraction() > 0.001f) drawContent()
+            }
+            .graphicsLayer {
+                alpha = scrollFraction().coerceIn(0f, 1f)
+                compositingStrategy = CompositingStrategy.Auto
+            }
+            .then(
+                if (blurEnabled) {
+                    val targetBackdrop = backdrop
+                    Modifier.progressiveTextureBlur(
+                        backdrop = targetBackdrop,
+                        shape = RectangleShape,
+                        blurRadius = engineBlurRadiusDp,
+                        gradient = ProgressiveBlur(
+                            angle = 90f,
+                            startFraction = 0.52f,
+                            endFraction = 1f,
+                            curve = 2.0f,
+                        ),
+                    )
+                } else {
+                    Modifier
+                },
+            )
+            .background(gradientBrush)
+    }
 
     Layout(
         modifier = modifier.fillMaxWidth(),

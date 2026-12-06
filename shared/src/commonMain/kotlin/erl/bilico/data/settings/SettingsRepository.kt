@@ -118,7 +118,7 @@ class SettingsRepository(
     private val _darkMode = MutableStateFlow(0)
     val darkMode: StateFlow<Int> = _darkMode.asStateFlow()
 
-    /** 是否开启全局毛玻璃特效；关闭后顶栏、底栏与弹层退化为纯色以降低性能开销与功耗。 */
+    /** 是否开启全局高阶材质（模糊与透明）；关闭后统一退化为纯色实心以降低性能开销与功耗。 */
     private val _blurEffectsEnabled = MutableStateFlow(
         KeyValueStore(context, "bilico").let { kv ->
             if (kv.contains(KEY_BLUR_EFFECTS_ENABLED.name)) {

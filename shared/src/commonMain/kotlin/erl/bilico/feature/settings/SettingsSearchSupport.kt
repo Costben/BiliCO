@@ -31,6 +31,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import erl.bilico.ui.AppBarSurface
+import erl.bilico.ui.BlurEffectsEnabled
 import erl.bilico.ui.rememberAppBarVeiledBackdrop
 import io.github.suqi8.coui.kmp.blur.LocalBackdrop
 import erl.bilico.ui.PinnedBarDensity
@@ -335,9 +336,14 @@ internal fun SettingsSearchTopBar(
         val barRowHeight = TopAppBarDefaults.SmallTopAppBarCenterHeight
         val pageBarHeight = statusBarTop + barRowHeight
         Box(modifier.fillMaxWidth()) {
+            val barBlurEnabled = BlurEffectsEnabled
             val barScrollFraction: () -> Float = {
-                val px = scrollPxOverride?.invoke() ?: listState.topBarScrollPx()
-                AppBarBlurOverlayDefaults.scrollAlpha(px, density)
+                if (barBlurEnabled) {
+                    val px = scrollPxOverride?.invoke() ?: listState.topBarScrollPx()
+                    AppBarBlurOverlayDefaults.scrollAlpha(px, density)
+                } else {
+                    1f
+                }
             }
             val barButtonBackdrop = rememberAppBarVeiledBackdrop(
                 containerColor = pageColor,

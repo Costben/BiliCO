@@ -178,6 +178,7 @@ internal fun MainBarUnderlay(
         }
     }
 
+    val barBlurEnabled = BlurEffectsEnabled
     Box(modifier) {
         if (!activeHasSegmentRow) {
             AppBarSurface(
@@ -186,10 +187,14 @@ internal fun MainBarUnderlay(
                     .then(if (panelCovering) Modifier else Modifier.reportTopBarBottom(bounds)),
                 containerColor = pageContainerColor(),
                 scrollFraction = {
-                    when (tab) {
-                        0 -> singleFeedAlpha()
-                        1 -> 0f
-                        else -> meAlpha()
+                    if (barBlurEnabled) {
+                        when (tab) {
+                            0 -> singleFeedAlpha()
+                            1 -> 0f
+                            else -> meAlpha()
+                        }
+                    } else {
+                        1f
                     }
                 },
                 // 页面自己录了 layerBackdrop，系统窗口材质会把自身输出采样回去。
@@ -216,8 +221,8 @@ internal fun MainBarUnderlay(
                     firstRowHeight = TitleRowHeight,
                     secondRowHeight = TabRowDefaults.TabRowWithContourHeight,
                     containerColor = pageContainerColor(),
-                    backdrop = LocalBackdrop.current,
-                    scrollFraction = twoRowScrollFraction,
+                    backdrop = if (barBlurEnabled) LocalBackdrop.current else null,
+                    scrollFraction = if (barBlurEnabled) twoRowScrollFraction else ({ 1f }),
                     platformRenderer = false,
                     secondRow = {
                         Box(

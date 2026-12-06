@@ -1,6 +1,7 @@
 package erl.bilico.ui.components
 
 import erl.bilico.platform.formatFixedDecimal
+import erl.bilico.ui.BlurEffectsEnabled
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.IndicationNodeFactory
 import androidx.compose.foundation.LocalIndication
@@ -312,8 +313,14 @@ fun TopBarTextButton(
     contentColor: Color = SearchBarActionButtonDefaults.contentColor(),
 ) {
     val isDark = COUITheme.colorScheme.background.luminance() < 0.5f
-    val containerColor = HighlightedIconButtonDefaults.fillCenter(isDark)
-        .copy(alpha = HighlightedIconButtonDefaults.FillAlpha)
+    val containerColor = if (BlurEffectsEnabled) {
+        HighlightedIconButtonDefaults.fillCenter(isDark)
+            .copy(alpha = HighlightedIconButtonDefaults.FillAlpha)
+    } else if (isDark) {
+        Color(0xFF1E1E1E)
+    } else {
+        Color.White
+    }
     SearchBarActionButton(
         text = text,
         onClick = onClick,

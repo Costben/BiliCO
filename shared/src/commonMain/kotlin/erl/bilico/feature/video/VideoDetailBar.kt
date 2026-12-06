@@ -356,11 +356,12 @@ internal fun DetailBarGlassSurface(
     content: @Composable () -> Unit,
 ) {
     val isDark = containerColor.luminance() < 0.5f
-    val blurEnabled = BlurEffectsEnabled && isBlurEnabled() && backdrop != null && !LocalTransitionFastGlass.current
+    val materialBlurOn = BlurEffectsEnabled && isBlurEnabled()
+    val blurEnabled = materialBlurOn && backdrop != null && !LocalTransitionFastGlass.current
     val density = LocalDensity.current
-    val extraHeightPx = with(density) { extraHeight.roundToPx() }
+    val extraHeightPx = if (materialBlurOn) with(density) { extraHeight.roundToPx() } else 0
     val topInsetPx = with(density) { topInset.roundToPx() }
-    val materialTopPx = if (showTopRow || fullTopBlur || topInset <= 0.dp) 0 else topInsetPx
+    val materialTopPx = if (!materialBlurOn || showTopRow || fullTopBlur || topInset <= 0.dp) 0 else topInsetPx
     val barOnlyHeight = DETAIL_BAR_HEIGHT + extraHeight
     val totalHeight = topInset + barOnlyHeight
     val isTwoRow = topInset > 0.dp
@@ -464,7 +465,13 @@ internal fun DetailBarGlassSurface(
                 Modifier
             },
         )
-        .background(gradientBrush)
+        .then(
+            if (!materialBlurOn) {
+                Modifier.background(containerColor.copy(alpha = 1f))
+            } else {
+                Modifier.background(gradientBrush)
+            },
+        )
 
     Layout(
         content = {

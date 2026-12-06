@@ -83,15 +83,15 @@ internal fun displaySettingsSections(
         },
         SettingsEntry(
             id = "blur_effects_enabled",
-            title = "玻璃特效",
-            summary = "开启顶栏、底栏与弹层的毛玻璃模糊效果；关闭后可降低性能开销与功耗",
-            keywords = "玻璃 毛玻璃 模糊 特效 性能 功耗 流畅 blur glass",
+            title = "高阶材质",
+            summary = "开启模糊与透明材质效果；关闭后全部使用纯色实心显示，可降低性能开销与功耗",
+            keywords = "高阶材质 材质 玻璃 毛玻璃 模糊 透明 特效 实心 性能 功耗 流畅 blur glass",
         ) { pos ->
             SettingsSwitchRow(
                 checked = blurEffectsEnabled,
                 onCheckedChange = onBlurEffectsEnabledChange,
-                title = "玻璃特效",
-                summary = "开启顶栏、底栏与弹层的毛玻璃模糊效果；关闭后可降低性能开销与功耗",
+                title = "高阶材质",
+                summary = "开启模糊与透明材质效果；关闭后全部使用纯色实心显示，可降低性能开销与功耗",
                 modifier = Modifier.testTag("settings_blur_effects_enabled"),
                 cardListPosition = pos,
             )

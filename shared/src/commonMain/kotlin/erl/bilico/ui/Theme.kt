@@ -239,9 +239,13 @@ internal fun meEntryIconColor(palette: MeIconPalette): Color {
     }
 }
 
-/** 卡片内部嵌块（投票框、分P/合集内嵌行）通用底色：暗色用半透明白提亮一级，亮色用浅灰与白卡拉出层次。 */
+/** 卡片内部嵌块（投票框、分P/合集内嵌行）通用底色：高阶材质开启时暗色用半透明提亮，关闭后统一用实心纯色。 */
 @Composable
 internal fun nestedBlockColor(): Color {
     val scheme = COUITheme.colorScheme
-    return if (scheme.background.luminance() < 0.5f) scheme.surfaceContainer else scheme.background
+    return if (scheme.background.luminance() < 0.5f) {
+        if (BlurEffectsEnabled) scheme.surfaceContainer else Color(0xFF3A3A3A)
+    } else {
+        scheme.background
+    }
 }

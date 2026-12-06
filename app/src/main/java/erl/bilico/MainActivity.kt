@@ -96,7 +96,14 @@ class MainActivity : ComponentActivity() {
             val accentColor by container.settings.accentColor.collectAsStateWithLifecycle()
             val accentHyperlink by container.settings.accentHyperlink.collectAsStateWithLifecycle()
             val meIconColorMode by container.settings.meIconColorMode.collectAsStateWithLifecycle()
-            BiliCoTheme(darkMode, accentColor, accentHyperlink, meIconColorMode) {
+            val blurEffectsEnabled by container.settings.blurEffectsEnabled.collectAsStateWithLifecycle()
+            BiliCoTheme(
+                darkMode = darkMode,
+                accentColor = accentColor,
+                accentHyperlink = accentHyperlink,
+                meIconColorMode = meIconColorMode,
+                blurEffectsEnabled = blurEffectsEnabled,
+            ) {
                 val dark = isDarkTheme(darkMode)
                 DisposableEffect(dark) {
                     window.setBackgroundDrawable(

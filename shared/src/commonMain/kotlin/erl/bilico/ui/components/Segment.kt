@@ -53,9 +53,11 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import erl.bilico.ui.BlurEffectsEnabled
 import io.github.suqi8.coui.kmp.basic.GlassChipDefaults
 import io.github.suqi8.coui.kmp.basic.Text
 import io.github.suqi8.coui.kmp.blur.Backdrop
+import io.github.suqi8.coui.kmp.blur.isBlurEnabled
 import io.github.suqi8.coui.kmp.blur.textureBlur
 import io.github.suqi8.coui.kmp.theme.COUITheme
 import kotlin.math.PI
@@ -303,6 +305,9 @@ fun SegmentCapsule(
     if (labels.isEmpty()) return
     val scheme = COUITheme.colorScheme
     val dark = scheme.background.luminance() < 0.5f
+    val materialBlurOn = BlurEffectsEnabled && isBlurEnabled()
+    val effectiveGlass = glass && materialBlurOn
+    val effectiveBackdrop = if (materialBlurOn) backdrop else null
     val containerColor = when {
         trackColor != Color.Unspecified -> trackColor
         dark -> Color(0xFF353535)
@@ -310,6 +315,7 @@ fun SegmentCapsule(
     }
     val indicatorColor = when {
         highlightColor != Color.Unspecified -> highlightColor
+        !materialBlurOn -> if (dark) Color(0xFF5D5D5D) else Color(0xFFF6F7F7)
         dark -> Color(0x33FFFFFF)
         else -> Color(0xB2FFFFFF)
     }
@@ -427,14 +433,14 @@ fun SegmentCapsule(
             // 只剩内缘一圈，和右边那个同样带投影的输入框对不上。
             .then(
                 when {
-                    glass && backdrop != null -> Modifier.textureBlur(
-                        backdrop = backdrop,
+                    effectiveGlass && effectiveBackdrop != null -> Modifier.textureBlur(
+                        backdrop = effectiveBackdrop,
                         shape = CouiSegmentCapsuleShape,
                         blurRadius = glassBlurRadius.value,
                         colors = trackGlass,
                     )
 
-                    glass -> Modifier
+                    effectiveGlass -> Modifier
                         .clip(CouiSegmentCapsuleShape)
                         .background(GlassChipDefaults.flatFill(dark, 0f))
 
@@ -447,7 +453,7 @@ fun SegmentCapsule(
             )
             .drawWithContent {
                 drawContent()
-                if (glass) drawSegmentTrackGlass(dark)
+                if (effectiveGlass) drawSegmentTrackGlass(dark)
             },
     ) {
         val drawW = with(density) { (motion.width * indicatorScale).toDp() }
@@ -470,10 +476,10 @@ fun SegmentCapsule(
                     },
                 )
                 .then(
-                    if (glass) {
-                        if (backdrop != null) {
+                    if (effectiveGlass) {
+                        if (effectiveBackdrop != null) {
                             Modifier.textureBlur(
-                                backdrop = backdrop,
+                                backdrop = effectiveBackdrop,
                                 shape = CouiSegmentCapsuleShape,
                                 blurRadius = glassBlurRadius.value,
                                 colors = pillGlass,
@@ -489,7 +495,7 @@ fun SegmentCapsule(
                 )
                 .drawWithContent {
                     drawContent()
-                    if (glass) drawSegmentPillGlass(dark, washed = backdrop != null)
+                    if (effectiveGlass) drawSegmentPillGlass(dark, washed = effectiveBackdrop != null)
                 },
         )
         Row(

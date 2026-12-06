@@ -158,7 +158,12 @@ internal object CouiMessageInputBarDefaults {
     internal const val hiddenIconScale = 0.8f
     internal const val blurRadius = 25f
 
-    internal fun backgroundColor(dark: Boolean): Color = Color(if (dark) 0xFA1E1E1E else 0xFAFAFAFA)
+    internal fun backgroundColor(dark: Boolean, blurEnabled: Boolean = true): Color = when {
+        !blurEnabled && dark -> Color(0xFF1E1E1E)
+        !blurEnabled -> Color(0xFFFAFAFAFA.toInt())
+        dark -> Color(0xFA1E1E1E)
+        else -> Color(0xFAFAFAFA)
+    }
 
     @Composable
     internal fun surfaceColors(
@@ -169,10 +174,9 @@ internal object CouiMessageInputBarDefaults {
         val background = COUITheme.colorScheme.background
         return remember(dark, blurEnabled, surfaceColor, background) {
             when {
-                dark && !blurEnabled -> listOf(surfaceColor, surfaceColor)
+                !blurEnabled -> listOf(surfaceColor, surfaceColor)
                 dark -> listOf(Color.Transparent, surfaceColor.copy(alpha = 0.8f))
-                blurEnabled -> listOf(surfaceColor.copy(alpha = 0f), surfaceColor)
-                else -> listOf(Color(0x00C2C2C2), surfaceColor.copy(alpha = 0.8f))
+                else -> listOf(surfaceColor.copy(alpha = 0f), surfaceColor)
             }
         }
     }
@@ -261,7 +265,8 @@ internal fun MessageInputBar(
     val focusManager = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
     val density = LocalDensity.current
-    val blurEnabled = BlurEffectsEnabled && isBlurEnabled() && backdrop != null && !LocalTransitionFastGlass.current
+    val materialBlurOn = BlurEffectsEnabled && isBlurEnabled()
+    val blurEnabled = materialBlurOn && backdrop != null && !LocalTransitionFastGlass.current
     val hasHeader = header != null
     var retainedHeader by remember { mutableStateOf(header) }
     val headerProgress by animateFloatAsState(
@@ -377,8 +382,8 @@ internal fun MessageInputBar(
 
     MessageInputBarSurface(
         modifier = modifier,
-        backdrop = backdrop,
-        colors = CouiMessageInputBarDefaults.surfaceColors(dark, blurEnabled, surfaceColor),
+        backdrop = if (materialBlurOn) backdrop else null,
+        colors = CouiMessageInputBarDefaults.surfaceColors(dark, materialBlurOn && blurEnabled, surfaceColor),
     ) { surfaceBackdrop ->
         val capsuleModifier = Modifier
             .padding(surfacePadding)
@@ -390,7 +395,7 @@ internal fun MessageInputBar(
                 offset = Offset(0f, 4.9.dp.toPx())
                 alpha = if (dark) 0.36f else 0.12f
             }
-            .then(if (dark && blurEnabled) Modifier.chipTabCausticLight() else Modifier)
+            .then(if (dark && materialBlurOn) Modifier.chipTabCausticLight() else Modifier)
             .then(
                 if (blurEnabled && surfaceBackdrop != null) {
                     Modifier.textureBlur(
@@ -401,7 +406,7 @@ internal fun MessageInputBar(
                         highlight = null,
                     )
                 } else {
-                    Modifier.background(CouiMessageInputBarDefaults.backgroundColor(dark), shape)
+                    Modifier.background(CouiMessageInputBarDefaults.backgroundColor(dark, materialBlurOn), shape)
                 },
             )
             .drawWithCache {
@@ -409,7 +414,9 @@ internal fun MessageInputBar(
                 val silhouette = Path().apply { addOutline(outline) }
                 onDrawWithContent {
                     clipPath(silhouette) {
-                        drawChipTabCheckedRim(silhouette = silhouette, isDark = dark)
+                        if (materialBlurOn) {
+                            drawChipTabCheckedRim(silhouette = silhouette, isDark = dark)
+                        }
                         this@onDrawWithContent.drawContent()
                     }
                 }

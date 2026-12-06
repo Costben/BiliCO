@@ -196,6 +196,16 @@ private val PlayerGlassCardStroke = MaterialStrokeParams(
 @Composable
 internal fun Modifier.playerFloatingGlassCard(cornerRadius: Dp): Modifier {
     val shape = remember(cornerRadius) { SquircleShape(cornerRadius) }
+    val blurEnabled = BlurEffectsEnabled
+    if (!blurEnabled) {
+        return this
+            .squircleSurface(
+                color = Color(0xFF16171B),
+                cornerRadius = cornerRadius,
+                weight = SquircleDefaults.Weight,
+            )
+            .clip(shape)
+    }
     val rimBrush = remember {
         Brush.verticalGradient(
             listOf(
@@ -204,7 +214,7 @@ internal fun Modifier.playerFloatingGlassCard(cornerRadius: Dp): Modifier {
             ),
         )
     }
-    val backdrop = if (BlurEffectsEnabled) LocalBackdrop.current else null
+    val backdrop = LocalBackdrop.current
     return this
         .couiGlassSurface(
             backdrop = backdrop,

@@ -488,6 +488,7 @@ fun MainShell(nav: NavState, container: AppContainer) {
         ) {
             PinnedBarDensity {
                 val searchBarDensity = LocalDensity.current
+                val shellBlurEnabled = BlurEffectsEnabled
                 MainTitleRow(
                     tab = tab,
                     nav = nav,
@@ -510,7 +511,11 @@ fun MainShell(nav: NavState, container: AppContainer) {
                         else editProfileOpen = true
                     },
                     panelAlpha = {
-                        panelAlpha.value * AppBarBlurOverlayDefaults.scrollAlpha(searchListState.topBarScrollPx(), searchBarDensity)
+                        if (shellBlurEnabled) {
+                            panelAlpha.value * AppBarBlurOverlayDefaults.scrollAlpha(searchListState.topBarScrollPx(), searchBarDensity)
+                        } else {
+                            panelAlpha.value
+                        }
                     },
                     modifier = Modifier
                         .align(Alignment.TopCenter)
