@@ -138,6 +138,10 @@ expect class KeyValueStore(context: PlatformContext, name: String) {
     fun getBoolean(key: String, default: Boolean): Boolean
     fun putBoolean(key: String, value: Boolean)
     fun remove(key: String)
+
+    fun keys(): Set<String>
+
+    fun valueType(key: String): String?
 }
 
 expect class SynchronizedMap<K, V>() {

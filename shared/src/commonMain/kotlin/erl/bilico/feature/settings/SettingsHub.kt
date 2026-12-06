@@ -56,6 +56,7 @@ internal fun rememberSettingsHub(
     val scope = rememberCoroutineScope()
 
     val darkMode by container.settings.darkMode.collectAsStateWithLifecycle()
+    val blurEffectsEnabled by container.settings.blurEffectsEnabled.collectAsStateWithLifecycle()
     val allowLandscape by container.settings.allowLandscape.collectAsStateWithLifecycle()
     val landscapeAutoFullscreen by container.settings.landscapeAutoFullscreen.collectAsStateWithLifecycle()
     val foldableMode by container.settings.foldableMode.collectAsStateWithLifecycle()
@@ -91,6 +92,7 @@ internal fun rememberSettingsHub(
     val searchHotGrid by container.settings.searchHotGrid.collectAsStateWithLifecycle()
     val searchResultGrid by container.settings.searchResultGrid.collectAsStateWithLifecycle()
     val homeTabsLayout by container.settings.feed.homeTabs.collectAsStateWithLifecycle()
+    val rankingSectionStyle by container.settings.feed.rankingSectionStyle.collectAsStateWithLifecycle()
     val topBarLayoutFullscreen by container.settings.playerTopBar.fullscreen.collectAsStateWithLifecycle()
     val topBarLayoutPortrait by container.settings.playerTopBar.portrait.collectAsStateWithLifecycle()
     val danmakuEnabled by container.settings.danmakuEnabled.collectAsStateWithLifecycle()
@@ -112,6 +114,9 @@ internal fun rememberSettingsHub(
     val sessions by container.session.sessions.collectAsStateWithLifecycle()
     val downloadTasks by container.downloads.tasks.collectAsStateWithLifecycle()
     val downloadBytes by container.downloads.totalCachedBytes.collectAsStateWithLifecycle()
+    val backupUnlocked by container.settings.backupUnlocked.collectAsStateWithLifecycle()
+
+    val backupActions = rememberLocalBackupActions(container)
 
     var pickAccentColor by remember { mutableStateOf(false) }
     var pickCdn by remember { mutableStateOf(false) }
@@ -137,6 +142,7 @@ internal fun rememberSettingsHub(
         addAll(
             displaySettingsSections(
                 darkMode = darkMode,
+                blurEffectsEnabled = blurEffectsEnabled,
                 allowLandscape = allowLandscape,
                 landscapeAutoFullscreen = landscapeAutoFullscreen,
                 foldableMode = foldableMode,
@@ -151,11 +157,13 @@ internal fun rememberSettingsHub(
                 searchHotGrid = searchHotGrid,
                 searchResultGrid = searchResultGrid,
                 homeTabsSummary = homeTabsSummary,
+                rankingSectionStyle = rankingSectionStyle,
                 showVideoDislike = showVideoDislike,
                 returnBounce = returnBounce,
                 predictiveBackFollow = predictiveBackFollow,
                 predictiveBackBackdropStyle = predictiveBackBackdropStyle,
                 onDarkModeChange = container.settings::setDarkMode,
+                onBlurEffectsEnabledChange = container.settings::setBlurEffectsEnabled,
                 onOpenWideScreenSettings = { nav.push(Route.WideScreenSettings) },
                 onPickAccentColor = { pickAccentColor = true },
                 onAccentHyperlinkChange = container.settings::setAccentHyperlink,
@@ -168,6 +176,7 @@ internal fun rememberSettingsHub(
                 onSearchHotGridChange = container.settings::setSearchHotGrid,
                 onSearchResultGridChange = container.settings::setSearchResultGrid,
                 onOpenHomeTabs = { showHomeTabsSettings = true },
+                onRankingSectionStyleChange = container.settings.feed::setRankingSectionStyle,
                 onShowVideoDislikeChange = container.settings::setShowVideoDislike,
                 onReturnBounceChange = container.settings::setReturnBounce,
                 onPredictiveBackFollowChange = container.settings::setPredictiveBackFollow,
@@ -403,6 +412,82 @@ internal fun rememberSettingsHub(
                 ),
             ),
         )
+        add(
+            SettingsGroupSection(
+                key = "backup",
+                title = SettingsGroup.Backup.title,
+                showDividers = true,
+                group = SettingsGroup.Backup,
+                entries = buildList {
+                    add(
+                        SettingsEntry(
+                            id = "export_preferences",
+                            title = "导出本地数据",
+                            summary = "仅包含设置偏好，不含登录数据",
+                            keywords = "备份 迁移 导出 配置 设置 偏好 本地数据 export backup",
+                        ) { pos ->
+                            SettingsArrowRow(
+                                title = "导出本地数据",
+                                modifier = Modifier.testTag("settings_export_preferences"),
+                                summary = "仅包含设置偏好，不含登录数据",
+                                cardListPosition = pos,
+                                onClick = backupActions.exportPreferences,
+                            )
+                        },
+                    )
+                    add(
+                        SettingsEntry(
+                            id = "import_preferences",
+                            title = "导入本地数据",
+                            summary = "从配置备份恢复设置偏好，不含登录数据",
+                            keywords = "备份 迁移 导入 配置 设置 偏好 本地数据 import restore backup",
+                        ) { pos ->
+                            SettingsArrowRow(
+                                title = "导入本地数据",
+                                modifier = Modifier.testTag("settings_import_preferences"),
+                                summary = "从配置备份恢复设置偏好，不含登录数据",
+                                cardListPosition = pos,
+                                onClick = backupActions.importPreferences,
+                            )
+                        },
+                    )
+                    if (backupUnlocked) {
+                        add(
+                            SettingsEntry(
+                                id = "export_full_backup",
+                                title = "导出完整配置",
+                                summary = "包含设置偏好与登录凭据",
+                                keywords = "备份 迁移 导出 账号 登录 凭证 全部数据 full backup export",
+                            ) { pos ->
+                                SettingsArrowRow(
+                                    title = "导出完整配置",
+                                    modifier = Modifier.testTag("settings_export_full_backup"),
+                                    summary = "包含设置偏好与登录凭据",
+                                    cardListPosition = pos,
+                                    onClick = backupActions.exportFull,
+                                )
+                            },
+                        )
+                        add(
+                            SettingsEntry(
+                                id = "import_full_backup",
+                                title = "导入完整配置",
+                                summary = "从完整配置备份恢复设置偏好与登录状态",
+                                keywords = "恢复 导入 备份 迁移 import restore backup",
+                            ) { pos ->
+                                SettingsArrowRow(
+                                    title = "导入完整配置",
+                                    modifier = Modifier.testTag("settings_import_full_backup"),
+                                    summary = "从完整配置备份恢复设置偏好与登录状态",
+                                    cardListPosition = pos,
+                                    onClick = backupActions.requestImport,
+                                )
+                            },
+                        )
+                    }
+                },
+            ),
+        )
         val accountEntries = accountSettingsEntries(
             account = account,
             sessions = sessions,
@@ -437,10 +522,11 @@ internal fun rememberSettingsHub(
             ),
         )
         add(
-            listOf(
-                SettingsCategoryEntry("update", SettingsGroup.Update),
-                SettingsCategoryEntry("about", SettingsGroup.About),
-            ),
+            buildList {
+                add(SettingsCategoryEntry("update", SettingsGroup.Update))
+                add(SettingsCategoryEntry("about", SettingsGroup.About))
+                add(SettingsCategoryEntry("backup", SettingsGroup.Backup))
+            },
         )
         if (account != null || sessions.isNotEmpty()) {
             add(listOf(SettingsCategoryEntry("account", SettingsGroup.Account)))
@@ -481,6 +567,7 @@ internal fun rememberSettingsHub(
                 onDismissSwitchAccounts = { switchAccounts = false },
                 onDismissLogout = { confirmLogout = false },
             )
+            backupActions.Dialogs()
         },
     )
 }

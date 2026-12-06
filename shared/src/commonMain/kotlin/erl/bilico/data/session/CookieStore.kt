@@ -94,6 +94,26 @@ class CookieStore(
         scheduleFlush()
     }
 
+    suspend fun prepareForImport() {
+        writeMutex.withLock {
+            stateLock.withLock {
+                values.clear()
+                loaded = false
+                persistedGeneration = writeGeneration
+                pendingRemoval = false
+            }
+        }
+    }
+
+    suspend fun reload() {
+        writeMutex.withLock {
+            stateLock.withLock {
+                values.clear()
+                loaded = false
+            }
+        }
+    }
+
     /** 切账号用：整份 Cookie 换成另一个账号的，一次落盘。 */
     fun replaceAll(cookies: Map<String, String>) {
         stateLock.withLock {

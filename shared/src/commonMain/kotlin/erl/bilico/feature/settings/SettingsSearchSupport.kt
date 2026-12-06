@@ -64,6 +64,7 @@ import io.github.suqi8.coui.kmp.icon.dualtone.About
 import io.github.suqi8.coui.kmp.icon.dualtone.Account
 import io.github.suqi8.coui.kmp.icon.dualtone.AppUpdate
 import io.github.suqi8.coui.kmp.icon.dualtone.Appearance
+import io.github.suqi8.coui.kmp.icon.dualtone.SettingsGear
 import io.github.suqi8.coui.kmp.theme.COUITheme
 import io.github.suqi8.coui.kmp.utils.scrollEndHaptic
 
@@ -81,6 +82,7 @@ internal enum class SettingsGroup(
     Update("更新", COUIIcons.DualTone.AppUpdate),
     About("关于", COUIIcons.DualTone.About),
     Account("账号", COUIIcons.DualTone.Account),
+    Backup("配置备份", COUIIcons.DualTone.SettingsGear),
 }
 
 /** 一条支持搜索过滤的设置项，渲染时按过滤后的实际位置动态分配 [CardListPosition]。 */

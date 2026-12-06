@@ -250,6 +250,17 @@ class SessionRepository(
         accounts.write(_sessions.value)
     }
 
+    suspend fun prepareForImport() {
+        cookies.prepareForImport()
+    }
+
+    suspend fun reloadAfterImport() {
+        cookies.reload()
+        _sessions.value = accounts.read()
+        _account.value = null
+        restore()
+    }
+
     private suspend fun upsertCurrentSession(account: Account? = _account.value) {
         val current = account ?: return
         val snapshot = cookies.snapshot()

@@ -13,12 +13,14 @@ import androidx.compose.ui.unit.dp
 import erl.bilico.data.settings.CoverAspect
 import erl.bilico.data.settings.FeedPreferences
 import erl.bilico.data.settings.PredictiveBackBackdropStyle
+import erl.bilico.data.settings.RankingSectionStyle
 import erl.bilico.ui.accentColorSummary
 import io.github.suqi8.coui.kmp.theme.COUITheme
 
 /** 设置页「显示」分组条目，包含主题配色、信息流排版与页面返回动效。 */
 internal fun displaySettingsSections(
     darkMode: Int,
+    blurEffectsEnabled: Boolean,
     allowLandscape: Boolean,
     landscapeAutoFullscreen: Boolean,
     foldableMode: Boolean,
@@ -33,11 +35,13 @@ internal fun displaySettingsSections(
     searchHotGrid: Boolean,
     searchResultGrid: Boolean,
     homeTabsSummary: String,
+    rankingSectionStyle: RankingSectionStyle,
     showVideoDislike: Boolean,
     returnBounce: Boolean,
     predictiveBackFollow: Boolean,
     predictiveBackBackdropStyle: PredictiveBackBackdropStyle,
     onDarkModeChange: (Int) -> Unit,
+    onBlurEffectsEnabledChange: (Boolean) -> Unit,
     onOpenWideScreenSettings: () -> Unit,
     onPickAccentColor: () -> Unit,
     onAccentHyperlinkChange: (Boolean) -> Unit,
@@ -50,6 +54,7 @@ internal fun displaySettingsSections(
     onSearchHotGridChange: (Boolean) -> Unit,
     onSearchResultGridChange: (Boolean) -> Unit,
     onOpenHomeTabs: () -> Unit,
+    onRankingSectionStyleChange: (RankingSectionStyle) -> Unit,
     onShowVideoDislikeChange: (Boolean) -> Unit,
     onReturnBounceChange: (Boolean) -> Unit,
     onPredictiveBackFollowChange: (Boolean) -> Unit,
@@ -74,6 +79,21 @@ internal fun displaySettingsSections(
                 modifier = Modifier.testTag("settings_dark"),
                 cardListPosition = pos,
                 onSelectedIndexChange = onDarkModeChange,
+            )
+        },
+        SettingsEntry(
+            id = "blur_effects_enabled",
+            title = "玻璃特效",
+            summary = "开启顶栏、底栏与弹层的毛玻璃模糊效果；关闭后可降低性能开销与功耗",
+            keywords = "玻璃 毛玻璃 模糊 特效 性能 功耗 流畅 blur glass",
+        ) { pos ->
+            SettingsSwitchRow(
+                checked = blurEffectsEnabled,
+                onCheckedChange = onBlurEffectsEnabledChange,
+                title = "玻璃特效",
+                summary = "开启顶栏、底栏与弹层的毛玻璃模糊效果；关闭后可降低性能开销与功耗",
+                modifier = Modifier.testTag("settings_blur_effects_enabled"),
+                cardListPosition = pos,
             )
         },
         SettingsEntry(
@@ -266,7 +286,7 @@ internal fun displaySettingsSections(
             id = "home_tabs",
             title = "首页分类",
             summary = homeTabsSummary,
-            keywords = "标签 排序 热门 排行 番剧 影视 直播",
+            keywords = "标签 排序 关注 热门 排行 番剧 影视 直播",
         ) { pos ->
             SettingsArrowRow(
                 title = "首页分类",
@@ -274,6 +294,24 @@ internal fun displaySettingsSections(
                 modifier = Modifier.testTag("settings_home_tabs"),
                 cardListPosition = pos,
                 onClick = onOpenHomeTabs,
+            )
+        },
+        SettingsEntry(
+            id = "ranking_section_style",
+            title = "排行榜分区样式",
+            summary = rankingSectionStyle.label,
+            keywords = "排行榜 分区 样式 菜单 标签 展开 微博",
+        ) { pos ->
+            SettingsDropdownRow(
+                items = RANKING_SECTION_STYLE_OPTIONS,
+                selectedIndex = rankingSectionStyle.code.coerceIn(0, RANKING_SECTION_STYLE_OPTIONS.lastIndex),
+                title = "排行榜分区样式",
+                summary = rankingSectionStyle.label,
+                modifier = Modifier.testTag("settings_ranking_section_style"),
+                cardListPosition = pos,
+                onSelectedIndexChange = { index ->
+                    onRankingSectionStyleChange(RankingSectionStyle.fromCode(index))
+                },
             )
         },
         SettingsEntry(
@@ -372,6 +410,7 @@ internal val DARK_MODE_OPTIONS = listOf("跟随系统", "浅色", "深色")
 /** 下标即存储值：0 默认色（ColorOS 17 彩色），1 黑白色，2 强调色。 */
 private val ME_ICON_COLOR_OPTIONS = listOf("默认色", "黑白色", "强调色")
 private val PREDICTIVE_BACK_BACKDROP_OPTIONS = PredictiveBackBackdropStyle.entries.map { it.label }
+private val RANKING_SECTION_STYLE_OPTIONS = RankingSectionStyle.entries.map { it.label }
 private val COVER_ASPECT_OPTIONS = CoverAspect.entries.map { it.label }
 private val FEED_COLUMN_OPTIONS = (FeedPreferences.MIN_COLUMNS..FeedPreferences.MAX_COLUMNS).map { "${it} 列" }
 private val FEED_REFRESH_COUNT_LABELS = FeedPreferences.REFRESH_COUNT_OPTIONS.map { "${it} 个" }

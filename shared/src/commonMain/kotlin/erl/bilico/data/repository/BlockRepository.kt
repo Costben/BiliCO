@@ -184,6 +184,13 @@ class BlockRepository(
         }
     }
 
+    suspend fun reloadConfigFromStore() {
+        val raw = context.biliDataStore.data.first()[KEY_BLOCK_CONFIG]
+        val loaded = raw?.takeIf { it.isNotBlank() }
+            ?.let { runCatching { json.decodeFromString<BlockConfig>(it) }.getOrNull() }
+        _snapshot.update { it.copy(config = loaded ?: BlockConfig()) }
+    }
+
     suspend fun syncServerBlacklist(): Result<Unit> = withContext(ioDispatcher) {
         runCatching {
             if (!session.isLoggedIn()) {

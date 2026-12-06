@@ -268,6 +268,17 @@ actual class KeyValueStore actual constructor(
     actual fun remove(key: String) {
         prefs.edit().remove(key).apply()
     }
+
+    actual fun keys(): Set<String> = prefs.all.keys
+
+    actual fun valueType(key: String): String? = when (prefs.all[key]) {
+        is String -> "string"
+        is Int -> "int"
+        is Long -> "long"
+        is Float -> "float"
+        is Boolean -> "boolean"
+        else -> null
+    }
 }
 
 actual class SynchronizedMap<K, V> actual constructor() {

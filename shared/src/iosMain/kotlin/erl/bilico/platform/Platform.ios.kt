@@ -344,7 +344,48 @@ actual class KeyValueStore actual constructor(
     actual fun remove(key: String) {
         defaults.removeObjectForKey(fullKey(key))
     }
+
+    actual fun keys(): Set<String> {
+        val prefix = "$name."
+        return defaults.dictionaryRepresentation().keys.mapNotNull { raw ->
+            val key = raw as? String ?: return@mapNotNull null
+            if (key.startsWith(prefix)) key.substring(prefix.length) else null
+        }.toSet()
+    }
+
+    @OptIn(ExperimentalForeignApi::class)
+    actual fun valueType(key: String): String? {
+        val value = defaults.objectForKey(fullKey(key)) ?: return null
+        return when {
+            value is String -> "string"
+            value is Boolean -> "boolean"
+            value is Float || value is Double -> "float"
+            value is Int || value is Long -> {
+                val longValue = (value as? Long) ?: (value as Int).toLong()
+                if (key in IOS_LONG_KEYS || longValue !in Int.MIN_VALUE.toLong()..Int.MAX_VALUE.toLong()) {
+                    "long"
+                } else {
+                    "int"
+                }
+            }
+            value is NSNumber -> {
+                val code = value.objCType?.toKString()?.firstOrNull()
+                when (code) {
+                    'c', 'B' -> "boolean"
+                    'f', 'd' -> "float"
+                    else -> if (key in IOS_LONG_KEYS || value.longLongValue !in Int.MIN_VALUE.toLong()..Int.MAX_VALUE.toLong()) {
+                        "long"
+                    } else {
+                        "int"
+                    }
+                }
+            }
+            else -> null
+        }
+    }
 }
+
+private val IOS_LONG_KEYS = setOf("update_checked_at", "tv_access_token_mid")
 
 actual class SynchronizedMap<K, V> actual constructor() {
     private val lock = NSLock()
