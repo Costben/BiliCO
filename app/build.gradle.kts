@@ -24,8 +24,8 @@ android {
         applicationId = "erl.bilico"
         minSdk = 26
         targetSdk = 37
-        versionCode = 147
-        versionName = "0.4.9-pre"
+        versionCode = 148
+        versionName = "0.4.10-pre"
     }
 
     signingConfigs {
