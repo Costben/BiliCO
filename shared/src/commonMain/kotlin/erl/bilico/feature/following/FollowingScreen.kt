@@ -197,7 +197,7 @@ fun FollowingScreen(
             val user = state.items[index]
             val selected = user.mid in selectedMids
             val swipe = rememberSwipeRevealState()
-            val swipeStyle = SwipeRevealDefaults.cardStyle(
+            val swipeStyle = SwipeRevealDefaults.largeActionStyle(
                 cornerRadius = COUITheme.dimens.card.cornerRadius,
                 cornerWeight = CardDefaults.Weight,
                 containerColor = CardDefaults.defaultColors().color,
