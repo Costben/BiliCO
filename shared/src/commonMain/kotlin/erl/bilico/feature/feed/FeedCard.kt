@@ -34,6 +34,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layoutId
 import erl.bilico.platform.LocalPlatformContext
+import erl.bilico.platform.LocalScreenConfig
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -213,10 +214,12 @@ internal fun FeedCard(
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
             )
-            // 底部一行：整数化紧凑格式 + 放不下时自动隐藏弹幕保「播放+时长」，杜绝 4.... 截断。
+            // 底部一行：整数化紧凑格式 + 仅在窄屏多列才默认隐藏弹幕；宽屏/平板每张卡片足够宽时展示弹幕，放不下再由 CoverBottomBadges 自动回退为「播放+时长」。
+            val estimatedCardWidthDp = LocalScreenConfig.current.screenWidthDp / columns.coerceAtLeast(1)
+            val showDanmakuOnCover = metrics.showDanmakuOnCover || estimatedCardWidthDp >= 170
             val compactPlay = remember(video.playCountText) { Formatters.compactStatLabel(video.playCountText) }
-            val compactDanmaku = remember(video.danmakuText, metrics.showDanmakuOnCover) {
-                if (metrics.showDanmakuOnCover) Formatters.compactStatLabel(video.danmakuText) else ""
+            val compactDanmaku = remember(video.danmakuText, showDanmakuOnCover) {
+                if (showDanmakuOnCover) Formatters.compactStatLabel(video.danmakuText) else ""
             }
             val compactDuration = remember(video.durationText) { Formatters.compactDurationLabel(video.durationText) }
             CoverBottomBadges(
@@ -341,16 +344,16 @@ private fun CoverBottomBadges(
         content = {
             if (playText.isNotBlank() && danmakuText.isNotBlank()) {
                 Box(Modifier.layoutId("playDm")) {
-                    CoverStats(playText, danmakuText, metrics.chipFontSize * textScale, metrics.chipIconSize, metrics.chipPaddingH)
+                    CoverStats(playText, danmakuText, metrics.chipFontSize * textScale, metrics.chipIconSize * textScale, metrics.chipPaddingH)
                 }
             }
             if (playText.isNotBlank()) {
                 Box(Modifier.layoutId("playOnly")) {
-                    CoverStats(playText, "", metrics.chipFontSize * textScale, metrics.chipIconSize, metrics.chipPaddingH)
+                    CoverStats(playText, "", metrics.chipFontSize * textScale, metrics.chipIconSize * textScale, metrics.chipPaddingH)
                 }
             } else if (danmakuText.isNotBlank()) {
                 Box(Modifier.layoutId("dmOnly")) {
-                    CoverStats("", danmakuText, metrics.chipFontSize * textScale, metrics.chipIconSize, metrics.chipPaddingH)
+                    CoverStats("", danmakuText, metrics.chipFontSize * textScale, metrics.chipIconSize * textScale, metrics.chipPaddingH)
                 }
             }
             if (durationText.isNotBlank()) {
