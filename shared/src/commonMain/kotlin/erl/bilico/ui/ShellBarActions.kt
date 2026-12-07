@@ -1,5 +1,6 @@
 package erl.bilico.ui
 
+import erl.bilico.platform.LocalScreenConfig
 import erl.bilico.platform.platformUseCompactNavBarInset
 import erl.bilico.platform.rememberHorizontalSafePadding
 import erl.bilico.platform.uptimeMillis
@@ -164,6 +165,44 @@ internal fun MessagesActionButton(
     }
 }
 
+/** 「我的」页顶栏右上角更多菜单（编辑资料、设置），供竖屏与横屏右栏顶栏共用。 */
+@Composable
+internal fun MeTopBarMoreButton(
+    nav: NavState,
+    onEditProfile: () -> Unit,
+    modifier: Modifier = Modifier,
+    extraItems: List<CouiMenuItem> = emptyList(),
+) {
+    var meMenuExpanded by remember { mutableStateOf(false) }
+    Box(modifier = modifier) {
+        HighlightedIconButton(
+            onClick = { meMenuExpanded = true },
+            modifier = Modifier
+                .couiTopAppBarActionItem()
+                .testTag("top_me_menu"),
+        ) {
+            Icon(COUIIcons.More, "更多", Modifier.size(24.dp))
+        }
+        CouiPopupMenu(
+            show = meMenuExpanded,
+            onDismiss = { meMenuExpanded = false },
+            alignment = PopupPositionProvider.Align.End,
+            items = extraItems + listOf(
+                CouiMenuItem(
+                    label = "编辑资料",
+                    icon = menuIcon(MenuEditIcon),
+                    onClick = onEditProfile,
+                ),
+                CouiMenuItem(
+                    label = "设置",
+                    icon = menuIcon(MenuSettingsIcon),
+                    onClick = { nav.push(Route.Settings) },
+                ),
+            ),
+        )
+    }
+}
+
 @Composable
 internal fun RowScope.TabActions(
     tab: Int,
@@ -185,34 +224,7 @@ internal fun RowScope.TabActions(
         }
 
         ME_TAB_INDEX -> {
-            var meMenuExpanded by remember { mutableStateOf(false) }
-            Box {
-                HighlightedIconButton(
-                    onClick = { meMenuExpanded = true },
-                    modifier = Modifier
-                        .couiTopAppBarActionItem()
-                        .testTag("top_me_menu"),
-                ) {
-                    Icon(COUIIcons.More, "更多", Modifier.size(24.dp))
-                }
-                CouiPopupMenu(
-                    show = meMenuExpanded,
-                    onDismiss = { meMenuExpanded = false },
-                    alignment = PopupPositionProvider.Align.End,
-                    items = listOf(
-                        CouiMenuItem(
-                            label = "编辑资料",
-                            icon = menuIcon(MenuEditIcon),
-                            onClick = onEditProfile,
-                        ),
-                        CouiMenuItem(
-                            label = "设置",
-                            icon = menuIcon(MenuSettingsIcon),
-                            onClick = { nav.push(Route.Settings) },
-                        ),
-                    ),
-                )
-            }
+            MeTopBarMoreButton(nav = nav, onEditProfile = onEditProfile)
         }
     }
 }
@@ -539,6 +551,13 @@ internal fun MainTitleRow(
                 panelAlpha = panelAlpha,
                 modifier = Modifier.fillMaxWidth(),
                 inlineTabs = inlineTabs,
+            )
+        } else if (page == ME_TAB_INDEX && LocalScreenConfig.current.isLandscape) {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding())
+                    .height(TitleRowHeight),
             )
         } else {
             val pageCollapsed: () -> Float = when (page) {

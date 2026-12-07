@@ -345,6 +345,10 @@ fun MainShell(nav: NavState, container: AppContainer) {
                                 nav = nav,
                                 topInset = topBarHeight,
                                 listState = meListState,
+                                onEditProfile = {
+                                    if (account == null) showToast(context, "登录后可用")
+                                    else editProfileOpen = true
+                                },
                             )
                         }
                     }

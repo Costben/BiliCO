@@ -50,6 +50,7 @@ import erl.bilico.feature.dynamic.DynamicFilters
 import erl.bilico.feature.dynamic.DynamicScrollStates
 import erl.bilico.feature.feed.FeedScrollStates
 import erl.bilico.feature.rank.RANKING_SECTIONS
+import erl.bilico.platform.LocalScreenConfig
 import erl.bilico.ui.components.BiliSegmentTabRow
 import erl.bilico.ui.components.CouiMenuItem
 import erl.bilico.ui.components.CouiPopupMenu
@@ -188,8 +189,16 @@ internal fun MainBarUnderlay(
     }
 
     val barBlurEnabled = BlurEffectsEnabled
+    val hideForLandscapeMe = tab == ME_TAB_INDEX && LocalScreenConfig.current.isLandscape
     Box(modifier) {
-        if (!activeHasSegmentRow) {
+        if (hideForLandscapeMe) {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(pageBarHeight)
+                    .then(if (panelCovering) Modifier else Modifier.reportTopBarBottom(bounds)),
+            )
+        } else if (!activeHasSegmentRow) {
             AppBarSurface(
                 modifier = Modifier
                     .fillMaxWidth()

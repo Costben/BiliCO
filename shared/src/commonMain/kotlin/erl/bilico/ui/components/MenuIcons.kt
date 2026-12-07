@@ -398,3 +398,15 @@ internal val MenuUnblockUserIcon: ImageVector by lazy {
         ),
     )
 }
+
+/** 查看全部：圆润超椭圆窗口 + 右上打开箭头。 */
+internal val MenuViewAllIcon: ImageVector by lazy {
+    cos17MenuIcon(
+        name = "MenuViewAll",
+        strokePaths = listOf(
+            "M13.4,4.2H7.2C4.8,4.2 3.8,5.2 3.8,7.6V16.8C3.8,19.2 4.8,20.2 7.2,20.2H16.4C18.8,20.2 19.8,19.2 19.8,16.8V10.6",
+            "M14.6,4.2H19.8V9.4",
+            "M11.6,12.4L19.4,4.6",
+        ),
+    )
+}
