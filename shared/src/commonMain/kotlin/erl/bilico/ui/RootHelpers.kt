@@ -59,6 +59,7 @@ import kotlin.math.roundToInt
 import erl.bilico.di.AppContainer
 import erl.bilico.platform.LocalPlatformContext
 import erl.bilico.platform.ScreenConfig
+import erl.bilico.platform.platformUseRasterizedExitSnapshot
 import erl.bilico.platform.platformUsesOffscreenExpandCompositing
 import erl.bilico.platform.rememberPlatformScreenCornerRadius
 import erl.bilico.platform.rememberPlatformStatusBarTopPx
@@ -414,7 +415,7 @@ private fun DrawScope.drawCardSnapshot(origin: ExpandOrigin, bounds: Rect, alpha
     val layer = origin.layer
     val layerSize = layer.size
     if (layerSize.width <= 0 || layerSize.height <= 0 || bounds.width <= 0f || bounds.height <= 0f) return
-    if (origin.rasterBitmap == null || origin.rasterKey != origin.refreshKey) {
+    if (platformUseRasterizedExitSnapshot && (origin.rasterBitmap == null || origin.rasterKey != origin.refreshKey)) {
         origin.rasterBitmap = rasterizeLayerToImageBitmap(layer)
         origin.rasterKey = origin.refreshKey
     }

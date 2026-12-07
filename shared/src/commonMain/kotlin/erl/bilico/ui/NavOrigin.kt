@@ -22,6 +22,7 @@ import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import erl.bilico.platform.platformUseRasterizedExitSnapshot
 import io.github.suqi8.coui.kmp.basic.AppBarBlurOverlayDefaults
 
 /**
@@ -105,7 +106,11 @@ fun Modifier.expandOrigin(origin: ExpandOrigin): Modifier {
                 origin.layer.setOffscreenCaching(true)
                 if (capturedRefreshKey[0] != key) {
                     origin.layer.record { this@drawWithContent.drawContent() }
-                    origin.rasterBitmap = rasterizeLayerToImageBitmap(origin.layer)
+                    origin.rasterBitmap = if (platformUseRasterizedExitSnapshot) {
+                        rasterizeLayerToImageBitmap(origin.layer)
+                    } else {
+                        null
+                    }
                     origin.rasterKey = key
                     capturedRefreshKey[0] = key
                 }

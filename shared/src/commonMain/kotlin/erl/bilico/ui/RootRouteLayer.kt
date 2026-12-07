@@ -11,14 +11,24 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.zIndex
+import kotlin.math.roundToInt
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import androidx.navigationevent.compose.rememberNavigationEventDispatcherOwner
@@ -58,6 +68,7 @@ import erl.bilico.platform.platformUsesOffscreenExpandCompositing
 import erl.bilico.ui.components.InAppWebScreen
 import io.github.suqi8.coui.kmp.basic.LocalTransitionFastGlass
 import io.github.suqi8.coui.kmp.squircle.SquircleShape
+import io.github.suqi8.coui.kmp.utils.CardExpandBackdropStyle
 import io.github.suqi8.coui.kmp.utils.CardExpandTransitionDefaults
 import io.github.suqi8.coui.kmp.utils.PredictiveBackMotionDefaults
 import io.github.suqi8.coui.kmp.utils.cardExpandBackdrop
@@ -90,7 +101,8 @@ internal fun RouteLayer(
     val slide = !isMinimized && !entry.expand && (entry === slideDriver || (slideDriver != null && !slideDriver.expand))
     val slideDriverIndex = if (slideDriver != null) nav.stack.indexOf(slideDriver) else -1
     val belowSlideDriver = !isMinimized && index >= 0 && slideDriverIndex > 0 && index == slideDriverIndex - 1
-    val driverTransitioning = slideDriver != null && (slideDriver.exiting || slideDriver.animating || slideDriver.previewing)
+    val driverTransitioning = slideDriver != null &&
+        (slideDriver.exiting || slideDriver.animating || slideDriver.previewing || slideDriver.belowFrozen)
     val backdropStyle by container.settings.predictiveBackBackdropStyle.collectAsStateWithLifecycle()
     val backdropExpanding = slideDriver?.expand == true
     // 四档互斥：模糊两种转场都用模糊；压暗两种转场都用遮罩；
@@ -184,11 +196,20 @@ internal fun RouteLayer(
         }
         .then(
             if (BlurEffectsEnabled && backdropStyle != PredictiveBackBackdropStyle.DIM) {
-                Modifier.cardExpandBackdrop(
-                    active = { routeBackdropActive && routeBackdropBlur },
-                    progress = { if (routeBackdropActive && routeBackdropBlur) routeBackdropProgress() else 0f },
-                    style = routeBackdropStyle,
-                )
+                if (platformUsesOffscreenExpandCompositing) {
+                    Modifier.cardExpandBackdrop(
+                        active = { routeBackdropActive && routeBackdropBlur },
+                        progress = { if (routeBackdropActive && routeBackdropBlur) routeBackdropProgress() else 0f },
+                        style = routeBackdropStyle,
+                    )
+                } else {
+                    Modifier.fastTransitionBackdrop(
+                        active = { routeBackdropActive && routeBackdropBlur },
+                        progress = { if (routeBackdropActive && routeBackdropBlur) routeBackdropProgress() else 0f },
+                        style = routeBackdropStyle,
+                        freezeKey = slideDriver?.belowFrozen == true,
+                    )
+                }
             } else {
                 Modifier
             },
@@ -254,8 +275,7 @@ internal fun RouteLayer(
         LocalNavigationEventDispatcherOwner provides routeDispatcherOwner,
         LocalTransitionFastGlass provides (
             platformReduceExitRouteBlur &&
-                !freezeSnapshot &&
-                (entry.exiting || entry.animating || entry.previewing || (belowSlideDriver && driverTransitioning))
+                (entry.exiting || entry.animating || entry.previewing || entry.belowFrozen || (belowSlideDriver && driverTransitioning))
             ),
     ) {
         Box(layer.then(freezeLayout)) {
@@ -352,5 +372,116 @@ private fun RouteContent(route: Route, nav: NavState, container: AppContainer) {
         )
         is Route.Chat -> ChatScreen(container, nav, route.talkerId, route.talkerName, route.talkerFace)
         is Route.Search -> SearchScreen(container, nav, route.query)
+    }
+}
+
+private class FastBackdropCaptureState {
+    var captured: Boolean = false
+    var width: Int = 0
+    var height: Int = 0
+    var freezeKey: Boolean = false
+}
+
+/**
+ * iOS / Skiko 专用低负载转场底层模糊：
+ * 固定 0.25x 降采样 + 单个固定 BlurEffect，每次转场只录制一次底层图层并按进度叠化淡入，
+ * 避免每帧重录与动态模糊半径触发 Metal PSO 现场编译及 400 万像素高负载卡顿。
+ */
+@Composable
+private fun Modifier.fastTransitionBackdrop(
+    active: () -> Boolean,
+    progress: () -> Float,
+    style: CardExpandBackdropStyle,
+    freezeKey: Boolean,
+): Modifier {
+    val density = LocalDensity.current
+    val maxBlurRadiusPx = with(density) { style.maxBlurRadius.toPx() }
+    val useBlur = style.blurEnabled && maxBlurRadiusPx > 0f
+    val blurLayer = rememberGraphicsLayer()
+    val fixedDownscale = 0.25f
+    val fixedEffect = remember(maxBlurRadiusPx, useBlur) {
+        if (useBlur) {
+            val r = (maxBlurRadiusPx * fixedDownscale).coerceAtLeast(1f)
+            BlurEffect(r, r, TileMode.Clamp)
+        } else {
+            null
+        }
+    }
+    val captureState = remember { FastBackdropCaptureState() }
+
+    return drawWithContent {
+        if (!active()) {
+            if (captureState.captured) {
+                captureState.captured = false
+                if (!blurLayer.isReleased) blurLayer.renderEffect = null
+            }
+            drawContent()
+            return@drawWithContent
+        }
+        val p = progress().coerceIn(0f, 1f)
+        if (!useBlur) {
+            drawContent()
+            val scrimAlpha = (style.fallbackScrimMaxAlpha * p).coerceIn(0f, 1f)
+            if (scrimAlpha > 0.001f) {
+                drawRect(style.fallbackScrimColor, alpha = style.fallbackScrimColor.alpha * scrimAlpha)
+            }
+            return@drawWithContent
+        }
+
+        val minScale = style.minScale.coerceIn(0.5f, 1f)
+        val scale = 1f - (1f - minScale) * p
+        val canBlur = p > 0.01f && !blurLayer.isReleased && size.width >= 4f && size.height >= 4f && fixedEffect != null
+
+        if (canBlur) {
+            val scaledW = (size.width * fixedDownscale).roundToInt().coerceAtLeast(1)
+            val scaledH = (size.height * fixedDownscale).roundToInt().coerceAtLeast(1)
+            if (!captureState.captured ||
+                captureState.width != scaledW ||
+                captureState.height != scaledH ||
+                captureState.freezeKey != freezeKey
+            ) {
+                val sx = scaledW / size.width
+                val sy = scaledH / size.height
+                blurLayer.setRectOutline(Offset.Zero, Size(scaledW.toFloat(), scaledH.toFloat()))
+                blurLayer.clip = true
+                blurLayer.renderEffect = fixedEffect
+                blurLayer.record(size = IntSize(scaledW, scaledH)) {
+                    withTransform({ scale(scaleX = sx, scaleY = sy, pivot = Offset.Zero) }) {
+                        this@drawWithContent.drawContent()
+                    }
+                }
+                captureState.captured = true
+                captureState.width = scaledW
+                captureState.height = scaledH
+                captureState.freezeKey = freezeKey
+            }
+        }
+
+        if (!canBlur || p < 0.99f) {
+            if (scale != 1f) {
+                withTransform({ scale(scaleX = scale, scaleY = scale, pivot = center) }) {
+                    this@drawWithContent.drawContent()
+                }
+            } else {
+                drawContent()
+            }
+        }
+
+        if (canBlur && captureState.captured) {
+            blurLayer.alpha = p
+            val invX = size.width / captureState.width
+            val invY = size.height / captureState.height
+            withTransform({
+                if (scale != 1f) scale(scaleX = scale, scaleY = scale, pivot = center)
+                scale(scaleX = invX, scaleY = invY, pivot = Offset.Zero)
+            }) {
+                drawLayer(blurLayer)
+            }
+        }
+
+        val scrimAlpha = (style.blurScrimMaxAlpha * p).coerceIn(0f, 1f)
+        if (scrimAlpha > 0.001f) {
+            drawRect(style.blurScrimColor, alpha = style.blurScrimColor.alpha * scrimAlpha)
+        }
     }
 }

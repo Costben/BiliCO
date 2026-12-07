@@ -16,6 +16,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.layout.layout
+import erl.bilico.platform.platformUseRasterizedExitSnapshot
 
 internal class SnapshotAlphaChannel(
     val containerColor: Color = Color.Unspecified,
@@ -55,7 +56,6 @@ internal fun ExitSnapshotHost(
             .then(
                 if (active) {
                     Modifier.drawWithContent {
-                        exitLayer.setOffscreenCaching(true)
                         if (!recordedRef[0]) {
                             exitLayer.record {
                                 if (alphaChannel != null && alphaChannel.containerColor != Color.Unspecified) {
@@ -63,7 +63,11 @@ internal fun ExitSnapshotHost(
                                 }
                                 this@drawWithContent.drawContent()
                             }
-                            rasterRef[0] = rasterizeLayerToImageBitmap(exitLayer)
+                            rasterRef[0] = if (platformUseRasterizedExitSnapshot) {
+                                rasterizeLayerToImageBitmap(exitLayer)
+                            } else {
+                                null
+                            }
                             recordedRef[0] = true
                             snapshotCaptured = true
                         }
@@ -71,8 +75,11 @@ internal fun ExitSnapshotHost(
                         if (a > 0f) {
                             val bmp = rasterRef[0]
                             if (bmp != null) {
+                                exitLayer.setOffscreenCaching(false)
                                 drawImage(bmp, alpha = a)
                             } else {
+                                // 仅在真正半透明淡入淡出时才启用离屏合成，alpha=1 时直接绘制省去每帧整屏离屏纹理拷贝。
+                                exitLayer.setOffscreenCaching(a < 0.999f)
                                 exitLayer.alpha = a
                                 drawLayer(exitLayer)
                             }

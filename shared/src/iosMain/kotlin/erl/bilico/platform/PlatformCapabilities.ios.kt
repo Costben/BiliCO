@@ -16,6 +16,8 @@ actual val platformNeedsSurfaceViewGuard: Boolean = false
 
 actual val platformUsesOffscreenExpandCompositing: Boolean = false
 
+actual val platformUseRasterizedExitSnapshot: Boolean = false
+
 actual val platformNeedsBackdropHoleFill: Boolean = true
 
 actual val platformUseCompactNavBarInset: Boolean = true

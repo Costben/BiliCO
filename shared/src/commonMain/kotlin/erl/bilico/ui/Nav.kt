@@ -273,7 +273,7 @@ class NavState {
         if (!minimize && entry.expand && !needAlignBeforeFreeze) {
             entry.origin?.let { it.recording = true; it.refreshKey++ }
         }
-        val freezeBelowOnExit = minimize || !entry.expand
+        val freezeBelowOnExit = true
         entry.belowFrozen = freezeBelowOnExit && !needAlignBeforeFreeze
         val scope = host
         if (scope == null) {

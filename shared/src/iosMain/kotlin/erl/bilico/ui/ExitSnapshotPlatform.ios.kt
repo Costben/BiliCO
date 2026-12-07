@@ -21,7 +21,7 @@ import org.jetbrains.skia.ImageInfo
 import org.jetbrains.skia.Surface
 import platform.Metal.MTLCreateSystemDefaultDevice
 
-// 使用真 GPU 离屏位图快照替代转场期间关闭模糊，确保外观值 100% 不变。
+// 保持转场期间标签栏与胶囊的真实玻璃模糊和遮罩外观，流畅度由单管线 0.25x 底层模糊与无回读 GPU 快照保障。
 internal actual val platformReduceExitRouteBlur: Boolean = false
 
 @OptIn(ExperimentalForeignApi::class)
@@ -113,6 +113,4 @@ private object IosMetalSnapshotter {
 internal actual fun DrawScope.rasterizeLayerToImageBitmap(layer: GraphicsLayer): ImageBitmap? =
     IosMetalSnapshotter.capture(this, layer)
 
-internal actual fun warmupExitSnapshotter() {
-    IosMetalSnapshotter.warmup()
-}
+internal actual fun warmupExitSnapshotter() = Unit

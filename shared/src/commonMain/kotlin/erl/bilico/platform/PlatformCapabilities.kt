@@ -12,6 +12,8 @@ expect val platformNeedsSurfaceViewGuard: Boolean
 /** Android 展开转场使用离屏合成减少 GPU 管线现编掉帧；iOS Metal 直接渲染避免每帧离屏纹理开销。 */
 expect val platformUsesOffscreenExpandCompositing: Boolean
 
+expect val platformUseRasterizedExitSnapshot: Boolean
+
 /** iOS UIKitView 留下的 BlendMode.Clear 透明洞需要根 Backdrop 两趟补底；Android 单趟录制即可。 */
 expect val platformNeedsBackdropHoleFill: Boolean
 
