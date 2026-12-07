@@ -716,6 +716,14 @@ private fun MeLandscapeEntriesCard(
         }
     }
 
+    val itemShape = remember {
+        SquircleShape(
+            cornerRadius = (CardDefaults.GroupCornerRadius - 6.dp).coerceAtLeast(12.dp),
+            capsuleCircleBlend = false,
+            weight = CardDefaults.GroupWeight,
+        )
+    }
+
     Card(
         modifier = Modifier.fillMaxWidth(),
         cornerRadius = CardDefaults.GroupCornerRadius,
@@ -730,7 +738,7 @@ private fun MeLandscapeEntriesCard(
                         .offset { IntOffset(0, indicatorTop.value.roundToInt()) }
                         .height(with(density) { indicatorHeight.value.toDp() })
                         .graphicsLayer { alpha = indicatorAlpha }
-                        .clip(SquircleShape(12.dp))
+                        .clip(itemShape)
                         .background(scheme.primary.copy(alpha = 0.12f)),
                 )
             }
@@ -774,7 +782,7 @@ private fun MeLandscapeEntriesCard(
                                 scaleX = pressScale
                                 scaleY = pressScale
                             }
-                            .clip(SquircleShape(12.dp))
+                            .clip(itemShape)
                             .background(scheme.onSurface.copy(alpha = pressOverlayAlpha))
                             .clickable(
                                 interactionSource = interactionSource,
