@@ -86,6 +86,7 @@ internal fun rememberSettingsHub(
     val autoNextCountdownSec by container.settings.autoNext.countdownSeconds.collectAsStateWithLifecycle()
     val coverAspect by container.settings.feed.coverAspect.collectAsStateWithLifecycle()
     val feedColumns by container.settings.feed.columns.collectAsStateWithLifecycle()
+    val feedTextScale by container.settings.feed.textScale.collectAsStateWithLifecycle()
     val dynamicColumns by container.settings.feed.dynamicColumns.collectAsStateWithLifecycle()
     val feedRefreshCount by container.settings.feed.refreshCount.collectAsStateWithLifecycle()
     val feedRefreshOnLaunch by container.settings.feed.refreshOnLaunch.collectAsStateWithLifecycle()
@@ -153,6 +154,7 @@ internal fun rememberSettingsHub(
                 meIconColorMode = meIconColorMode,
                 coverAspect = coverAspect,
                 feedColumns = feedColumns,
+                feedTextScale = feedTextScale,
                 dynamicColumns = dynamicColumns,
                 feedRefreshCount = feedRefreshCount,
                 feedRefreshOnLaunch = feedRefreshOnLaunch,
@@ -174,6 +176,7 @@ internal fun rememberSettingsHub(
                 onMeIconColorModeChange = container.settings::setMeIconColorMode,
                 onCoverAspectChange = container.settings.feed::setCoverAspect,
                 onFeedColumnsChange = container.settings.feed::setColumns,
+                onFeedTextScaleChange = container.settings.feed::setTextScale,
                 onDynamicColumnsChange = container.settings.feed::setDynamicColumns,
                 onFeedRefreshCountChange = container.settings.feed::setRefreshCount,
                 onFeedRefreshOnLaunchChange = container.settings.feed::setRefreshOnLaunch,

@@ -198,6 +198,7 @@ internal class LocalBackupRepository(private val context: PlatformContext) {
             SettingsKeys.KEY_BACKUP_UNLOCKED.name,
             "feed_cover_aspect",
             "feed_columns",
+            "feed_text_scale",
             "dynamic_columns",
             "foldable_feed_columns",
             "foldable_dynamic_columns",

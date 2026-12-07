@@ -114,6 +114,7 @@ internal fun RecommendFeed(
     val coverAspect by container.settings.feed.coverAspect.collectAsStateWithLifecycle()
     val foldableMode by container.settings.foldableMode.collectAsStateWithLifecycle()
     val generalColumns by container.settings.feed.columns.collectAsStateWithLifecycle()
+    val textScale by container.settings.feed.textScale.collectAsStateWithLifecycle()
     val foldableColumns by container.settings.feed.foldableColumns.collectAsStateWithLifecycle()
     val preferredColumns = if (foldableMode && screenConfig.maxScreenWidthDp >= WideScreenMinWidthDp) {
         foldableColumns
@@ -285,6 +286,7 @@ internal fun RecommendFeed(
                     coverHeightPx = coverHeightPx,
                     modifier = Modifier.expandOrigin(origin),
                     columns = columns,
+                    textScale = textScale,
                     onOpen = { nav.push(Route.Video(video.bvid, promoted = video.isPromoted), origin) },
                     onWatchLater = rememberWatchLaterAction(container, video),
                 )

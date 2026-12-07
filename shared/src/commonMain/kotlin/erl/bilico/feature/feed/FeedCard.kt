@@ -162,6 +162,7 @@ internal fun FeedCard(
     coverHeightPx: Int,
     modifier: Modifier = Modifier,
     columns: Int = 2,
+    textScale: Float = 1f,
     onOpen: () -> Unit,
     onWatchLater: () -> Unit,
 ) {
@@ -223,6 +224,7 @@ internal fun FeedCard(
                 danmakuText = compactDanmaku,
                 durationText = compactDuration,
                 metrics = metrics,
+                textScale = textScale,
                 modifier = Modifier
                     .align(Alignment.BottomStart)
                     .fillMaxWidth()
@@ -235,8 +237,8 @@ internal fun FeedCard(
         ) {
             Text(
                 text = video.title,
-                fontSize = metrics.titleFontSize,
-                lineHeight = metrics.titleLineHeight,
+                fontSize = metrics.titleFontSize * textScale,
+                lineHeight = metrics.titleLineHeight * textScale,
                 fontWeight = FontWeight.Medium,
                 color = scheme.onSurface,
                 minLines = 2,
@@ -257,7 +259,7 @@ internal fun FeedCard(
                 ) {
                     Text(
                         text = video.upName.ifBlank { "未知 UP" },
-                        fontSize = metrics.upFontSize,
+                        fontSize = metrics.upFontSize * textScale,
                         color = scheme.onSurfaceSecondary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -330,6 +332,7 @@ private fun CoverBottomBadges(
     danmakuText: String,
     durationText: String,
     metrics: FeedCardMetrics,
+    textScale: Float,
     modifier: Modifier = Modifier,
 ) {
     if (playText.isBlank() && danmakuText.isBlank() && durationText.isBlank()) return
@@ -338,16 +341,16 @@ private fun CoverBottomBadges(
         content = {
             if (playText.isNotBlank() && danmakuText.isNotBlank()) {
                 Box(Modifier.layoutId("playDm")) {
-                    CoverStats(playText, danmakuText, metrics.chipFontSize, metrics.chipIconSize, metrics.chipPaddingH)
+                    CoverStats(playText, danmakuText, metrics.chipFontSize * textScale, metrics.chipIconSize, metrics.chipPaddingH)
                 }
             }
             if (playText.isNotBlank()) {
                 Box(Modifier.layoutId("playOnly")) {
-                    CoverStats(playText, "", metrics.chipFontSize, metrics.chipIconSize, metrics.chipPaddingH)
+                    CoverStats(playText, "", metrics.chipFontSize * textScale, metrics.chipIconSize, metrics.chipPaddingH)
                 }
             } else if (danmakuText.isNotBlank()) {
                 Box(Modifier.layoutId("dmOnly")) {
-                    CoverStats("", danmakuText, metrics.chipFontSize, metrics.chipIconSize, metrics.chipPaddingH)
+                    CoverStats("", danmakuText, metrics.chipFontSize * textScale, metrics.chipIconSize, metrics.chipPaddingH)
                 }
             }
             if (durationText.isNotBlank()) {
@@ -358,7 +361,7 @@ private fun CoverBottomBadges(
                             .clip(CoverChipShape)
                             .background(CoverChipBackground)
                             .padding(horizontal = metrics.chipPaddingH, vertical = 1.dp),
-                        fontSize = metrics.chipFontSize,
+                        fontSize = metrics.chipFontSize * textScale,
                         color = Color.White,
                         maxLines = 1,
                         softWrap = false,

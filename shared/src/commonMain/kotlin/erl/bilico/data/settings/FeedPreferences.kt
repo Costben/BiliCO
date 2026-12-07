@@ -3,6 +3,7 @@ package erl.bilico.data.settings
 import erl.bilico.platform.PlatformContext
 import erl.bilico.data.booleanPreferencesKey
 import erl.bilico.data.intPreferencesKey
+import erl.bilico.data.floatPreferencesKey
 import erl.bilico.platform.KeyValueStore
 import erl.bilico.data.stringPreferencesKey
 import erl.bilico.data.biliDataStore
@@ -93,6 +94,9 @@ class FeedPreferences(
     private val _columns = MutableStateFlow(DEFAULT_COLUMNS)
     val columns: StateFlow<Int> = _columns.asStateFlow()
 
+    private val _textScale = MutableStateFlow(DEFAULT_TEXT_SCALE)
+    val textScale: StateFlow<Float> = _textScale.asStateFlow()
+
     private val _dynamicColumns = MutableStateFlow(DEFAULT_DYNAMIC_COLUMNS)
     val dynamicColumns: StateFlow<Int> = _dynamicColumns.asStateFlow()
 
@@ -146,6 +150,7 @@ class FeedPreferences(
         val prefs = context.biliDataStore.data.first()
         _coverAspect.value = CoverAspect.fromCode(prefs[KEY_COVER_ASPECT] ?: CoverAspect.WIDE.code)
         _columns.value = (prefs[KEY_COLUMNS] ?: DEFAULT_COLUMNS).coerceIn(MIN_COLUMNS, MAX_COLUMNS)
+        _textScale.value = (prefs[KEY_TEXT_SCALE] ?: DEFAULT_TEXT_SCALE).coerceIn(MIN_TEXT_SCALE, MAX_TEXT_SCALE)
         _dynamicColumns.value = (prefs[KEY_DYNAMIC_COLUMNS] ?: DEFAULT_DYNAMIC_COLUMNS)
             .coerceIn(MIN_COLUMNS, MAX_COLUMNS)
         _foldableColumns.value = (prefs[KEY_FOLDABLE_COLUMNS] ?: DEFAULT_FOLDABLE_COLUMNS)
@@ -178,6 +183,13 @@ class FeedPreferences(
         if (resolved == _columns.value) return
         _columns.value = resolved
         scope.launch { context.biliDataStore.edit { it[KEY_COLUMNS] = resolved } }
+    }
+
+    fun setTextScale(scale: Float) {
+        val resolved = scale.coerceIn(MIN_TEXT_SCALE, MAX_TEXT_SCALE)
+        if (resolved == _textScale.value) return
+        _textScale.value = resolved
+        scope.launch { context.biliDataStore.edit { it[KEY_TEXT_SCALE] = resolved } }
     }
 
     fun setDynamicColumns(columns: Int) {
@@ -287,6 +299,9 @@ class FeedPreferences(
         const val MIN_COLUMNS = 1
         const val MAX_COLUMNS = 4
         const val DEFAULT_COLUMNS = 2
+        const val MIN_TEXT_SCALE = 1f
+        const val MAX_TEXT_SCALE = 1.3f
+        const val DEFAULT_TEXT_SCALE = 1f
         const val DEFAULT_DYNAMIC_COLUMNS = 1
         const val DEFAULT_FOLDABLE_COLUMNS = 3
         const val DEFAULT_FOLDABLE_DYNAMIC_COLUMNS = 2
@@ -297,6 +312,7 @@ class FeedPreferences(
 
         private val KEY_COVER_ASPECT = intPreferencesKey("feed_cover_aspect")
         private val KEY_COLUMNS = intPreferencesKey("feed_columns")
+        private val KEY_TEXT_SCALE = floatPreferencesKey("feed_text_scale")
         private val KEY_DYNAMIC_COLUMNS = intPreferencesKey("dynamic_columns")
         private val KEY_FOLDABLE_COLUMNS = intPreferencesKey("foldable_feed_columns")
         private val KEY_FOLDABLE_DYNAMIC_COLUMNS = intPreferencesKey("foldable_dynamic_columns")

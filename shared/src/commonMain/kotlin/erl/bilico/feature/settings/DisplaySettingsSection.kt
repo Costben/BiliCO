@@ -29,6 +29,7 @@ internal fun displaySettingsSections(
     meIconColorMode: Int,
     coverAspect: CoverAspect,
     feedColumns: Int,
+    feedTextScale: Float,
     dynamicColumns: Int,
     feedRefreshCount: Int,
     feedRefreshOnLaunch: Boolean,
@@ -50,6 +51,7 @@ internal fun displaySettingsSections(
     onMeIconColorModeChange: (Int) -> Unit,
     onCoverAspectChange: (CoverAspect) -> Unit,
     onFeedColumnsChange: (Int) -> Unit,
+    onFeedTextScaleChange: (Float) -> Unit,
     onDynamicColumnsChange: (Int) -> Unit,
     onFeedRefreshCountChange: (Int) -> Unit,
     onFeedRefreshOnLaunchChange: (Boolean) -> Unit,
@@ -219,6 +221,28 @@ internal fun displaySettingsSections(
                 modifier = Modifier.testTag("settings_dynamic_columns"),
                 cardListPosition = pos,
                 onSelectedIndexChange = { index -> onDynamicColumnsChange(FeedPreferences.MIN_COLUMNS + index) },
+            )
+        },
+        SettingsEntry(
+            id = "feed_text_scale",
+            title = "推荐首页字体大小",
+            summary = "只调整推荐页面视频卡片的标题、UP 主和数据字体",
+            keywords = "推荐 首页 字体 大小 文字 放大 平板 iPad",
+        ) { pos ->
+            SettingsDropdownRow(
+                items = listOf("标准", "较大", "大号"),
+                selectedIndex = when {
+                    feedTextScale >= 1.25f -> 2
+                    feedTextScale >= 1.12f -> 1
+                    else -> 0
+                },
+                title = "推荐首页字体大小",
+                summary = "只调整推荐页面视频卡片的标题、UP 主和数据字体",
+                modifier = Modifier.testTag("settings_feed_text_scale"),
+                cardListPosition = pos,
+                onSelectedIndexChange = { index ->
+                    onFeedTextScaleChange(listOf(1f, 1.15f, 1.3f)[index])
+                },
             )
         },
         SettingsEntry(
