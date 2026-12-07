@@ -64,6 +64,11 @@ import erl.bilico.data.settings.SettingsKeys.KEY_SEARCH_HOT_GRID
 import erl.bilico.data.settings.SettingsKeys.KEY_SEARCH_RESULT_GRID
 import erl.bilico.data.settings.SettingsKeys.KEY_BACKUP_UNLOCKED
 import erl.bilico.data.settings.SettingsKeys.KEY_SHOW_VIDEO_DISLIKE
+import erl.bilico.data.settings.SettingsKeys.KEY_STATUS_BAR_PILL_CORNER_RADIUS
+import erl.bilico.data.settings.SettingsKeys.KEY_STATUS_BAR_PILL_END_INSET
+import erl.bilico.data.settings.SettingsKeys.KEY_STATUS_BAR_PILL_HEIGHT
+import erl.bilico.data.settings.SettingsKeys.KEY_STATUS_BAR_PILL_TOP_OFFSET
+import erl.bilico.data.settings.SettingsKeys.KEY_STATUS_BAR_PILL_WIDTH
 import erl.bilico.data.settings.SettingsKeys.KEY_SKIPPED_UPDATE
 import erl.bilico.data.settings.SettingsKeys.KEY_SPEED_LOCKED
 import erl.bilico.data.settings.SettingsKeys.KEY_PROMOTION_BADGE_ENABLED
@@ -108,6 +113,45 @@ private fun parseMeLandscapeSections(raw: String?): List<String> {
  * 本地设置：深色模式、默认清晰度、弹幕设置、播放手势、应用更新与搜索历史。
  * 值是 StateFlow，Compose 直接 collect；写入走 DataStore，进程重启后保留。
  */
+/** 浅色模式横屏视频详情页右上角状态栏胶囊的尺寸与位置配置（单位 dp）。 */
+data class StatusBarPillSettings(
+    val widthDp: Float = DEFAULT_WIDTH_DP,
+    val heightDp: Float = DEFAULT_HEIGHT_DP,
+    val cornerRadiusDp: Float = DEFAULT_CORNER_RADIUS_DP,
+    val endInsetDp: Float = DEFAULT_END_INSET_DP,
+    val topOffsetDp: Float = DEFAULT_TOP_OFFSET_DP,
+) {
+    fun clamped(): StatusBarPillSettings = StatusBarPillSettings(
+        widthDp = widthDp.coerceIn(MIN_WIDTH_DP, MAX_WIDTH_DP),
+        heightDp = heightDp.coerceIn(MIN_HEIGHT_DP, MAX_HEIGHT_DP),
+        cornerRadiusDp = cornerRadiusDp.coerceIn(MIN_CORNER_RADIUS_DP, MAX_CORNER_RADIUS_DP),
+        endInsetDp = endInsetDp.coerceIn(MIN_END_INSET_DP, MAX_END_INSET_DP),
+        topOffsetDp = topOffsetDp.coerceIn(MIN_TOP_OFFSET_DP, MAX_TOP_OFFSET_DP),
+    )
+
+    companion object {
+        const val MIN_WIDTH_DP = 32f
+        const val MAX_WIDTH_DP = 160f
+        const val DEFAULT_WIDTH_DP = 60f
+
+        const val MIN_HEIGHT_DP = 10f
+        const val MAX_HEIGHT_DP = 28f
+        const val DEFAULT_HEIGHT_DP = 15f
+
+        const val MIN_CORNER_RADIUS_DP = 0f
+        const val MAX_CORNER_RADIUS_DP = 32f
+        const val DEFAULT_CORNER_RADIUS_DP = 7.5f
+
+        const val MIN_END_INSET_DP = 0f
+        const val MAX_END_INSET_DP = 40f
+        const val DEFAULT_END_INSET_DP = 10f
+
+        const val MIN_TOP_OFFSET_DP = -8f
+        const val MAX_TOP_OFFSET_DP = 16f
+        const val DEFAULT_TOP_OFFSET_DP = 0f
+    }
+}
+
 class SettingsRepository(
     private val context: PlatformContext,
     private val scope: CoroutineScope,
@@ -147,6 +191,10 @@ class SettingsRepository(
         KeyValueStore(context, "bilico").getBoolean(KEY_FOLDABLE_MODE.name, false),
     )
     val foldableMode: StateFlow<Boolean> = _foldableMode.asStateFlow()
+
+    /** 浅色模式横屏视频详情页右上角状态栏胶囊的宽高与上下左右偏移。 */
+    private val _statusBarPill = MutableStateFlow(StatusBarPillSettings())
+    val statusBarPill: StateFlow<StatusBarPillSettings> = _statusBarPill.asStateFlow()
 
     /** 主题强调色 ARGB；0 为默认，1 为 Jeb_ 动态循环，其余为 0xFFRRGGBB。 */
     private val _accentColor = MutableStateFlow(0)
@@ -354,6 +402,13 @@ class SettingsRepository(
         _allowLandscape.value = allowLandscapeValue
         _landscapeAutoFullscreen.value = landscapeAutoFsValue
         _foldableMode.value = foldableModeValue
+        _statusBarPill.value = StatusBarPillSettings(
+            widthDp = prefs[KEY_STATUS_BAR_PILL_WIDTH] ?: StatusBarPillSettings.DEFAULT_WIDTH_DP,
+            heightDp = prefs[KEY_STATUS_BAR_PILL_HEIGHT] ?: StatusBarPillSettings.DEFAULT_HEIGHT_DP,
+            cornerRadiusDp = prefs[KEY_STATUS_BAR_PILL_CORNER_RADIUS] ?: StatusBarPillSettings.DEFAULT_CORNER_RADIUS_DP,
+            endInsetDp = prefs[KEY_STATUS_BAR_PILL_END_INSET] ?: StatusBarPillSettings.DEFAULT_END_INSET_DP,
+            topOffsetDp = prefs[KEY_STATUS_BAR_PILL_TOP_OFFSET] ?: StatusBarPillSettings.DEFAULT_TOP_OFFSET_DP,
+        ).clamped()
         val kv = KeyValueStore(context, "bilico")
         kv.putBoolean(KEY_ALLOW_LANDSCAPE.name, allowLandscapeValue)
         kv.putBoolean(KEY_LANDSCAPE_AUTO_FULLSCREEN.name, landscapeAutoFsValue)
@@ -813,6 +868,25 @@ class SettingsRepository(
         _foldableMode.value = enabled
         KeyValueStore(context, "bilico").putBoolean(KEY_FOLDABLE_MODE.name, enabled)
         scope.launch { context.biliDataStore.edit { it[KEY_FOLDABLE_MODE] = enabled } }
+    }
+
+    fun setStatusBarPill(pill: StatusBarPillSettings, persist: Boolean = true) {
+        val resolved = pill.clamped()
+        _statusBarPill.value = resolved
+        if (!persist) return
+        scope.launch {
+            context.biliDataStore.edit {
+                it[KEY_STATUS_BAR_PILL_WIDTH] = resolved.widthDp
+                it[KEY_STATUS_BAR_PILL_HEIGHT] = resolved.heightDp
+                it[KEY_STATUS_BAR_PILL_CORNER_RADIUS] = resolved.cornerRadiusDp
+                it[KEY_STATUS_BAR_PILL_END_INSET] = resolved.endInsetDp
+                it[KEY_STATUS_BAR_PILL_TOP_OFFSET] = resolved.topOffsetDp
+            }
+        }
+    }
+
+    fun resetStatusBarPill() {
+        setStatusBarPill(StatusBarPillSettings(), persist = true)
     }
 
     fun setAccentColor(argb: Int) {

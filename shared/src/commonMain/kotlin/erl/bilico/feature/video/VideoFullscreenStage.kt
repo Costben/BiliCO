@@ -24,9 +24,14 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -36,12 +41,16 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import erl.bilico.data.settings.StatusBarPillSettings
 import erl.bilico.di.LocalAppContainer
 import erl.bilico.platform.LocalPlatformContext
 import erl.bilico.platform.LocalScreenConfig
 import erl.bilico.platform.WideScreenMinWidthDp
 import erl.bilico.platform.platformRotatesFullscreenInPlace
 import erl.bilico.platform.useNativeFullscreenRotation
+import io.github.suqi8.coui.kmp.squircle.SquircleDefaults
+import io.github.suqi8.coui.kmp.squircle.addSquircleRect
+import io.github.suqi8.coui.kmp.theme.COUITheme
 import io.github.suqi8.coui.kmp.utils.CouiSystemBarsEffect
 import erl.bilico.player.LocalPlayerSurfaceAlpha
 import erl.bilico.player.LocalStageRotateZ
@@ -259,6 +268,13 @@ internal fun VideoFullscreenStage(
     }
 
     val pageSurface = pageContainerColor()
+    val rawAccent = COUITheme.colorScheme.primary
+    // C8: 浅色模式横屏分栏下左侧黑底播放器要求白色状态栏图标，右侧浅色详情区顶部用强调色胶囊垫底确保 WiFi/电量图标清晰。
+    val splitStatusBarAccent = resolveSplitStatusBarAccent(rawAccent)
+    val statusBarPill by (settings?.statusBarPill?.collectAsStateWithLifecycle()
+        ?: remember { mutableStateOf(StatusBarPillSettings()) })
+    val statusBarPillPath = remember { Path() }
+    val statusBarPillSize = remember { FloatArray(3) }
     val statusBarPx = rememberStableStatusBarHeightPx()
     var portraitWidth by remember { mutableIntStateOf(0) }
     var portraitHeight by remember { mutableIntStateOf(0) }
@@ -387,6 +403,15 @@ internal fun VideoFullscreenStage(
                     .drawWithContent {
                         if (splitLandscape) {
                             drawContent()
+                            if (pageSurface.luminance() >= 0.5f && statusBarPx > 0f) {
+                                drawSplitStatusBarPill(
+                                    pill = statusBarPill,
+                                    statusBarPx = statusBarPx,
+                                    color = splitStatusBarAccent,
+                                    pathCache = statusBarPillPath,
+                                    sizeCache = statusBarPillSize,
+                                )
+                            }
                         } else if (!windowLandscape && progress.value < 0.9995f) {
                             val hideTop = if (portraitResizable && collapseAlpha() <= 0.001f) {
                                 val currentVideoH = slotHeight.floatValue.takeIf { it > 0f } ?: slotMetrics[1]
@@ -664,5 +689,64 @@ internal fun VideoFullscreenStage(
             player.place(0, 0)
             overlay.place(0, 0)
         }
+    }
+}
+
+internal fun resolveSplitStatusBarAccent(rawAccent: Color): Color =
+    if (rawAccent.luminance() > 0.55f) lerp(rawAccent, Color.Black, 0.28f) else rawAccent
+
+internal fun DrawScope.drawSplitStatusBarPill(
+    pill: StatusBarPillSettings,
+    statusBarPx: Float,
+    color: Color,
+    pathCache: Path,
+    sizeCache: FloatArray,
+) {
+    val endInsetPx = pill.endInsetDp.dp.toPx()
+    val pillHeightPx = pill.heightDp.dp.toPx().coerceAtLeast(1f)
+    val pillWidthPx = pill.widthDp.dp.toPx().coerceAtMost(size.width.coerceAtLeast(0f))
+    if (pillWidthPx <= 0f || pillHeightPx <= 0f) return
+    val cornerRadiusPx = pill.cornerRadiusDp.dp.toPx()
+        .coerceIn(0f, maxOf(pillWidthPx, pillHeightPx) * 0.5f)
+    if (sizeCache[0] != pillWidthPx || sizeCache[1] != pillHeightPx || sizeCache[2] != cornerRadiusPx) {
+        pathCache.reset()
+        val halfMin = minOf(pillWidthPx, pillHeightPx) * 0.5f
+        if (cornerRadiusPx < 0.5f) {
+            pathCache.addRect(androidx.compose.ui.geometry.Rect(0f, 0f, pillWidthPx, pillHeightPx))
+        } else if (cornerRadiusPx <= halfMin) {
+            pathCache.addSquircleRect(
+                width = pillWidthPx,
+                height = pillHeightPx,
+                cornerRadius = cornerRadiusPx,
+                squircleEnabled = true,
+                capsuleCircleBlend = true,
+                weight = SquircleDefaults.WeightNormal,
+            )
+        } else {
+            val rx = cornerRadiusPx.coerceAtMost(pillWidthPx * 0.5f)
+            val ry = cornerRadiusPx.coerceAtMost(pillHeightPx * 0.5f)
+            val handleRatio = 1f - 0.5522848f
+            val hx = rx * handleRatio
+            val hy = ry * handleRatio
+            pathCache.moveTo(rx, 0f)
+            pathCache.lineTo(pillWidthPx - rx, 0f)
+            pathCache.cubicTo(pillWidthPx - hx, 0f, pillWidthPx, hy, pillWidthPx, ry)
+            pathCache.lineTo(pillWidthPx, pillHeightPx - ry)
+            pathCache.cubicTo(pillWidthPx, pillHeightPx - hy, pillWidthPx - hx, pillHeightPx, pillWidthPx - rx, pillHeightPx)
+            pathCache.lineTo(rx, pillHeightPx)
+            pathCache.cubicTo(hx, pillHeightPx, 0f, pillHeightPx - hy, 0f, pillHeightPx - ry)
+            pathCache.lineTo(0f, ry)
+            pathCache.cubicTo(0f, hy, hx, 0f, rx, 0f)
+            pathCache.close()
+        }
+        sizeCache[0] = pillWidthPx
+        sizeCache[1] = pillHeightPx
+        sizeCache[2] = cornerRadiusPx
+    }
+    val left = (size.width - endInsetPx - pillWidthPx).coerceIn(0f, (size.width - pillWidthPx).coerceAtLeast(0f))
+    val top = ((statusBarPx - pillHeightPx) * 0.5f + pill.topOffsetDp.dp.toPx())
+        .coerceIn(0f, (size.height - pillHeightPx).coerceAtLeast(0f))
+    translate(left = left, top = top) {
+        drawPath(path = pathCache, color = color)
     }
 }

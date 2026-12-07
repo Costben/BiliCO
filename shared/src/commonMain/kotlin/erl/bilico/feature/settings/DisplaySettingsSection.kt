@@ -106,7 +106,7 @@ internal fun displaySettingsSections(
             id = "wide_screen",
             title = "宽屏模式",
             summary = wideScreenSummary,
-            keywords = "横屏 竖屏 旋转 方向 平板 折叠屏 展开 自动全屏 分栏 列数 宽屏 landscape portrait foldable",
+            keywords = "横屏 竖屏 旋转 方向 平板 折叠屏 展开 自动全屏 分栏 列数 宽屏 状态栏 胶囊 WiFi 电量 位置 高度 宽度 landscape portrait foldable",
         ) { pos ->
             SettingsArrowRow(
                 title = "宽屏模式",
