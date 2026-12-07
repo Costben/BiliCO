@@ -130,7 +130,7 @@ final class BiliCoRootViewController: UIViewController {
             case .landscapeRight: .landscapeRight
             default: []
             }
-            if maskChanged || !nextMask.contains(currentBit) {
+            if !nextMask.contains(currentBit) {
                 windowScene.requestGeometryUpdate(.iOS(interfaceOrientations: nextMask))
             }
         }

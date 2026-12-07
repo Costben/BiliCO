@@ -17,6 +17,9 @@ val LocalPlayerSurfaceAlpha = staticCompositionLocalOf<() -> Float> { { 1f } }
  */
 val LocalStageRotateZ = staticCompositionLocalOf<() -> Float> { { 0f } }
 
+/** 播放舞台当前在应用内转场期间相对全屏测量尺寸的缩放比，供 iOS 原生视频层同步缩放。 */
+val LocalStageVideoScale = staticCompositionLocalOf<() -> Float> { { 1f } }
+
 object PlayerStates {
     const val STATE_IDLE = 1
     const val STATE_BUFFERING = 2

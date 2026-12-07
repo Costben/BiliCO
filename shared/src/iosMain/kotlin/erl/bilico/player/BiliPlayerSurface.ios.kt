@@ -85,6 +85,8 @@ private class PlayerContainerView(
 
     /** 舞台被应用自绘旋转的角度（顺时针为正，度）。 */
     private var rotateZ = 0.0
+    private var lastScale = 1.0
+    private var stageScale = 1.0
 
     /** 旋转前的视频尺寸（pt），也就是 Compose 测量出来的原尺寸。 */
     private var naturalWidth = 0.0
@@ -122,10 +124,15 @@ private class PlayerContainerView(
         layer.addSublayer(playerLayer)
     }
 
-    /** 写入舞台当前角度与视频原尺寸；只在真的变化时才请求重新布局。 */
-    fun applyRotation(degrees: Double, videoWidth: Double, videoHeight: Double) {
-        if (degrees == rotateZ && videoWidth == naturalWidth && videoHeight == naturalHeight) return
+    /** 写入舞台当前角度、缩放比与视频原尺寸；只在真的变化时才请求重新布局。 */
+    fun applyTransform(degrees: Double, scale: Double, videoWidth: Double, videoHeight: Double) {
+        if (degrees == rotateZ &&
+            scale == stageScale &&
+            videoWidth == naturalWidth &&
+            videoHeight == naturalHeight
+        ) return
         rotateZ = degrees
+        stageScale = scale
         naturalWidth = videoWidth
         naturalHeight = videoHeight
         setNeedsLayout()
@@ -147,12 +154,14 @@ private class PlayerContainerView(
         val h = CGRectGetHeight(bounds)
         if (w == lastWidth && h == lastHeight &&
             rotateZ == lastRotateZ &&
+            stageScale == lastScale &&
             naturalWidth == lastNaturalWidth &&
             naturalHeight == lastNaturalHeight
         ) return
         lastWidth = w
         lastHeight = h
         lastRotateZ = rotateZ
+        lastScale = stageScale
         lastNaturalWidth = naturalWidth
         lastNaturalHeight = naturalHeight
         val animDuration = UIView.inheritedAnimationDuration
@@ -169,7 +178,7 @@ private class PlayerContainerView(
             playerLayer.frame = bounds
         } else {
             val transform = CATransform3DMakeRotation(rotateZ * PI / 180.0, 0.0, 0.0, 1.0)
-            val videoBounds = CGRectMake(0.0, 0.0, naturalWidth, naturalHeight)
+            val videoBounds = CGRectMake(0.0, 0.0, naturalWidth * stageScale, naturalHeight * stageScale)
             val center = CGPointMake(w * 0.5, h * 0.5)
             backingLayer.transform = transform
             backingLayer.bounds = videoBounds
@@ -219,6 +228,7 @@ actual fun BiliPlayerSurface(
     }
     val alphaProvider = LocalPlayerSurfaceAlpha.current
     val stageRotateZ = LocalStageRotateZ.current
+    val stageVideoScale = LocalStageVideoScale.current
     val density = LocalDensity.current
     var surfaceSizePx by remember { mutableStateOf(IntSize.Zero) }
     Box(
@@ -254,13 +264,18 @@ actual fun BiliPlayerSurface(
                 if (view.alpha != nativeAlpha) view.alpha = nativeAlpha
                 val hide = hideSurface || nativeAlpha <= 0.01
                 if (view.hidden != hide) view.hidden = hide
-                view.applyRotation(stageRotateZ().toDouble(), surfaceWidth, surfaceHeight)
+                view.applyTransform(
+                    degrees = stageRotateZ().toDouble(),
+                    scale = stageVideoScale().toDouble(),
+                    videoWidth = surfaceWidth,
+                    videoHeight = surfaceHeight,
+                )
             },
             properties = UIKitInteropProperties(
                 interactionMode = null,
                 isNativeAccessibilityEnabled = false,
             ),
-            modifier = Modifier.fillMaxSize().stageRotationFrame(stageRotateZ),
+            modifier = Modifier.fillMaxSize().stageRotationFrame(stageRotateZ, stageVideoScale),
         )
         val snapshot = if (hasSnapshotFallback) frozenFrame else null
         if (snapshot != null) {
@@ -305,8 +320,12 @@ actual fun BiliPlayerSurface(
  * Compose 只在布局阶段把 UIKitView 换算成根坐标包围盒；旋转若只发生在绘制期，
  * 原生视图的位置和尺寸不会跟着变，画面就会和 Compose 绘制的舞台脱开。
  */
-private fun Modifier.stageRotationFrame(rotateZ: () -> Float): Modifier = layout { measurable, constraints ->
+private fun Modifier.stageRotationFrame(
+    rotateZ: () -> Float,
+    videoScale: () -> Float,
+): Modifier = layout { measurable, constraints ->
     rotateZ()
+    videoScale()
     val placeable = measurable.measure(constraints)
     layout(placeable.width, placeable.height) { placeable.place(0, 0) }
 }

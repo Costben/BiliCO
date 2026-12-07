@@ -76,32 +76,29 @@ internal fun isPortraitVideoStage(videoAspect: Float, inLandscapeFullscreen: Boo
 
 /**
  * 横屏分栏 ↔ 全屏的横向扩展进度：0 表示停在左侧分栏宽度，1 表示铺满全屏。
- * 只在同一横屏窗口内切换全屏时补间；转屏、切换竖屏舞台或开关横屏设置都直接吸附到目标值。
+ * 只在同一横屏窗口内切换全屏时补间；转屏或开关横屏设置时直接吸附到目标值。
  */
 @Composable
 internal fun rememberLandscapeExpand(
     fullscreen: Boolean,
     windowLandscape: Boolean,
-    portraitStage: Boolean,
     allowLandscape: Boolean,
     holdSplitForPortrait: Boolean = false,
 ): Animatable<Float, AnimationVector1D> {
     val expand = remember {
-        Animatable(if (allowLandscape && windowLandscape && !portraitStage && fullscreen) 1f else 0f)
+        Animatable(if (allowLandscape && windowLandscape && fullscreen) 1f else 0f)
     }
     var prevFullscreen by remember { mutableStateOf(fullscreen) }
-    var prevLandscape by remember { mutableStateOf(windowLandscape) }
-    LaunchedEffect(fullscreen, windowLandscape, portraitStage, allowLandscape, holdSplitForPortrait) {
-        if (!fullscreen && windowLandscape && holdSplitForPortrait) {
+    // 只有退出全屏且正在等待窗口切回竖屏时才暂缓收缩，避免进入全屏时因 holdSplitForPortrait 翻为 true 而打断动画。
+    val waitPortraitReturn = !fullscreen && windowLandscape && holdSplitForPortrait
+    LaunchedEffect(fullscreen, windowLandscape, allowLandscape, waitPortraitReturn) {
+        if (waitPortraitReturn) {
             expand.snapTo(1f)
             return@LaunchedEffect
         }
         val target = if (fullscreen) 1f else 0f
-        val animate = allowLandscape && windowLandscape && !portraitStage &&
-            fullscreen != prevFullscreen &&
-            windowLandscape == prevLandscape
+        val animate = allowLandscape && windowLandscape && fullscreen != prevFullscreen
         prevFullscreen = fullscreen
-        prevLandscape = windowLandscape
         if (animate) {
             expand.animateTo(
                 target,

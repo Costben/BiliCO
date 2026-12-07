@@ -21,9 +21,7 @@ import io.github.suqi8.coui.kmp.basic.Text
 import io.github.suqi8.coui.kmp.icon.COUIIcons
 import io.github.suqi8.coui.kmp.icon.extended.Email
 import io.github.suqi8.coui.kmp.icon.line.At
-import io.github.suqi8.coui.kmp.icon.line.CollapseFullscreen
 import io.github.suqi8.coui.kmp.icon.line.Emoji
-import io.github.suqi8.coui.kmp.icon.line.ExpandFullscreen
 import io.github.suqi8.coui.kmp.icon.line.PictureInPicture
 import io.github.suqi8.coui.kmp.icon.line.TopBarSponsor
 import io.github.suqi8.coui.kmp.icon.line.VolumeOn
@@ -131,11 +129,37 @@ internal val DanmakuStatIcon: ImageVector by lazy {
     )
 }
 
-internal val FullscreenIcon: ImageVector
-    get() = COUIIcons.Line.ExpandFullscreen
+internal val FullscreenIcon: ImageVector by lazy {
+    unifiedStrokeIcon(
+        name = "FullscreenExpand",
+        paths = listOf(
+            "M8.8,4.2H4.2V8.8",
+            "M4.2,4.2L9.8,9.8",
+            "M15.2,4.2H19.8V8.8",
+            "M19.8,4.2L14.2,9.8",
+            "M8.8,19.8H4.2V15.2",
+            "M4.2,19.8L9.8,14.2",
+            "M15.2,19.8H19.8V15.2",
+            "M19.8,19.8L14.2,14.2",
+        ),
+    )
+}
 
-internal val FullscreenExitIcon: ImageVector
-    get() = COUIIcons.Line.CollapseFullscreen
+internal val FullscreenExitIcon: ImageVector by lazy {
+    unifiedStrokeIcon(
+        name = "FullscreenCollapse",
+        paths = listOf(
+            "M5.2,9.6H9.6V5.2",
+            "M4.2,4.2L9.6,9.6",
+            "M18.8,9.6H14.4V5.2",
+            "M19.8,4.2L14.4,9.6",
+            "M5.2,14.4H9.6V18.8",
+            "M4.2,19.8L9.6,14.4",
+            "M18.8,14.4H14.4V18.8",
+            "M19.8,19.8L14.4,14.4",
+        ),
+    )
+}
 
 internal val MessageSendFilledIcon: ImageVector by lazy {
     ImageVector.Builder(

@@ -138,6 +138,8 @@ internal fun PlayerGestureLayer(
     var fullscreenIntent by remember { mutableIntStateOf(0) }
     /** 触发切换后短暂淡入淡出的提示：true = 进入全屏，false = 退出全屏，null = 不显示。 */
     var triggeredFullscreenHint by remember { mutableStateOf<Boolean?>(null) }
+    /** 淡出期间保留最后一次触发的文案与图标，避免置 null 后退场动画闪成「已退出全屏」。 */
+    var lastFullscreenHintEnter by remember { mutableStateOf(true) }
 
     Box(
         modifier = modifier
@@ -399,11 +401,17 @@ internal fun PlayerGestureLayer(
                         DragMode.FULLSCREEN -> when (fullscreenIntent) {
                             1 -> if (!currentFullscreen) {
                                 currentOnFullscreen(true)
-                                if (currentHintEnabled) triggeredFullscreenHint = true
+                                if (currentHintEnabled) {
+                                    lastFullscreenHintEnter = true
+                                    triggeredFullscreenHint = true
+                                }
                             }
                             -1 -> if (currentFullscreen) {
                                 currentOnFullscreen(false)
-                                if (currentHintEnabled) triggeredFullscreenHint = false
+                                if (currentHintEnabled) {
+                                    lastFullscreenHintEnter = false
+                                    triggeredFullscreenHint = false
+                                }
                             }
                             else -> Unit
                         }
@@ -493,7 +501,7 @@ internal fun PlayerGestureLayer(
                 exit = fadeOut(),
                 modifier = Modifier.align(Alignment.Center),
             ) {
-                val isEnter = triggeredFullscreenHint == true
+                val isEnter = lastFullscreenHintEnter
                 val icon = if (isEnter) FullscreenIcon else FullscreenExitIcon
                 val text = if (isEnter) "已进入全屏" else "已退出全屏"
                 Column(

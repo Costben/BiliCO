@@ -266,6 +266,7 @@ internal fun LandscapeFlipEffect(
 internal fun StageOrientationTransitionEffect(
     fullscreen: Boolean,
     portraitStage: Boolean,
+    isWideScreen: Boolean,
     screenLocked: Boolean,
     allowLandscape: Boolean,
     orientationSensorActive: Boolean,
@@ -287,7 +288,7 @@ internal fun StageOrientationTransitionEffect(
         PlatformOrientation.Portrait
     }
     val stagePortrait = fullscreen && portraitStage
-    LaunchedEffect(fullscreen, stagePortrait, screenLocked, allowLandscape, context) {
+    LaunchedEffect(fullscreen, stagePortrait, screenLocked, allowLandscape, isWideScreen, context) {
         if (fullscreen) onHoldSplitForPortraitChange(true)
         if (fullscreen && screenLocked) return@LaunchedEffect
         if (useNativeFullscreenRotation && (!fullscreen || !stagePortrait)) {
@@ -317,24 +318,32 @@ internal fun StageOrientationTransitionEffect(
         if (fullscreen) {
             onSystemBarsVisible(false)
             if (stagePortrait) {
-                angle.snapTo(0f)
-                if (windowLandscape()) {
-                    setScreenOrientation(context, PlatformOrientation.Portrait)
+                if (allowLandscape && isWideScreen && windowLandscape()) {
+                    val activeOrientation = currentWindowLandscapeOrientation(context)
+                        ?: degreesToLandscapeOrientation(angle.value)
+                    angle.snapTo(if (activeOrientation == PlatformOrientation.LandscapeLeft) -90f else 90f)
                     progress.snapTo(1f)
-                    withTimeoutOrNull(ORIENTATION_SETTLE_TIMEOUT_MS) {
-                        snapshotFlow { windowLandscape() }.first { !it }
-                    }
-                    repeat(2) { withFrameNanos { } }
+                    setScreenOrientation(context, activeOrientation)
                 } else {
-                    if (progress.value <= 0.001f) {
+                    angle.snapTo(0f)
+                    if (windowLandscape()) {
+                        setScreenOrientation(context, PlatformOrientation.Portrait)
+                        progress.snapTo(1f)
+                        withTimeoutOrNull(ORIENTATION_SETTLE_TIMEOUT_MS) {
+                            snapshotFlow { windowLandscape() }.first { !it }
+                        }
                         repeat(2) { withFrameNanos { } }
+                    } else {
+                        if (progress.value <= 0.001f) {
+                            repeat(2) { withFrameNanos { } }
+                        }
+                        progress.animateTo(
+                            1f,
+                            tween(COLOROS_VIDEO_ROTATE_DURATION_MS, easing = ColorOSMoveEase),
+                        )
                     }
-                    progress.animateTo(
-                        1f,
-                        tween(COLOROS_VIDEO_ROTATE_DURATION_MS, easing = ColorOSMoveEase),
-                    )
+                    setScreenOrientation(context, PlatformOrientation.Portrait)
                 }
-                setScreenOrientation(context, PlatformOrientation.Portrait)
             } else if (!windowLandscape()) {
                 angle.snapTo(sideDegrees())
                 if (progress.value <= 0.001f) {
