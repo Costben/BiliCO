@@ -37,7 +37,6 @@ import erl.bilico.ui.glassBarContentTop
 import erl.bilico.ui.layerBackdropIf
 import erl.bilico.ui.pageContainerColor
 import erl.bilico.ui.pinnedHeight
-import erl.bilico.ui.topBarScrollPx
 import io.github.suqi8.coui.kmp.basic.BindScrollToTop
 import io.github.suqi8.coui.kmp.basic.Card
 import io.github.suqi8.coui.kmp.basic.CardDefaults
@@ -60,7 +59,6 @@ fun SettingsScreen(
     val backdrop = rememberLayerBackdrop()
     val topBarHeight = pinnedHeight(TopAppBarDefaults.SmallTopAppBarCenterHeight)
     val mainListState = rememberLazyListState()
-    val detailListState = rememberLazyListState()
     val searchListState = rememberLazyListState()
     val isLandscape = LocalScreenConfig.current.isLandscape
     var selectedCategoryKey by rememberSaveable { mutableStateOf("display") }
@@ -73,8 +71,10 @@ fun SettingsScreen(
     val searchTerms = remember(trimmedQuery) { parseSettingsSearchTerms(trimmedQuery) }
     val searchTransition = rememberTopAppBarSearchState(active = inSearchResults)
 
-    val activeListState = if (inSearchResults) searchListState else mainListState
-    BindScrollToTop(activeListState)
+    if (!isLandscape) {
+        val activeListState = if (inSearchResults) searchListState else mainListState
+        BindScrollToTop(activeListState)
+    }
 
     LaunchedEffect(trimmedQuery) {
         if (inSearchResults && (searchListState.firstVisibleItemIndex != 0 || searchListState.firstVisibleItemScrollOffset != 0)) {
@@ -89,25 +89,31 @@ fun SettingsScreen(
 
     val filteredGroups = filterSettingsGroups(hub.groups, searchTerms)
 
-    Box(Modifier.fillMaxSize().background(pageColor)) {
-        Box(
-            Modifier
-                .fillMaxSize()
-                .layerBackdropIf(BlurEffectsEnabled, backdrop)
-                .background(pageColor),
-        ) {
-            if (searchTransition.isContentVisible) {
-                if (isLandscape) {
-                    SettingsLandscapePane(
-                        groups = hub.groups,
-                        selectedKey = selectedCategoryKey,
-                        onSelectKey = { selectedCategoryKey = it },
-                        leftListState = mainListState,
-                        rightListState = detailListState,
-                        topBarHeight = topBarHeight,
-                        modifier = Modifier.topAppBarSearchContent(searchTransition),
-                    )
-                } else {
+    if (isLandscape) {
+        SettingsLandscapeSplitScreen(
+            groups = hub.groups,
+            filteredGroups = filteredGroups,
+            selectedKey = selectedCategoryKey,
+            onSelectKey = { selectedCategoryKey = it },
+            searchQuery = searchQuery,
+            searchExpanded = searchExpanded,
+            searchTerms = searchTerms,
+            onSearchQueryChange = { searchQuery = it },
+            onSearchExpandedChange = { searchExpanded = it },
+            onBack = nav::pop,
+            leftListState = mainListState,
+            searchListState = searchListState,
+            topBarHeight = topBarHeight,
+        )
+    } else {
+        Box(Modifier.fillMaxSize().background(pageColor)) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .layerBackdropIf(BlurEffectsEnabled, backdrop)
+                    .background(pageColor),
+            ) {
+                if (searchTransition.isContentVisible) {
                     val horizontalPadding = rememberSingleColumnHorizontalPadding()
                     val direction = LocalLayoutDirection.current
                     ShortListOverscrollHost(
@@ -155,38 +161,33 @@ fun SettingsScreen(
                         }
                     }
                 }
+
+                SettingsSearchResultsLayer(
+                    visible = inSearchResults,
+                    query = trimmedQuery,
+                    terms = searchTerms,
+                    filteredGroups = filteredGroups,
+                    parentTitle = "设置",
+                    listState = searchListState,
+                    topBarHeight = topBarHeight,
+                )
             }
 
-            SettingsSearchResultsLayer(
-                visible = inSearchResults,
-                query = trimmedQuery,
-                terms = searchTerms,
-                filteredGroups = filteredGroups,
-                parentTitle = "设置",
-                listState = searchListState,
-                topBarHeight = topBarHeight,
-            )
-        }
-
-        CompositionLocalProvider(
-            LocalBackdrop provides if (BlurEffectsEnabled) backdrop else null,
-            LocalEdgeToEdge provides true,
-        ) {
-            SettingsSearchTopBar(
-                title = "设置",
-                query = searchQuery,
-                expanded = searchExpanded,
-                onQueryChange = { searchQuery = it },
-                onExpandedChange = { searchExpanded = it },
-                onBack = nav::pop,
-                listState = activeListState,
-                scrollPxOverride = if (!inSearchResults && isLandscape) {
-                    { maxOf(mainListState.topBarScrollPx(), detailListState.topBarScrollPx()) }
-                } else {
-                    null
-                },
-                modifier = Modifier.align(Alignment.TopCenter),
-            )
+            CompositionLocalProvider(
+                LocalBackdrop provides if (BlurEffectsEnabled) backdrop else null,
+                LocalEdgeToEdge provides true,
+            ) {
+                SettingsSearchTopBar(
+                    title = "设置",
+                    query = searchQuery,
+                    expanded = searchExpanded,
+                    onQueryChange = { searchQuery = it },
+                    onExpandedChange = { searchExpanded = it },
+                    onBack = nav::pop,
+                    listState = if (inSearchResults) searchListState else mainListState,
+                    modifier = Modifier.align(Alignment.TopCenter),
+                )
+            }
         }
     }
 

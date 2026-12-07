@@ -292,6 +292,8 @@ internal fun SettingsSearchResultsLayer(
     listState: LazyListState,
     topBarHeight: Dp,
     modifier: Modifier = Modifier,
+    startPadding: Dp = 12.dp,
+    endPadding: Dp = 12.dp,
 ) {
     val snapshot = remember(query, terms, filteredGroups) {
         SettingsSearchSnapshot(query = query, terms = terms, groups = filteredGroups)
@@ -307,7 +309,9 @@ internal fun SettingsSearchResultsLayer(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(
+                        start = startPadding,
                         top = glassBarContentTop(topBarHeight, SearchResultGroupCardDefaults.FirstCardTopSpacing),
+                        end = endPadding,
                         bottom = 24.dp + navBottomPadding(),
                     ),
             ) {
@@ -322,9 +326,9 @@ internal fun SettingsSearchResultsLayer(
                     .scrollEndHaptic()
                     .testTag("settings_search_results_list"),
                 contentPadding = PaddingValues(
-                    start = 12.dp,
+                    start = startPadding,
                     top = glassBarContentTop(topBarHeight, SearchResultGroupCardDefaults.FirstCardTopSpacing),
-                    end = 12.dp,
+                    end = endPadding,
                     bottom = 24.dp + navBottomPadding(),
                 ),
                 verticalArrangement = Arrangement.spacedBy(SearchResultGroupCardDefaults.CardSpacing),
@@ -359,6 +363,7 @@ internal fun SettingsSearchTopBar(
     onBack: () -> Unit,
     listState: LazyListState,
     scrollPxOverride: (() -> Float)? = null,
+    leadingInset: Dp = 0.dp,
     modifier: Modifier = Modifier,
 ) {
     val pageColor = pageContainerColor()
@@ -404,7 +409,7 @@ internal fun SettingsSearchTopBar(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = statusBarTop)
+                        .padding(start = leadingInset, top = statusBarTop)
                         .height(barRowHeight),
                     contentAlignment = Alignment.Center,
                 ) {
