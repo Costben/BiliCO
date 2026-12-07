@@ -73,6 +73,7 @@ import erl.bilico.feature.search.SearchSortMenuHost
 import erl.bilico.feature.search.SearchViewModel
 import erl.bilico.feature.search.showingResults
 import io.github.suqi8.coui.kmp.anim.COUIInEase
+import io.github.suqi8.coui.kmp.basic.TopAppBarDefaults
 import io.github.suqi8.coui.kmp.anim.COUIOutEase
 import io.github.suqi8.coui.kmp.basic.AppBarBlurOverlayDefaults
 import io.github.suqi8.coui.kmp.basic.LocalEdgeToEdge
@@ -91,8 +92,8 @@ internal const val MainTabFadeMillis = 220
 /** 搜索整屏面板淡入淡出时长（与 Cobo COUI `SearchPanelFadeMillis` 一致）。 */
 private const val SearchPanelFadeMillis = 220
 
-/** 顶栏标题行高度；列表滚动时标题就折这么高。 */
-internal val TitleRowHeight = 44.dp
+/** 顶栏标题行高度；与 [TopAppBarDefaults.CollapsedHeight]（52dp）对齐。 */
+internal val TitleRowHeight = TopAppBarDefaults.CollapsedHeight
 
 /** 底栏三格：推荐、动态、我的。直播收进推荐页顶部的分段胶囊里。 */
 internal val tabTitles = listOf("推荐", "动态", "我的")

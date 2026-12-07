@@ -185,8 +185,10 @@ internal fun SearchTopAppBar(
         backdrop = LocalBackdrop.current,
         scrollFraction = panelAlpha,
     ) {
-        // 整行高 + 顶部对齐：折叠时只平移内容，搜索框在行内的落点与迁移前一致。
-        Box(Modifier.fillMaxWidth().height(TitleRowHeight)) {
+        Box(
+            modifier = Modifier.fillMaxWidth().height(TitleRowHeight),
+            contentAlignment = Alignment.Center,
+        ) {
             Box(
                 Modifier
                     .fillMaxWidth()
@@ -194,6 +196,7 @@ internal fun SearchTopAppBar(
                         translationY = -collapsed() * titleHeightPx / 2f
                         alpha = 1f - collapsed()
                     },
+                contentAlignment = Alignment.Center,
             ) {
                 TopAppBarSearchBar(
                     query = searchState.query,
