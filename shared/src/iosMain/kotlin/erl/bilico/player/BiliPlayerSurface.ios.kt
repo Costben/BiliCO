@@ -30,11 +30,15 @@ import kotlin.math.PI
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
-import kotlinx.cinterop.ByteVar
 import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.cinterop.IntVar
+import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.get
 import kotlinx.cinterop.readValue
 import kotlinx.cinterop.reinterpret
+import kotlinx.cinterop.set
+import kotlinx.cinterop.useContents
+import kotlinx.cinterop.usePinned
 import org.jetbrains.skia.ColorAlphaType
 import org.jetbrains.skia.ColorType
 import org.jetbrains.skia.Image
@@ -48,6 +52,7 @@ import platform.AVFoundation.AVPlayerItemVideoOutput
 import platform.AVFoundation.AVPlayerLayer
 import platform.AVFoundation.currentItem
 import platform.AVFoundation.currentTime
+import platform.AVFoundation.presentationSize
 import platform.CoreGraphics.CGPointMake
 import platform.CoreGraphics.CGRectGetHeight
 import platform.CoreGraphics.CGRectGetWidth
@@ -201,17 +206,17 @@ actual fun BiliPlayerSurface(
     val isTop = LocalRouteIsTop.current
     val keepSurface = LocalRouteKeepSurface.current
     val navEntry = LocalNavEntry.current
-    val exitingCommitted = navEntry != null && navEntry.exiting && !navEntry.previewing
-    var wasExitingCommitted by remember(player) { mutableStateOf(false) }
+    val exitingOrPreviewing = navEntry != null && (navEntry.exiting || navEntry.previewing)
+    var wasExitingOrPreviewing by remember(player) { mutableStateOf(false) }
     var frozenFrame by remember(player) { mutableStateOf<ImageBitmap?>(null) }
-    if (exitingCommitted && !wasExitingCommitted) {
-        wasExitingCommitted = true
+    if (exitingOrPreviewing && !wasExitingOrPreviewing) {
+        wasExitingOrPreviewing = true
         frozenFrame = player.captureCurrentFrame()
-    } else if (!exitingCommitted && wasExitingCommitted) {
-        wasExitingCommitted = false
+    } else if (!exitingOrPreviewing && wasExitingOrPreviewing) {
+        wasExitingOrPreviewing = false
         frozenFrame = null
     }
-    val hasSnapshotFallback = exitingCommitted && !player.suppressSurfaceUntilMediaReset && frozenFrame != null
+    val hasSnapshotFallback = exitingOrPreviewing && frozenFrame != null
     val playerLayer = remember(player) {
         AVPlayerLayer.playerLayerWithPlayer(player.avPlayer)
     }
@@ -238,45 +243,48 @@ actual fun BiliPlayerSurface(
     ) {
         val surfaceWidth = with(density) { surfaceSizePx.width.toDp().value.toDouble() }
         val surfaceHeight = with(density) { surfaceSizePx.height.toDp().value.toDouble() }
-        UIKitView(
-            factory = {
-                PlayerContainerView(playerLayer).apply {
-                    playerLayer.videoGravity = when (resizeMode) {
+        val unmountNativeSurface = exitingOrPreviewing || player.suppressSurfaceUntilMediaReset
+        if (!unmountNativeSurface) {
+            UIKitView(
+                factory = {
+                    PlayerContainerView(playerLayer).apply {
+                        playerLayer.videoGravity = when (resizeMode) {
+                            VideoResizeMode.FIT -> AVLayerVideoGravityResizeAspect
+                            VideoResizeMode.ZOOM -> AVLayerVideoGravityResizeAspectFill
+                            VideoResizeMode.FILL -> AVLayerVideoGravityResize
+                        }
+                        val hideSurface = hasSnapshotFallback || player.suppressSurfaceUntilMediaReset
+                        val nativeAlpha = if (hideSurface) 0f else alphaProvider().coerceIn(0f, 1f)
+                        alpha = nativeAlpha.toDouble()
+                        hidden = hideSurface || nativeAlpha <= 0.01f
+                    }
+                },
+                update = { view ->
+                    val gravity = when (resizeMode) {
                         VideoResizeMode.FIT -> AVLayerVideoGravityResizeAspect
                         VideoResizeMode.ZOOM -> AVLayerVideoGravityResizeAspectFill
                         VideoResizeMode.FILL -> AVLayerVideoGravityResize
                     }
+                    if (playerLayer.videoGravity != gravity) playerLayer.videoGravity = gravity
                     val hideSurface = hasSnapshotFallback || player.suppressSurfaceUntilMediaReset
-                    val nativeAlpha = if (hideSurface) 0f else alphaProvider().coerceIn(0f, 1f)
-                    alpha = nativeAlpha.toDouble()
-                    hidden = hideSurface || nativeAlpha <= 0.01f
-                }
-            },
-            update = { view ->
-                val gravity = when (resizeMode) {
-                    VideoResizeMode.FIT -> AVLayerVideoGravityResizeAspect
-                    VideoResizeMode.ZOOM -> AVLayerVideoGravityResizeAspectFill
-                    VideoResizeMode.FILL -> AVLayerVideoGravityResize
-                }
-                if (playerLayer.videoGravity != gravity) playerLayer.videoGravity = gravity
-                val hideSurface = hasSnapshotFallback || player.suppressSurfaceUntilMediaReset
-                val nativeAlpha = if (hideSurface) 0.0 else alphaProvider().coerceIn(0f, 1f).toDouble()
-                if (view.alpha != nativeAlpha) view.alpha = nativeAlpha
-                val hide = hideSurface || nativeAlpha <= 0.01
-                if (view.hidden != hide) view.hidden = hide
-                view.applyTransform(
-                    degrees = stageRotateZ().toDouble(),
-                    scale = stageVideoScale().toDouble(),
-                    videoWidth = surfaceWidth,
-                    videoHeight = surfaceHeight,
-                )
-            },
-            properties = UIKitInteropProperties(
-                interactionMode = null,
-                isNativeAccessibilityEnabled = false,
-            ),
-            modifier = Modifier.fillMaxSize().stageRotationFrame(stageRotateZ, stageVideoScale),
-        )
+                    val nativeAlpha = if (hideSurface) 0.0 else alphaProvider().coerceIn(0f, 1f).toDouble()
+                    if (view.alpha != nativeAlpha) view.alpha = nativeAlpha
+                    val hide = hideSurface || nativeAlpha <= 0.01
+                    if (view.hidden != hide) view.hidden = hide
+                    view.applyTransform(
+                        degrees = stageRotateZ().toDouble(),
+                        scale = stageVideoScale().toDouble(),
+                        videoWidth = surfaceWidth,
+                        videoHeight = surfaceHeight,
+                    )
+                },
+                properties = UIKitInteropProperties(
+                    interactionMode = null,
+                    isNativeAccessibilityEnabled = false,
+                ),
+                modifier = Modifier.fillMaxSize().stageRotationFrame(stageRotateZ, stageVideoScale),
+            )
+        }
         val snapshot = if (hasSnapshotFallback) frozenFrame else null
         if (snapshot != null) {
             Canvas(Modifier.fillMaxSize()) {
@@ -346,6 +354,8 @@ internal fun captureBiliPlayerFrame(
     val output = videoOutput ?: return null
     val item = avPlayer.currentItem ?: return null
     if (item.status != AVPlayerItemStatusReadyToPlay) return null
+    val hasDecodedFrame = item.presentationSize.useContents { width > 0.0 && height > 0.0 }
+    if (!hasDecodedFrame) return null
     val hostTime = platform.QuartzCore.CACurrentMediaTime()
     val hostItemTime = output.itemTimeForHostTime(hostTime)
     val currentTime = avPlayer.currentTime()
@@ -359,27 +369,27 @@ internal fun captureBiliPlayerFrame(
             val srcH = CVPixelBufferGetHeight(pixelBuffer).toInt()
             val bytesPerRow = CVPixelBufferGetBytesPerRow(pixelBuffer).toInt()
             val baseAddr = CVPixelBufferGetBaseAddress(pixelBuffer) ?: return null
-            if (srcW <= 0 || srcH <= 0 || bytesPerRow < srcW * 4) return null
+            if (srcW <= 0 || srcH <= 0 || bytesPerRow < srcW * 4 || (bytesPerRow and 3) != 0) return null
 
-            val maxDim = 240
+            val maxDim = 640
             val scale = maxOf(srcW, srcH).toFloat() / maxDim.toFloat()
             val dstW = if (scale > 1f) (srcW / scale).toInt().coerceAtLeast(1) else srcW
             val dstH = if (scale > 1f) (srcH / scale).toInt().coerceAtLeast(1) else srcH
             val outBytes = ByteArray(dstW * dstH * 4)
-            val srcPtr = baseAddr.reinterpret<ByteVar>()
+            val srcPixels = baseAddr.reinterpret<IntVar>()
+            val srcStride = bytesPerRow shr 2
+            val sxMap = IntArray(dstW) { x -> (x.toLong() * srcW / dstW).toInt().coerceIn(0, srcW - 1) }
+            val alphaMask = 0xFF000000.toInt()
 
-            var dstIdx = 0
-            for (y in 0 until dstH) {
-                val sy = (y.toLong() * srcH / dstH).toInt().coerceIn(0, srcH - 1)
-                val rowBase = sy * bytesPerRow
-                for (x in 0 until dstW) {
-                    val sx = (x.toLong() * srcW / dstW).toInt().coerceIn(0, srcW - 1)
-                    val off = rowBase + sx * 4
-                    outBytes[dstIdx] = srcPtr[off]
-                    outBytes[dstIdx + 1] = srcPtr[off + 1]
-                    outBytes[dstIdx + 2] = srcPtr[off + 2]
-                    outBytes[dstIdx + 3] = 0xFF.toByte()
-                    dstIdx += 4
+            outBytes.usePinned { pinned ->
+                val dstPixels = pinned.addressOf(0).reinterpret<IntVar>()
+                var dstIdx = 0
+                for (y in 0 until dstH) {
+                    val sy = (y.toLong() * srcH / dstH).toInt().coerceIn(0, srcH - 1)
+                    val rowBase = sy * srcStride
+                    for (x in 0 until dstW) {
+                        dstPixels[dstIdx++] = srcPixels[rowBase + sxMap[x]] or alphaMask
+                    }
                 }
             }
             val info = ImageInfo(

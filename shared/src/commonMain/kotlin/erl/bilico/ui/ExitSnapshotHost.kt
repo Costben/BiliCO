@@ -11,12 +11,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import erl.bilico.platform.platformUseRasterizedExitSnapshot
+import kotlin.math.roundToInt
 
 internal class SnapshotAlphaChannel(
     val containerColor: Color = Color.Unspecified,
@@ -32,6 +36,7 @@ internal fun ExitSnapshotHost(
     exiting: Boolean,
     hasSurfaceView: Boolean,
     allowPointerThroughWhenFrozen: Boolean = false,
+    rasterizeScale: Float = if (platformUseRasterizedExitSnapshot) 1f else 0f,
     content: @Composable () -> Unit,
 ) {
     val exitLayer = rememberGraphicsLayer()
@@ -62,9 +67,12 @@ internal fun ExitSnapshotHost(
                                     drawRect(alphaChannel.containerColor)
                                 }
                                 this@drawWithContent.drawContent()
+                                if (alphaChannel != null && alphaChannel.containerColor != Color.Unspecified) {
+                                    drawRect(alphaChannel.containerColor, blendMode = BlendMode.DstOver)
+                                }
                             }
-                            rasterRef[0] = if (platformUseRasterizedExitSnapshot) {
-                                rasterizeLayerToImageBitmap(exitLayer)
+                            rasterRef[0] = if (rasterizeScale > 0f) {
+                                rasterizeLayerToImageBitmap(exitLayer, scale = rasterizeScale)
                             } else {
                                 null
                             }
@@ -76,10 +84,17 @@ internal fun ExitSnapshotHost(
                             val bmp = rasterRef[0]
                             if (bmp != null) {
                                 exitLayer.setOffscreenCaching(false)
-                                drawImage(bmp, alpha = a)
+                                drawImage(
+                                    image = bmp,
+                                    dstOffset = IntOffset.Zero,
+                                    dstSize = IntSize(
+                                        size.width.roundToInt().coerceAtLeast(1),
+                                        size.height.roundToInt().coerceAtLeast(1),
+                                    ),
+                                    alpha = a,
+                                )
                             } else {
-                                // 仅在真正半透明淡入淡出时才启用离屏合成，alpha=1 时直接绘制省去每帧整屏离屏纹理拷贝。
-                                exitLayer.setOffscreenCaching(a < 0.999f)
+                                exitLayer.setOffscreenCaching(false)
                                 exitLayer.alpha = a
                                 drawLayer(exitLayer)
                             }
