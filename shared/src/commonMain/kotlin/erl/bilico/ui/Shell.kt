@@ -306,7 +306,7 @@ fun MainShell(nav: NavState, container: AppContainer) {
             ExitSnapshotHost(
                 exiting = feedPanelCovering,
                 hasSurfaceView = false,
-                rasterizeScale = if (erl.bilico.platform.platformUsesOffscreenExpandCompositing) 1f else 0.45f,
+                rasterizeScale = 1f,
             ) {
                 Box(Modifier.fillMaxSize()) {
                     // Layer 1: 页面主内容

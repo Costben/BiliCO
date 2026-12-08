@@ -269,8 +269,8 @@ internal fun RouteLayer(
 
     val exitRasterizeScale = when {
         platformUsesOffscreenExpandCompositing -> 1f
-        freezeSelf && entry.exiting && !entry.previewing -> 0.45f
-        freezeBelow -> 0.45f
+        freezeSelf && entry.exiting && !entry.previewing -> 1f
+        freezeBelow -> 1f
         else -> 0f
     }
 

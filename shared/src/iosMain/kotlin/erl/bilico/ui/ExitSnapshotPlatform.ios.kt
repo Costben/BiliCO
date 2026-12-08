@@ -44,7 +44,7 @@ private object IosMetalSnapshotter {
     private val drawScope = CanvasDrawScope()
     private val cachedSurfaces = LinkedHashMap<Long, Surface>(4)
 
-    private const val MAX_LONG_EDGE_PX = 960
+    private const val MAX_LONG_EDGE_PX = 3072
 
     fun warmup() {
         val ctx = context ?: return
