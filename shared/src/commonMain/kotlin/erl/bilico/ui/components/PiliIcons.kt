@@ -133,14 +133,10 @@ internal val FullscreenIcon: ImageVector by lazy {
     unifiedStrokeIcon(
         name = "FullscreenExpand",
         paths = listOf(
-            "M8.8,4.2H4.2V8.8",
-            "M4.2,4.2L9.8,9.8",
-            "M15.2,4.2H19.8V8.8",
-            "M19.8,4.2L14.2,9.8",
-            "M8.8,19.8H4.2V15.2",
-            "M4.2,19.8L9.8,14.2",
-            "M15.2,19.8H19.8V15.2",
-            "M19.8,19.8L14.2,14.2",
+            "M14.0,4.8H19.2V10.0",
+            "M19.2,4.8L13.4,10.6",
+            "M10.0,19.2H4.8V14.0",
+            "M4.8,19.2L10.6,13.4",
         ),
     )
 }
@@ -149,14 +145,10 @@ internal val FullscreenExitIcon: ImageVector by lazy {
     unifiedStrokeIcon(
         name = "FullscreenCollapse",
         paths = listOf(
-            "M5.2,9.6H9.6V5.2",
-            "M4.2,4.2L9.6,9.6",
-            "M18.8,9.6H14.4V5.2",
-            "M19.8,4.2L14.4,9.6",
-            "M5.2,14.4H9.6V18.8",
-            "M4.2,19.8L9.6,14.4",
-            "M18.8,14.4H14.4V18.8",
-            "M19.8,19.8L14.4,14.4",
+            "M13.6,5.2V10.4H18.8",
+            "M19.4,4.6L13.6,10.4",
+            "M5.2,13.6H10.4V18.8",
+            "M4.6,19.4L10.4,13.6",
         ),
     )
 }

@@ -52,7 +52,23 @@ class ExpandOrigin(
     val layer: GraphicsLayer,
     val cornerRadius: Dp = 17.dp,
 ) {
-    var bounds by mutableStateOf<Rect?>(null)
+    private var rawBounds: Rect? = null
+    private var boundsSignal by mutableIntStateOf(0)
+
+    var bounds: Rect?
+        get() {
+            boundsSignal
+            return rawBounds
+        }
+        set(value) {
+            val prev = rawBounds
+            rawBounds = value
+            if ((prev == null) != (value == null) || recording ||
+                (prev != null && value != null && (prev.width != value.width || prev.height != value.height))
+            ) {
+                boundsSignal++
+            }
+        }
 
     /** 拍一下让卡片重画并重录 [layer]。快照取的是点击那一刻的卡片样子。 */
     var refreshKey by mutableIntStateOf(0)

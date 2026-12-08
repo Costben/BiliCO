@@ -93,6 +93,7 @@ internal fun VideoDetailSection(
     onOpenChapters: () -> Unit = {},
     barBackdrops: VideoBarBackdrops? = null,
     blurActive: Boolean = true,
+    preloadAdjacent: Boolean = true,
     backEnabled: Boolean = true,
     commentRootId: Long = 0L,
     commentTargetId: Long = 0L,
@@ -129,11 +130,12 @@ internal fun VideoDetailSection(
                 modifier = Modifier
                     .fillMaxSize()
                     .drawWithContent { if (!replyThread.coverOpaque) drawContent() }
-                    .layerBackdropIf(BlurEffectsEnabled, detailLayerBackdrop)
+                    .layerBackdropIf(BlurEffectsEnabled && barBlurActive, detailLayerBackdrop)
                     .background(pageBg),
-                beyondViewportPageCount = 0,
+                beyondViewportPageCount = if (preloadAdjacent) 1 else 0,
                 key = { DETAIL_PAGES[it] },
             ) { page ->
+                erl.bilico.ui.components.PagerPageVisibilityScope(detailPager, page) {
                 when (page) {
                     0 -> CompositionLocalProvider(
                         LocalCommentSeek provides onSeekCommentMs,
@@ -213,6 +215,7 @@ internal fun VideoDetailSection(
                             }
                         }
                     }
+                }
                 }
             }
 

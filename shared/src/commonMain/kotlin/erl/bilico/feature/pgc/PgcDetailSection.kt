@@ -102,11 +102,12 @@ internal fun PgcDetailSection(
             modifier = Modifier
                 .fillMaxSize()
                 .drawWithContent { if (!replyThread.coverOpaque) drawContent() }
-                .layerBackdropIf(BlurEffectsEnabled, detailLayerBackdrop)
+                .layerBackdropIf(BlurEffectsEnabled && barBlurActive, detailLayerBackdrop)
                 .background(pageBg),
-            beyondViewportPageCount = 0,
+            beyondViewportPageCount = if (blurActive) 1 else 0,
             key = { PGC_DETAIL_PAGES[it] },
         ) { page ->
+            erl.bilico.ui.components.PagerPageVisibilityScope(detailPager, page) {
             when (page) {
                 0 -> PgcInfoTab(
                     detail = state.detail,
@@ -149,6 +150,7 @@ internal fun PgcDetailSection(
                         )
                     }
                 }
+            }
             }
         }
 

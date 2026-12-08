@@ -45,6 +45,8 @@ import erl.bilico.data.settings.DanmakuSettings
 import erl.bilico.player.BiliPlayer
 import erl.bilico.ui.LocalRouteIsTop
 import erl.bilico.ui.LocalRouteMinimized
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.max
@@ -56,6 +58,29 @@ private class DanmakuSpriteBitmap(
     val textWidth: Int,
     val textHeight: Int,
 )
+
+private class FastDanmakuWidthEstimator(
+    private val cjkWidth: Float,
+    private val upperWidth: Float,
+    private val lowerWidth: Float,
+    private val digitWidth: Float,
+    private val spaceWidth: Float,
+) {
+    fun estimate(text: String, scale: Float): Float {
+        var sum = 0f
+        for (ch in text) {
+            sum += when {
+                ch == ' ' || ch == '\t' -> spaceWidth
+                ch in '0'..'9' -> digitWidth
+                ch in 'a'..'z' -> lowerWidth
+                ch in 'A'..'Z' -> upperWidth
+                ch.code < 0x80 -> lowerWidth * 0.9f
+                else -> cjkWidth
+            }
+        }
+        return sum * scale
+    }
+}
 
 /**
  * iOS Skia/Compose 弹幕渲染层：
@@ -116,8 +141,29 @@ internal actual fun DanmakuOverlay(
         massiveMode = settings.massiveMode,
     )
 
-    // 尺寸变化时绝不重做过滤/合并，也绝不在单次排版中途清空宽度缓存，避免 2000+ 弹幕视频拖动时缓存抖动掉帧。
-    val filtered: List<FilteredDanmaku> = remember(
+    // 校准 5 个代表字形宽度后在后台线程排版，彻底避免视频刚打开时在主线程同步调用数千次 SkParagraph 测量导致掉帧。
+    val widthEstimator = remember(baseFontPx, fontWeight, density, textMeasurer) {
+        val style = TextStyle(fontSize = bodySp, fontWeight = fontWeight)
+        fun sample(ch: String, fallback: Float): Float =
+            textMeasurer.measure(text = ch, style = style, maxLines = 1).size.width.toFloat()
+                .takeIf { it > 0f } ?: fallback
+        FastDanmakuWidthEstimator(
+            cjkWidth = sample("中", baseFontPx),
+            upperWidth = sample("W", baseFontPx * 0.85f),
+            lowerWidth = sample("a", baseFontPx * 0.52f),
+            digitWidth = sample("0", baseFontPx * 0.56f),
+            spaceWidth = sample(" ", baseFontPx * 0.30f),
+        )
+    }
+    val estimateWidth: (String, Float) -> Float = remember(widthEstimator) {
+        { text, scale -> widthEstimator.estimate(text, scale) }
+    }
+
+    val liveBuffer = remember { LiveDanmakuBuffer() }
+    var prevLiveItems by remember { mutableStateOf<List<DanmakuItem>>(emptyList()) }
+    var vodPlaced by remember { mutableStateOf<List<PlacedDanmaku>>(emptyList()) }
+
+    LaunchedEffect(
         items,
         settings.allowScroll,
         settings.allowTop,
@@ -125,66 +171,75 @@ internal actual fun DanmakuOverlay(
         settings.allowColorful,
         settings.allowSpecial,
         settings.mergeDuplicates,
-        timeline != null,
-    ) {
-        if (items.isEmpty() || timeline != null) emptyList()
-        else filterAndMergeDanmaku(items, settings)
-    }
-    val hasBottomDanmaku = remember(filtered) {
-        filtered.any { it.item.type == DanmakuType.BOTTOM }
-    }
-    val bottomBucket = if (hasBottomDanmaku && heightPx > 0f) {
-        (heightPx / (lineHeightPx * 0.5f)).toInt()
-    } else {
-        0
-    }
-
-    val widthMeasureCache = remember(items, baseFontPx, fontWeight) { HashMap<String, Float>(2048) }
-    val measureWidth: (String, Float) -> Float = remember(widthMeasureCache, baseFontPx, fontWeight, density, textMeasurer) {
-        { text, scale ->
-            val key = if (scale == 1f) text else "$scale|$text"
-            widthMeasureCache[key] ?: run {
-                val sp = with(density) { (baseFontPx * scale).toSp() }
-                val measured = textMeasurer.measure(
-                    text = text,
-                    style = TextStyle(fontSize = sp, fontWeight = fontWeight),
-                    maxLines = 1,
-                ).size.width.toFloat()
-                if (widthMeasureCache.size < 16384) widthMeasureCache[key] = measured
-                measured
-            }
-        }
-    }
-
-    val liveBuffer = remember { LiveDanmakuBuffer() }
-    var prevLiveItems by remember { mutableStateOf<List<DanmakuItem>>(emptyList()) }
-
-    val placed: List<PlacedDanmaku> = remember(
-        filtered,
-        items,
         settings.area,
         settings.lineHeight,
         settings.speed,
         settings.massiveMode,
         settings.fontWeight,
         widthPx,
+        heightPx,
         scrollLanes,
-        bottomBucket,
         baseFontPx,
+        widthEstimator,
         timeline != null,
     ) {
+        if (timeline != null) return@LaunchedEffect
         if (items.isEmpty() || widthPx <= 0f || heightPx <= 0f || baseFontPx <= 0f) {
+            vodPlaced = emptyList()
+            return@LaunchedEffect
+        }
+        val snapshotItems = items
+        val snapshotSettings = settings
+        val computed = withContext(Dispatchers.Default) {
+            val filtered = filterAndMergeDanmaku(snapshotItems, snapshotSettings)
+            layoutDanmaku(
+                items = filtered,
+                measure = widthEstimator::estimate,
+                widthPx = widthPx,
+                heightPx = heightPx,
+                fontPx = baseFontPx,
+                areaFraction = snapshotSettings.areaFraction,
+                lineHeightRatio = snapshotSettings.lineHeightRatio,
+                scrollDurationMs = snapshotSettings.scrollDurationMs,
+                massiveMode = snapshotSettings.massiveMode,
+                bottomInsetPx = bottomInsetPx,
+            )
+        }
+        vodPlaced = computed
+    }
+
+    val livePlaced: List<PlacedDanmaku> = remember(
+        items,
+        settings.allowScroll,
+        settings.allowTop,
+        settings.allowBottom,
+        settings.allowColorful,
+        settings.allowSpecial,
+        settings.mergeDuplicates,
+        settings.area,
+        settings.lineHeight,
+        settings.speed,
+        settings.massiveMode,
+        settings.fontWeight,
+        widthPx,
+        heightPx,
+        scrollLanes,
+        baseFontPx,
+        estimateWidth,
+        timeline != null,
+    ) {
+        if (timeline == null || items.isEmpty() || widthPx <= 0f || heightPx <= 0f || baseFontPx <= 0f) {
             if (timeline != null) liveBuffer.reset()
             prevLiveItems = emptyList()
             emptyList()
-        } else if (timeline != null) {
+        } else {
             val prev = prevLiveItems
             val updated = liveBuffer.updateIncremental(
                 previous = prev,
                 next = items,
                 settings = settings,
                 nowMs = currentTimeMs,
-                measure = measureWidth,
+                measure = estimateWidth,
                 widthPx = widthPx,
                 heightPx = heightPx,
                 fontPx = baseFontPx,
@@ -192,21 +247,10 @@ internal actual fun DanmakuOverlay(
             )
             prevLiveItems = items
             updated
-        } else {
-            layoutDanmaku(
-                items = filtered,
-                measure = measureWidth,
-                widthPx = widthPx,
-                heightPx = heightPx,
-                fontPx = baseFontPx,
-                areaFraction = settings.areaFraction,
-                lineHeightRatio = settings.lineHeightRatio,
-                scrollDurationMs = scrollDurationMs,
-                massiveMode = settings.massiveMode,
-                bottomInsetPx = bottomInsetPx,
-            )
         }
     }
+
+    val placed: List<PlacedDanmaku> = if (timeline != null) livePlaced else vodPlaced
 
     val currentPlaced by rememberUpdatedState(placed)
     val currentWidthPx by rememberUpdatedState(widthPx)

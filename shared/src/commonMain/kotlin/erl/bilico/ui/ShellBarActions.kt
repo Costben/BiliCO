@@ -247,6 +247,7 @@ internal fun PageTitleBar(
                 Box(
                     Modifier
                         .fillMaxSize()
+                        .drawWithContent { if (1f - collapsed() > 0.001f) drawContent() }
                         .graphicsLayer {
                             translationY = -collapsed() * titleHeightPx
                             alpha = 1f - collapsed()
@@ -267,6 +268,7 @@ internal fun PageTitleBar(
                 modifier = Modifier
                     .align(Alignment.CenterEnd)
                     .padding(end = TopAppBarDefaults.ActionIconPadding)
+                    .drawWithContent { if (1f - collapsed() > 0.001f) drawContent() }
                     .graphicsLayer {
                         translationY = -collapsed() * titleHeightPx / 2f
                         alpha = 1f - collapsed()

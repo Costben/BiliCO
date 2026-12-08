@@ -350,6 +350,10 @@ fun BiliCoRoot(
             }
 
             val gpuWarmup = rememberLayerPipelineWarmup(nav)
+            LaunchedEffect(container) {
+                kotlinx.coroutines.delay(500L)
+                erl.bilico.feature.message.MessageCache.preloadAsync(container.appContext)
+            }
             val cornerPx = with(density) { screenCorner.toPx() }
             val warmupExitLayer = rememberGraphicsLayer()
             val topEntry = nav.stack.lastOrNull { !it.exiting }

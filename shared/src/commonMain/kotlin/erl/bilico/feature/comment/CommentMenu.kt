@@ -45,6 +45,8 @@ internal fun rememberCommentMenuItems(
     comment: Comment,
     enabled: Boolean,
     onRequestDelete: () -> Unit,
+    inlineSelectable: Boolean = false,
+    onToggleTextSelection: (() -> Unit)? = null,
 ): List<CouiMenuItem> {
     val context = LocalPlatformContext.current
     val container = erl.bilico.di.LocalAppContainer.current
@@ -82,7 +84,7 @@ internal fun rememberCommentMenuItems(
         )
     }
 
-    return remember(comment, enabled, container, commentTarget, context, clipboard) {
+    return remember(comment, enabled, container, commentTarget, context, clipboard, inlineSelectable) {
         buildList {
             if (comment.content.isNotBlank()) {
                 add(
@@ -95,6 +97,18 @@ internal fun rememberCommentMenuItems(
                         },
                     ),
                 )
+                if (onToggleTextSelection != null) {
+                    add(
+                        CouiMenuItem(
+                            label = if (inlineSelectable) "退出选字" else "自由选字",
+                            icon = menuIcon(MenuCopyIcon),
+                            onClick = {
+                                onToggleTextSelection()
+                                if (!inlineSelectable) showToast(context, "长按正文可自由选字复制")
+                            },
+                        ),
+                    )
+                }
             }
             if (container != null) {
                 if (comment.mid > 0L) {
@@ -151,11 +165,12 @@ internal fun rememberCommentMenuItems(
 
 @Composable
 internal fun CommentMoreButton(
-    menuItems: List<CouiMenuItem>,
+    menuItems: List<CouiMenuItem>?,
     modifier: Modifier = Modifier,
     tint: Color = COUITheme.colorScheme.onSurfaceSecondary,
     boxSize: Dp = 24.dp,
     iconSize: Dp = 18.dp,
+    onOpenMenu: (() -> Unit)? = null,
 ) {
     var expanded by remember { mutableStateOf(false) }
     Box(modifier) {
@@ -166,7 +181,10 @@ internal fun CommentMoreButton(
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
-                    onClick = { expanded = true },
+                    onClick = {
+                        onOpenMenu?.invoke()
+                        expanded = true
+                    },
                 )
                 .semantics { contentDescription = "更多" },
             contentAlignment = Alignment.Center,
@@ -179,11 +197,13 @@ internal fun CommentMoreButton(
             )
         }
 
-        CouiPopupMenu(
-            show = expanded,
-            onDismiss = { expanded = false },
-            items = menuItems,
-        )
+        if (menuItems != null) {
+            CouiPopupMenu(
+                show = expanded,
+                onDismiss = { expanded = false },
+                items = menuItems,
+            )
+        }
     }
 }
 

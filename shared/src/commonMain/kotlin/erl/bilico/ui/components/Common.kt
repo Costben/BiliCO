@@ -26,9 +26,12 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -138,12 +141,29 @@ fun CoverImage(
     )
 }
 
+internal val LocalPageVisible = compositionLocalOf { true }
+
+@Composable
+internal fun PagerPageVisibilityScope(
+    pagerState: PagerState,
+    page: Int,
+    content: @Composable () -> Unit,
+) {
+    val pageVisible by remember(pagerState, page) {
+        derivedStateOf {
+            pagerState.settledPage == page || pagerState.targetPage == page || pagerState.isScrollInProgress
+        }
+    }
+    CompositionLocalProvider(LocalPageVisible provides pageVisible, content = content)
+}
+
 @Composable
 fun LoadingState(modifier: Modifier = Modifier) {
     val isTop = LocalRouteIsTop.current
+    val isPageVisible = LocalPageVisible.current
     Box(modifier.fillMaxWidth().padding(vertical = 48.dp), contentAlignment = Alignment.Center) {
-        // 被上层路由遮挡时卸载无限转圈动画，避免后台路由持续唤醒帧时钟导致 LTPO 无法降频。
-        if (isTop) {
+        // 被上层路由或未滑入的相邻页签遮挡时卸载无限转圈动画，避免后台或预组合页持续唤醒帧时钟。
+        if (isTop && isPageVisible) {
             CircularProgressIndicator()
         } else {
             Spacer(Modifier.size(ProgressIndicatorDefaults.DefaultCircularProgressIndicatorSize))

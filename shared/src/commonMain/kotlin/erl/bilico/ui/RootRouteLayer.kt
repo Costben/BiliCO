@@ -15,6 +15,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
@@ -26,6 +27,7 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.zIndex
 import kotlin.math.roundToInt
@@ -265,6 +267,13 @@ internal fun RouteLayer(
         entry.route is Route.WebProfileEdit
     val allowPointerThroughWhenFrozen = entry.exiting && !entry.previewing && !hasPlatformView
 
+    val exitRasterizeScale = when {
+        platformUsesOffscreenExpandCompositing -> 1f
+        freezeSelf && entry.exiting && !entry.previewing -> 0.45f
+        freezeBelow -> 0.45f
+        else -> 0f
+    }
+
     CompositionLocalProvider(
         LocalRouteTransition provides transition,
         LocalRouteIsTop provides isTop,
@@ -285,6 +294,7 @@ internal fun RouteLayer(
                         exiting = freezeSnapshot,
                         hasSurfaceView = bypassExitSnapshot,
                         allowPointerThroughWhenFrozen = allowPointerThroughWhenFrozen,
+                        rasterizeScale = exitRasterizeScale,
                     ) {
                         RouteContent(entry.route, nav, container)
                     }
@@ -294,6 +304,7 @@ internal fun RouteLayer(
                     exiting = freezeSnapshot,
                     hasSurfaceView = bypassExitSnapshot,
                     allowPointerThroughWhenFrozen = allowPointerThroughWhenFrozen,
+                    rasterizeScale = exitRasterizeScale,
                 ) {
                     RouteContent(entry.route, nav, container)
                 }
@@ -380,6 +391,7 @@ private class FastBackdropCaptureState {
     var width: Int = 0
     var height: Int = 0
     var freezeKey: Boolean = false
+    var rasterBitmap: ImageBitmap? = null
 }
 
 /**
@@ -398,7 +410,7 @@ private fun Modifier.fastTransitionBackdrop(
     val maxBlurRadiusPx = with(density) { style.maxBlurRadius.toPx() }
     val useBlur = style.blurEnabled && maxBlurRadiusPx > 0f
     val blurLayer = rememberGraphicsLayer()
-    val fixedDownscale = 0.25f
+    val fixedDownscale = 0.15f
     val fixedEffect = remember(maxBlurRadiusPx, useBlur) {
         if (useBlur) {
             val r = (maxBlurRadiusPx * fixedDownscale).coerceAtLeast(1f)
@@ -413,6 +425,7 @@ private fun Modifier.fastTransitionBackdrop(
         if (!active()) {
             if (captureState.captured) {
                 captureState.captured = false
+                captureState.rasterBitmap = null
                 if (!blurLayer.isReleased) blurLayer.renderEffect = null
             }
             drawContent()
@@ -450,6 +463,7 @@ private fun Modifier.fastTransitionBackdrop(
                         this@drawWithContent.drawContent()
                     }
                 }
+                captureState.rasterBitmap = rasterizeLayerToImageBitmap(blurLayer, scale = 1f)
                 captureState.captured = true
                 captureState.width = scaledW
                 captureState.height = scaledH
@@ -468,14 +482,31 @@ private fun Modifier.fastTransitionBackdrop(
         }
 
         if (canBlur && captureState.captured) {
-            blurLayer.alpha = p
-            val invX = size.width / captureState.width
-            val invY = size.height / captureState.height
-            withTransform({
-                if (scale != 1f) scale(scaleX = scale, scaleY = scale, pivot = center)
-                scale(scaleX = invX, scaleY = invY, pivot = Offset.Zero)
-            }) {
-                drawLayer(blurLayer)
+            val bmp = captureState.rasterBitmap
+            if (bmp != null) {
+                withTransform({
+                    if (scale != 1f) scale(scaleX = scale, scaleY = scale, pivot = center)
+                }) {
+                    drawImage(
+                        image = bmp,
+                        dstOffset = IntOffset.Zero,
+                        dstSize = IntSize(
+                            size.width.roundToInt().coerceAtLeast(1),
+                            size.height.roundToInt().coerceAtLeast(1),
+                        ),
+                        alpha = p,
+                    )
+                }
+            } else {
+                blurLayer.alpha = p
+                val invX = size.width / captureState.width
+                val invY = size.height / captureState.height
+                withTransform({
+                    if (scale != 1f) scale(scaleX = scale, scaleY = scale, pivot = center)
+                    scale(scaleX = invX, scaleY = invY, pivot = Offset.Zero)
+                }) {
+                    drawLayer(blurLayer)
+                }
             }
         }
 

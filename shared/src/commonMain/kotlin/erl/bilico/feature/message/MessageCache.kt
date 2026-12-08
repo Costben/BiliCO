@@ -19,11 +19,14 @@ import erl.bilico.platform.KeyValueStore
 import erl.bilico.platform.PlatformContext
 import erl.bilico.platform.ioDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlin.concurrent.Volatile
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
@@ -46,22 +49,70 @@ internal object MessageCache {
     private val json = Json { ignoreUnknownKeys = true }
     private val io = CoroutineScope(SupervisorJob() + ioDispatcher)
     private val writeLock = Mutex()
+    private val attachLock = Mutex()
+    @Volatile
+    private var attached = false
+
+    fun isAttached(): Boolean = attached
+
+    fun preloadAsync(context: PlatformContext) {
+        if (attached) return
+        io.launch { attachAsync(context) }
+    }
+
+    suspend fun attachAsync(context: PlatformContext) {
+        if (attached) return
+        attachLock.withLock {
+            if (attached) return
+            val loaded = withContext(ioDispatcher) {
+                val kv = KeyValueStore(context, STORE_NAME)
+                val mid = kv.getLong(KEY_MID, -1L)
+                if (mid < 0L) {
+                    Triple(kv, -1L, Pair(emptyMap<MessageKind, KindSnapshot>(), null as SessionSnapshot?))
+                } else {
+                    val decodedKinds = buildMap {
+                        MESSAGE_KINDS.forEach { kind ->
+                            kv.getString(kindKey(kind))
+                                ?.let { runCatching { json.decodeFromString<KindSnapshot>(it) }.getOrNull() }
+                                ?.let { put(kind, it) }
+                        }
+                    }
+                    val decodedSessions = kv.getString(KEY_SESSIONS)
+                        ?.let { runCatching { json.decodeFromString<SessionSnapshot>(it) }.getOrNull() }
+                    Triple(kv, mid, Pair(decodedKinds, decodedSessions))
+                }
+            }
+            withContext(Dispatchers.Main.immediate) {
+                if (!attached) {
+                    store = loaded.first
+                    if (loaded.second >= 0L && ownerMid < 0L) {
+                        ownerMid = loaded.second
+                        kinds.putAll(loaded.third.first)
+                        sessions = loaded.third.second
+                    }
+                    attached = true
+                }
+            }
+        }
+    }
 
     /** 第一次用时把上次落盘的内容读回内存；之后再调是空操作。 */
     fun attach(context: PlatformContext) {
-        if (store != null) return
+        if (attached) return
         val kv = KeyValueStore(context, STORE_NAME)
         store = kv
         val mid = kv.getLong(KEY_MID, -1L)
-        if (mid < 0L || ownerMid >= 0L) return
-        ownerMid = mid
-        MESSAGE_KINDS.forEach { kind ->
-            kv.getString(kindKey(kind))
-                ?.let { runCatching { json.decodeFromString<KindSnapshot>(it) }.getOrNull() }
-                ?.let { kinds[kind] = it }
+        if (mid >= 0L && ownerMid < 0L) {
+            ownerMid = mid
+            MESSAGE_KINDS.forEach { kind ->
+                kv.getString(kindKey(kind))
+                    ?.let { runCatching { json.decodeFromString<KindSnapshot>(it) }.getOrNull() }
+                    ?.let { kinds[kind] = it }
+            }
+            sessions = kv.getString(KEY_SESSIONS)
+                ?.let { runCatching { json.decodeFromString<SessionSnapshot>(it) }.getOrNull() }
         }
-        sessions = kv.getString(KEY_SESSIONS)
-            ?.let { runCatching { json.decodeFromString<SessionSnapshot>(it) }.getOrNull() }
+        attached = true
     }
 
     fun kind(mid: Long, kind: MessageKind): KindSnapshot? = if (mid == ownerMid) kinds[kind] else null

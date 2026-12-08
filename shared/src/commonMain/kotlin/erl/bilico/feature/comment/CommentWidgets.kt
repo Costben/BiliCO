@@ -104,13 +104,21 @@ internal fun BiliCommentItem(
     val metaColor = if (isDark) Color(0xFF848994) else Color(0xFF9499A0)
     val canManageOwn = currentMid > 0L && comment.mid == currentMid && comment.id > 0L && onDelete != null
     val pressAnchor = rememberPreciseClickState()
+    var menuActivated by remember(comment.id) { mutableStateOf(false) }
+    var inlineSelectable by remember(comment.id) { mutableStateOf(false) }
     var longPressMenuExpanded by remember(comment.id) { mutableStateOf(false) }
     var confirmDelete by remember(comment.id) { mutableStateOf(false) }
-    val menuItems = rememberCommentMenuItems(
-        comment = comment,
-        enabled = canManageOwn,
-        onRequestDelete = { confirmDelete = true },
-    )
+    val menuItems = if (menuActivated) {
+        rememberCommentMenuItems(
+            comment = comment,
+            enabled = canManageOwn,
+            onRequestDelete = { confirmDelete = true },
+            inlineSelectable = inlineSelectable,
+            onToggleTextSelection = { inlineSelectable = !inlineSelectable },
+        )
+    } else {
+        null
+    }
 
     Box(
         modifier = Modifier
@@ -122,7 +130,14 @@ internal fun BiliCommentItem(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
                         onClick = { onClick?.invoke() },
-                        onLongClick = if (canManageOwn) { { longPressMenuExpanded = true } } else null,
+                        onLongClick = if (canManageOwn) {
+                            {
+                                menuActivated = true
+                                longPressMenuExpanded = true
+                            }
+                        } else {
+                            null
+                        },
                     )
                 } else {
                     Modifier
@@ -198,7 +213,7 @@ internal fun BiliCommentItem(
                     emotes = comment.emotes,
                     mentions = comment.mentions,
                     badgeLabel = if (!isSubReply && comment.isTop) "TOP" else null,
-                    selectable = !canManageOwn,
+                    selectable = inlineSelectable,
                     modifier = Modifier.then(
                         if (onClick == null && expandable && folded && !expanded) {
                             Modifier.clickable { expanded = !expanded }
@@ -252,7 +267,9 @@ internal fun BiliCommentItem(
                 disliked = comment.disliked,
                 likeCount = comment.like,
                 metaColor = metaColor,
+                hasMoreMenu = comment.content.isNotBlank() || comment.mid > 0L || canManageOwn,
                 menuItems = menuItems,
+                onOpenMenu = { menuActivated = true },
                 onReply = onReply,
                 onDislike = onDislike,
                 onLike = onLike,
@@ -332,7 +349,7 @@ internal fun BiliCommentItem(
         }
     }
 
-    if (canManageOwn) {
+    if (canManageOwn && menuItems != null) {
         CouiPopupMenu(
             show = longPressMenuExpanded,
             onDismiss = { longPressMenuExpanded = false },
@@ -452,7 +469,9 @@ private fun CommentActionBar(
     disliked: Boolean,
     likeCount: Int,
     metaColor: Color,
-    menuItems: List<CouiMenuItem>,
+    hasMoreMenu: Boolean,
+    menuItems: List<CouiMenuItem>?,
+    onOpenMenu: () -> Unit,
     onReply: () -> Unit,
     onDislike: () -> Unit,
     onLike: () -> Unit,
@@ -532,13 +551,14 @@ private fun CommentActionBar(
             }
         }
 
-        if (menuItems.isNotEmpty()) {
+        if (hasMoreMenu || !menuItems.isNullOrEmpty()) {
             Spacer(Modifier.width(10.dp))
             CommentMoreButton(
                 menuItems = menuItems,
                 tint = metaColor,
                 boxSize = 22.dp,
                 iconSize = 15.dp,
+                onOpenMenu = onOpenMenu,
             )
         }
     }

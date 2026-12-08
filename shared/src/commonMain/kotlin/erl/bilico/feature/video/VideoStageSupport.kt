@@ -76,15 +76,20 @@ internal class StageDanmakuCompensation(
     private val fullscreenProvider: () -> Boolean,
     private val progressProvider: () -> Float,
     private val scaleProvider: () -> Float?,
+    private val splitTransitionActiveProvider: () -> Boolean = { false },
 ) {
     var portraitWidthPx: Int = 0
     var portraitHeightPx: Int = 0
+    var splitTargetWidthPx: Int = 0
+    var splitTargetHeightPx: Int = 0
 
     fun usePortraitBox(): Boolean {
         if (!activeProvider()) return false
         val p = progressProvider()
         return if (fullscreenProvider()) p < ENTER_DANMAKU_SWITCH_PROGRESS else p <= EXIT_DANMAKU_SWITCH_PROGRESS
     }
+
+    fun useSplitTargetBox(): Boolean = !usePortraitBox() && splitTransitionActiveProvider()
 
     fun alpha(): Float {
         if (!activeProvider()) return 1f
@@ -546,6 +551,7 @@ internal fun Modifier.stageCounterScale(): Modifier {
 internal fun Modifier.stageDanmakuLayer(): Modifier {
     val comp = LocalStageDanmakuCompensation.current ?: return this
     val usePortrait by remember(comp) { derivedStateOf { comp.usePortraitBox() } }
+    val useSplitTarget by remember(comp) { derivedStateOf { comp.useSplitTargetBox() } }
     return this
         .layout { measurable, constraints ->
             if (usePortrait && comp.portraitWidthPx > 0 && comp.portraitHeightPx > 0) {
@@ -554,6 +560,13 @@ internal fun Modifier.stageDanmakuLayer(): Modifier {
                 val placeable = measurable.measure(Constraints.fixed(targetW, targetH))
                 layout(constraints.maxWidth, constraints.maxHeight) {
                     placeable.place((constraints.maxWidth - targetW) / 2, 0)
+                }
+            } else if (useSplitTarget && comp.splitTargetWidthPx > 0 && comp.splitTargetHeightPx > 0) {
+                val targetW = comp.splitTargetWidthPx
+                val targetH = comp.splitTargetHeightPx
+                val placeable = measurable.measure(Constraints.fixed(targetW, targetH))
+                layout(constraints.maxWidth, constraints.maxHeight) {
+                    placeable.place((constraints.maxWidth - targetW) / 2, (constraints.maxHeight - targetH) / 2)
                 }
             } else {
                 val placeable = measurable.measure(constraints)
@@ -575,6 +588,11 @@ internal fun Modifier.stageDanmakuLayer(): Modifier {
                     scaleX = 1f
                     scaleY = 1f
                 }
+            } else if (useSplitTarget && comp.splitTargetWidthPx > 0 && size.width > 0f) {
+                val s = (size.width / comp.splitTargetWidthPx.toFloat()).coerceIn(0.25f, 2f)
+                transformOrigin = TransformOrigin.Center
+                scaleX = s
+                scaleY = s
             } else {
                 transformOrigin = TransformOrigin.Center
                 scaleX = 1f

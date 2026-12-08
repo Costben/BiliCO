@@ -178,9 +178,10 @@ fun DynamicScreen(
         HorizontalPager(
             state = pagerState,
             modifier = Modifier.fillMaxSize(),
-            beyondViewportPageCount = 0,
+            beyondViewportPageCount = 1,
             key = { DynamicFilters[it].second },
         ) { page ->
+            erl.bilico.ui.components.PagerPageVisibilityScope(pagerState, page) {
             val filter = DynamicFilters[page].first
             when (filter) {
                 DynamicFilter.LIVE -> DynamicLiveTab(
@@ -281,6 +282,7 @@ fun DynamicScreen(
                         },
                     )
                 }
+            }
             }
         }
     }

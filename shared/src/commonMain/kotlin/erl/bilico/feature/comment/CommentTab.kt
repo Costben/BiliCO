@@ -228,7 +228,6 @@ fun CommentTab(
                                     .padding(top = 10.dp)
                                     .graphicsLayer { alpha = sortTransition.itemAlpha() },
                                 insideMargin = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
-                                onClick = { threadController.open(comment) },
                             ) {
                                 BiliCommentItem(
                                     comment = comment,

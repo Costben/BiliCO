@@ -85,6 +85,9 @@ internal fun EdgeSwipeBackOverlay(
                     var prevX = lastChange.position.x
                     var prevT = lastChange.uptimeMillis
                     var lastVx = 0f
+                    var pendingSnap = false
+                    var pendingProgress = lastProgress
+                    var pendingOffset: Offset? = null
                     var snapJob: Job? = null
 
                     fun applyPointer(pos: Offset, uptimeMs: Long) {
@@ -102,12 +105,20 @@ internal fun EdgeSwipeBackOverlay(
                         }
                         if (value < 0.98f) moved = true
                         lastProgress = value
-                        val followOffset = dragTracker?.record(pos.x, pos.y, uptimeMs)
-                        snapJob?.cancel()
-                        snapJob = scope.launch {
-                            entry.progress.snapTo(value)
-                            if (entry.expand) entry.fade.snapTo(value)
-                            if (followOffset != null) entry.offset.snapTo(followOffset)
+                        pendingProgress = value
+                        pendingOffset = dragTracker?.record(pos.x, pos.y, uptimeMs)
+                        pendingSnap = true
+                        if (snapJob?.isActive != true) {
+                            snapJob = scope.launch {
+                                while (pendingSnap) {
+                                    pendingSnap = false
+                                    val targetProgress = pendingProgress
+                                    val targetOffset = pendingOffset
+                                    entry.progress.snapTo(targetProgress)
+                                    if (entry.expand) entry.fade.snapTo(targetProgress)
+                                    if (targetOffset != null) entry.offset.snapTo(targetOffset)
+                                }
+                            }
                         }
                     }
 

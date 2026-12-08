@@ -44,6 +44,7 @@ import erl.bilico.di.AppContainer
 import erl.bilico.feature.comment.LikeOutlineIcon
 import erl.bilico.ui.BlurEffectsEnabled
 import erl.bilico.ui.LocalRouteIsTop
+import erl.bilico.ui.LocalRouteTransition
 import erl.bilico.ui.NavState
 import erl.bilico.ui.PinnedBarDensity
 import erl.bilico.ui.Route
@@ -88,6 +89,7 @@ import io.github.suqi8.coui.kmp.icon.extended.Reply
 import io.github.suqi8.coui.kmp.theme.COUITheme
 import io.github.suqi8.coui.kmp.utils.scrollEndHaptic
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 @Composable
@@ -161,6 +163,17 @@ fun MessageScreen(
     // 顶栏加分类栏的总高度；列表从它下面起排，静止时第一条不会被分类栏压住。
     var headerHeight by remember { mutableStateOf(HEADER_HEIGHT_FALLBACK) }
 
+    val routeTransition = LocalRouteTransition.current
+    var pageSettled by remember {
+        mutableStateOf(routeTransition == null || routeTransition.progress() >= 0.999f)
+    }
+    LaunchedEffect(routeTransition) {
+        if (!pageSettled && routeTransition != null) {
+            snapshotFlow { routeTransition.progress() >= 0.999f }.first { it }
+            pageSettled = true
+        }
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -172,7 +185,7 @@ fun MessageScreen(
                 .fillMaxSize()
                 .layerBackdropIf(BlurEffectsEnabled, layerBackdrop)
                 .background(pageColor),
-            beyondViewportPageCount = if (LocalTransitionFastGlass.current) 0 else 1,
+            beyondViewportPageCount = if (pageSettled && !LocalTransitionFastGlass.current) 1 else 0,
         ) { index ->
             ScrollToTopPage(active = index == pagerState.settledPage) {
                 val kind = MESSAGE_TABS[index].kind

@@ -19,6 +19,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -53,6 +54,7 @@ import erl.bilico.ui.components.SPONSOR_BADGE_CONFIRMED
 import erl.bilico.ui.components.SPONSOR_BADGE_TEXT
 import erl.bilico.ui.pageContainerColor
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -70,6 +72,57 @@ fun VideoScreen(
     offline: Boolean = false,
     promoted: Boolean = false,
 ) {
+    val routeTransition = LocalRouteTransition.current
+    val isMinimized = LocalRouteMinimized.current
+    var stageReady by remember {
+        mutableStateOf(
+            routeTransition == null ||
+                (!routeTransition.exiting() && routeTransition.progress() >= 0.999f),
+        )
+    }
+    var playerReady by remember { mutableStateOf(stageReady) }
+    var blurSettled by remember { mutableStateOf(stageReady) }
+    var adjacentReady by remember { mutableStateOf(false) }
+    if (routeTransition != null && !stageReady) {
+        LaunchedEffect(routeTransition) {
+            snapshotFlow { !routeTransition.exiting() && routeTransition.progress() >= 0.999f }
+                .first { it }
+            stageReady = true
+        }
+    }
+    LaunchedEffect(stageReady) {
+        if (stageReady) {
+            if (!playerReady) {
+                withFrameNanos { }
+                playerReady = true
+            }
+            if (!blurSettled) {
+                withFrameNanos { }
+                blurSettled = true
+            }
+        } else {
+            playerReady = false
+            blurSettled = false
+            adjacentReady = false
+        }
+    }
+    LaunchedEffect(blurSettled, routeTransition) {
+        if (!blurSettled) {
+            adjacentReady = false
+            return@LaunchedEffect
+        }
+        delay(320L)
+        if (routeTransition == null || (!routeTransition.exiting() && routeTransition.progress() >= 0.999f)) {
+            adjacentReady = true
+        }
+    }
+    val blurActive by remember(routeTransition) {
+        derivedStateOf {
+            blurSettled &&
+                (routeTransition == null || (!routeTransition.exiting() && routeTransition.progress() >= 0.999f))
+        }
+    }
+
     val viewModel: VideoViewModel = viewModel(key = "video") {
         VideoViewModel(
             container.video, container.downloads, container.heartbeat,
@@ -77,13 +130,16 @@ fun VideoScreen(
             bvid, startPositionMs, initialCid, offline,
         )
     }
-    val currentState by viewModel.state.collectAsStateWithLifecycle()
+    val stateFlow = remember(viewModel, stageReady, isMinimized) {
+        if (stageReady || isMinimized) viewModel.state else MutableStateFlow(viewModel.state.value)
+    }
+    val currentState by stateFlow.collectAsStateWithLifecycle()
     val splitNav = remember { SplitVideoHistoryController(mutableStateListOf()) }
     var cachedUiState by remember(bvid) {
         mutableStateOf(splitNav.restoredState?.takeIf { it.detail?.bvid == bvid })
     }
     var savedPositionMs by remember(bvid) { mutableLongStateOf(startPositionMs) }
-    if (viewModel.currentBvid == bvid && currentState.detail != null) {
+    if ((stageReady || isMinimized) && viewModel.currentBvid == bvid && currentState.detail != null) {
         SideEffect {
             cachedUiState = currentState.copy(
                 source = null,
@@ -113,35 +169,14 @@ fun VideoScreen(
     val sponsorController = remember { SponsorBlockController(container.sponsorBlock, scope) }
     val clock = remember { VideoPlaybackClock() }
 
-    val routeTransition = LocalRouteTransition.current
-    var stageReady by remember {
-        mutableStateOf(
-            routeTransition == null ||
-                (!routeTransition.exiting() && routeTransition.progress() >= 0.999f),
-        )
-    }
-    if (!stageReady && routeTransition != null) {
-        LaunchedEffect(routeTransition) {
-            snapshotFlow { !routeTransition.exiting() && routeTransition.progress() >= 0.999f }
-                .first { it }
-            stageReady = true
-        }
-    }
-    val blurActive by remember(routeTransition) {
-        derivedStateOf {
-            routeTransition == null ||
-                (!routeTransition.exiting() && routeTransition.progress() >= 0.999f)
-        }
-    }
     val state = rememberEnterState(bvid, liveState, stageReady)
 
     val context = LocalPlatformContext.current
     val isTop = LocalRouteIsTop.current
-    val isMinimized = LocalRouteMinimized.current
     val playbackEntry = LocalNavEntry.current
     val staysInOrb = isMinimized || playbackEntry?.minimizingToOrb == true
     val isActiveRoute = isTop || staysInOrb
-    val player = if (stageReady || isMinimized) rememberPlaybackPlayer("video") { buildConfiguredBiliPlayer(context) } else null
+    val player = if (playerReady || isMinimized) rememberPlaybackPlayer("video") { buildConfiguredBiliPlayer(context) } else null
     DisposableEffect(playbackEntry) {
         playbackEntry?.onDiscard = {
             val hasOtherVideo = nav.stack.any { it !== playbackEntry && it.route is Route.Video } ||
@@ -585,7 +620,10 @@ fun VideoScreen(
                     if (player?.isPlaying == false) player.play()
                 },
                 onOpenChapters = { chapterDialogVisible = true },
-                barBackdrops = barBackdrops, blurActive = blurActive, backEnabled = !fullscreen,
+                barBackdrops = barBackdrops,
+                blurActive = blurActive,
+                preloadAdjacent = adjacentReady || detailPager.currentPage != 0,
+                backEnabled = !fullscreen,
                 commentRootId = commentRootId, commentTargetId = commentTargetId,
                 commentMatchAuthor = commentMatchAuthor, commentMatchText = commentMatchText,
                 sponsorLabel = when {

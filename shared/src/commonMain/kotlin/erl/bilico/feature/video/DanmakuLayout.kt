@@ -99,8 +99,7 @@ internal fun danmakuScrollLaneCount(
 ): Int {
     if (heightPx <= 0f || fontPx <= 0f) return 0
     val lineHeight = fontPx * lineHeightRatio
-    val effectiveArea = if (massiveMode) max(areaFraction, 0.75f) else areaFraction
-    val areaHeight = (heightPx * effectiveArea).coerceIn(lineHeight, heightPx)
+    val areaHeight = (heightPx * areaFraction).coerceIn(lineHeight, heightPx)
     return max(1, ((areaHeight - fontPx) / lineHeight).toInt() + 1)
 }
 
@@ -260,6 +259,13 @@ internal class LiveDanmakuBuffer {
     private var firstId = Long.MIN_VALUE
     private var lastId = Long.MIN_VALUE
     private val recentTexts = HashMap<String, Int>(256)
+    private var lastArea = -1
+    private var lastLineHeight = -1
+    private var lastSpeed = -1
+    private var lastMassiveMode = false
+    private var lastWidthPx = 0f
+    private var lastHeightPx = 0f
+    private var lastFontPx = 0f
 
     fun reset() {
         placedLive.clear()
@@ -267,6 +273,13 @@ internal class LiveDanmakuBuffer {
         firstId = Long.MIN_VALUE
         lastId = Long.MIN_VALUE
         recentTexts.clear()
+        lastArea = -1
+        lastLineHeight = -1
+        lastSpeed = -1
+        lastMassiveMode = false
+        lastWidthPx = 0f
+        lastHeightPx = 0f
+        lastFontPx = 0f
     }
 
     fun rebuild(
@@ -296,6 +309,13 @@ internal class LiveDanmakuBuffer {
         }
         firstId = items.first().id
         lastId = items.last().id
+        lastArea = settings.area
+        lastLineHeight = settings.lineHeight
+        lastSpeed = settings.speed
+        lastMassiveMode = settings.massiveMode
+        lastWidthPx = widthPx
+        lastHeightPx = heightPx
+        lastFontPx = fontPx
         return ArrayList(placedLive)
     }
 
@@ -319,6 +339,13 @@ internal class LiveDanmakuBuffer {
             widthPx > 0f &&
             heightPx > 0f &&
             fontPx > 0f &&
+            lastArea == settings.area &&
+            lastLineHeight == settings.lineHeight &&
+            lastSpeed == settings.speed &&
+            lastMassiveMode == settings.massiveMode &&
+            lastWidthPx == widthPx &&
+            lastHeightPx == heightPx &&
+            lastFontPx == fontPx &&
             previous.isNotEmpty() &&
             next.first().id >= firstId &&
             next.last().id >= lastId

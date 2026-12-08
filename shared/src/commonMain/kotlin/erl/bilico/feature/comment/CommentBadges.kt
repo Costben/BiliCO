@@ -6,7 +6,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -14,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -40,7 +40,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
@@ -139,6 +138,7 @@ internal fun BiliLevelBadge(level: Int, modifier: Modifier = Modifier) {
         5 -> Color(0xFFFF6C00)
         else -> Color(0xFFEC4D44)
     }
+    val levelPath = remember { Path() }
     Canvas(modifier.size(width = 24.dp, height = 12.dp)) {
         val r = 2.dp.toPx()
         drawRoundRect(color = bgColor, cornerRadius = CornerRadius(r, r))
@@ -154,25 +154,23 @@ internal fun BiliLevelBadge(level: Int, modifier: Modifier = Modifier) {
 
         val lx0 = startX
         val lx1 = lx0 + glyphW * 0.92f
-        val lPath = Path().apply {
-            moveTo(lx0, top)
-            lineTo(lx0, bottom)
-            lineTo(lx1, bottom)
-        }
-        drawPath(lPath, Color.White, style = stroke)
+        levelPath.reset()
+        levelPath.moveTo(lx0, top)
+        levelPath.lineTo(lx0, bottom)
+        levelPath.lineTo(lx1, bottom)
+        drawPath(levelPath, Color.White, style = stroke)
 
         val vx0 = startX + glyphW + gap
         val vxMid = vx0 + glyphW * 0.5f
         val vx1 = vx0 + glyphW
         val vShoulder = top + (bottom - top) * 0.52f
-        val vPath = Path().apply {
-            moveTo(vx0, top)
-            lineTo(vx0, vShoulder)
-            lineTo(vxMid, bottom)
-            lineTo(vx1, vShoulder)
-            lineTo(vx1, top)
-        }
-        drawPath(vPath, Color.White, style = stroke)
+        levelPath.reset()
+        levelPath.moveTo(vx0, top)
+        levelPath.lineTo(vx0, vShoulder)
+        levelPath.lineTo(vxMid, bottom)
+        levelPath.lineTo(vx1, vShoulder)
+        levelPath.lineTo(vx1, top)
+        drawPath(levelPath, Color.White, style = stroke)
 
         drawBlockGlyph(
             ch = ('0' + safeLevel),
@@ -183,6 +181,7 @@ internal fun BiliLevelBadge(level: Int, modifier: Modifier = Modifier) {
             midY = midY,
             color = Color.White,
             stroke = stroke,
+            path = levelPath,
         )
     }
 }
@@ -281,6 +280,7 @@ internal fun PixelSerialText(
         sum.coerceAtLeast(1.dp)
     }
 
+    val glyphPath = remember { Path() }
     Canvas(Modifier.size(width = totalWidth, height = glyphHeight)) {
         val strokeW = (size.height * 0.19f).coerceAtLeast(1.5f)
         val stroke = Stroke(width = strokeW, cap = StrokeCap.Square, join = StrokeJoin.Miter)
@@ -311,6 +311,7 @@ internal fun PixelSerialText(
                     midY = midY,
                     color = color,
                     stroke = stroke,
+                    path = glyphPath,
                 )
                 cursorX += glyphWidth.toPx() + sp
             }
@@ -327,10 +328,12 @@ private fun DrawScope.drawBlockGlyph(
     midY: Float,
     color: Color,
     stroke: Stroke,
+    path: Path,
 ) {
     val right = left + width
     val bottom = top + height
-    val p = Path()
+    path.reset()
+    val p = path
     when (ch) {
         '0', 'O' -> {
             p.moveTo(left, top); p.lineTo(right, top)
@@ -430,6 +433,12 @@ internal val DislikeOutlineIcon: ImageVector
 internal val DislikeFilledIcon: ImageVector
     get() = COUIIcons.DualTone.DualToneDislike
 
+private val UserNameAutoSize = TextAutoSize.StepBased(
+    minFontSize = 10.sp,
+    maxFontSize = 13.5.sp,
+    stepSize = 0.25.sp,
+)
+
 /**
  * 评论区单行昵称 + 等级/UP 徽章：
  * 默认 13.5sp；当昵称在剩余宽度内放不下时自动微调字号至刚好完整显示（下限 10sp，避免过小），不换行。
@@ -442,76 +451,38 @@ internal fun UserNameWithBadges(
     nameColor: Color,
     onClick: () -> Unit,
 ) {
-    val density = LocalDensity.current
-    val textMeasurer = rememberTextMeasurer()
     val baseStyle = COUITheme.textStyles.body2.copy(
         fontSize = 13.5.sp,
         lineHeight = 18.sp,
         fontWeight = FontWeight.Medium,
     )
-    val badgesWidthPx = with(density) {
-        ((if (isUp) 38.dp else 0.dp) + (if (level > 0) 28.dp else 0.dp)).roundToPx()
-    }
-
-    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-        val maxTextWidthPx = (constraints.maxWidth - badgesWidthPx - 2).coerceAtLeast(0)
-        val fittedFontSp = remember(userName, baseStyle, maxTextWidthPx) {
-            if (maxTextWidthPx <= 0 || userName.isEmpty()) {
-                13.5f
-            } else {
-                val fitsAt = { sizeSp: Float ->
-                    !textMeasurer.measure(
-                        text = userName,
-                        style = baseStyle.copy(fontSize = sizeSp.sp),
-                        overflow = TextOverflow.Clip,
-                        softWrap = false,
-                        maxLines = 1,
-                        constraints = Constraints(maxWidth = maxTextWidthPx),
-                    ).hasVisualOverflow
-                }
-                val maxSp = 13.5f
-                val minSp = 10.0f
-                when {
-                    fitsAt(maxSp) -> maxSp
-                    !fitsAt(minSp) -> minSp
-                    else -> {
-                        var lo = minSp
-                        var hi = maxSp
-                        repeat(7) {
-                            val mid = (lo + hi) * 0.5f
-                            if (fitsAt(mid)) lo = mid else hi = mid
-                        }
-                        lo
-                    }
-                }
-            }
-        }
-
-        Row(
-            modifier = Modifier.clickable(
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
                 onClick = onClick,
             ),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = userName,
-                modifier = Modifier.weight(1f, fill = false),
-                style = baseStyle.copy(fontSize = fittedFontSp.sp),
-                color = nameColor,
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (isUp) {
-                Spacer(Modifier.width(4.dp))
-                BiliUpBadge()
-            }
-            if (level > 0) {
-                Spacer(Modifier.width(4.dp))
-                BiliLevelBadge(level = level)
-            }
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = userName,
+            modifier = Modifier.weight(1f, fill = false),
+            style = baseStyle,
+            autoSize = UserNameAutoSize,
+            color = nameColor,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (isUp) {
+            Spacer(Modifier.width(4.dp))
+            BiliUpBadge()
+        }
+        if (level > 0) {
+            Spacer(Modifier.width(4.dp))
+            BiliLevelBadge(level = level)
         }
     }
 }

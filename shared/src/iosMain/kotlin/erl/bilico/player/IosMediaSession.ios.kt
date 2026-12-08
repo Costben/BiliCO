@@ -18,6 +18,7 @@ import platform.Foundation.*
 import platform.MediaPlayer.*
 import platform.UIKit.*
 import platform.darwin.*
+import kotlin.concurrent.Volatile
 
 /**
  * iOS 系统媒体会话与画中画管理器：
@@ -32,7 +33,9 @@ internal object IosMediaSession {
 
     private var installed = false
     private var sessionActive = false
+    @Volatile
     private var audioSessionActive = false
+    private val audioSessionQueue = dispatch_queue_create("erl.bilico.audio.session", null)
     private var activePlayer: BiliPlayer? = null
     private var activeLayer: AVPlayerLayer? = null
     private var detachedLayerForBg: AVPlayerLayer? = null
@@ -475,11 +478,12 @@ internal object IosMediaSession {
     }
 
     internal fun ensurePlaybackAudioSession(force: Boolean = false) {
-        runOnMain {
+        if (!force && audioSessionActive) return
+        dispatch_async(audioSessionQueue) {
             val session = AVAudioSession.sharedInstance()
             val matches = session.category == AVAudioSessionCategoryPlayback &&
                 session.mode == AVAudioSessionModeMoviePlayback
-            if (!force && audioSessionActive && matches) return@runOnMain
+            if (!force && audioSessionActive && matches) return@dispatch_async
             runCatching {
                 memScoped {
                     if (force || !matches) {

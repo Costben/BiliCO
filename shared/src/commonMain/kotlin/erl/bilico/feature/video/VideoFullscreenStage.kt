@@ -36,6 +36,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
@@ -380,6 +381,9 @@ internal fun VideoFullscreenStage(
                 val stageH = stageBox[1]
                 if (stageW > 0 && stageH > 0) stageScale(Size(stageW.toFloat(), stageH.toFloat())) else null
             },
+            splitTransitionActiveProvider = {
+                landscapeSplitCapable && (landscapeExpand.isRunning || landscapeExpand.value in 0.001f..0.999f)
+            },
         )
     }
     val detailBottomShiftPx: () -> Float = remember(minSlotPx) {
@@ -454,6 +458,26 @@ internal fun VideoFullscreenStage(
             // 2: 播放器
             Box(
                 modifier = Modifier
+                    .layout { measurable, constraints ->
+                        val constrained = if (splitLandscape && constraints.minWidth == 0 && splitPlayerWidthPx > 0) {
+                            val maxW = constraints.maxWidth.coerceAtLeast(1)
+                            val expand = if (landscapeSplitCapable) landscapeExpand.value else 0f
+                            val expandW = if (expand <= 0.001f) {
+                                splitPlayerWidthPx.coerceIn(1, maxW)
+                            } else {
+                                lerp(splitPlayerWidthPx.toFloat(), maxW.toFloat(), expand)
+                                    .roundToInt()
+                                    .coerceIn(1, maxW)
+                            }
+                            Constraints.fixed(expandW, constraints.maxHeight)
+                        } else {
+                            constraints
+                        }
+                        val placeable = measurable.measure(constrained)
+                        layout(placeable.width, placeable.height) {
+                            placeable.place(0, 0)
+                        }
+                    }
                     .graphicsLayer {
                         val s = stageScale(size)
                         if (s == null) {
@@ -605,6 +629,8 @@ internal fun VideoFullscreenStage(
         }
         val splitPlayerW = if (isSplit) (winW - splitDetailW).coerceAtLeast(1) else winW
         splitPlayerWidthPx = splitPlayerW
+        danmakuCompensation.splitTargetWidthPx = if (fullscreen) winW else splitPlayerW
+        danmakuCompensation.splitTargetHeightPx = winH
         val portW = if (portraitWidth > 0) portraitWidth else min(winW, winH)
         val portH = if (portraitHeight > 0) portraitHeight else maxOf(winW, winH)
         val videoH = if (portraitResizable) {
@@ -645,17 +671,7 @@ internal fun VideoFullscreenStage(
         )
         val backdrop = measurables[1].measure(Constraints.fixed(winW, winH))
         val playerConstraints = when {
-            isSplit -> {
-                val expand = if (landscapeSplitCapable) landscapeExpand.value else 0f
-                val expandW = if (expand <= 0.001f) {
-                    splitPlayerW
-                } else {
-                    lerp(splitPlayerW.toFloat(), winW.toFloat(), expand)
-                        .roundToInt()
-                        .coerceIn(1, winW)
-                }
-                Constraints.fixed(expandW, winH)
-            }
+            isSplit -> Constraints(minWidth = 0, maxWidth = winW, minHeight = winH, maxHeight = winH)
             windowLandscape -> Constraints.fixed(winW, winH)
             stageSurfaceViewPlayer && !frameHolder.frozen && !(inStage && portraitStage) ->
                 Constraints.fixed(portW, videoH.roundToInt().coerceAtLeast(1))

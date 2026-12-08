@@ -268,6 +268,7 @@ class NavState {
             }
         }
         val wasPreviewing = entry.previewing
+        entry.previewing = false
         entry.exiting = true
         val needAlignBeforeFreeze = !minimize && entry.expand && !wasPreviewing && originNeedsBarAlignment(entry.origin)
         if (!minimize && entry.expand && !needAlignBeforeFreeze) {
@@ -387,12 +388,16 @@ class NavState {
         } else if (entry.expand) {
             if (!originNeedsBarAlignment(entry.origin)) {
                 entry.origin?.let { it.recording = true; it.refreshKey++ }
+                entry.belowFrozen = true
             } else {
                 host?.launch {
                     alignCardBelowBar(entry.origin)
-                    entry.origin?.let {
-                        it.recording = true
-                        it.refreshKey++
+                    if (entry.previewing || entry.exiting) {
+                        entry.origin?.let {
+                            it.recording = true
+                            it.refreshKey++
+                        }
+                        entry.belowFrozen = true
                     }
                 }
             }

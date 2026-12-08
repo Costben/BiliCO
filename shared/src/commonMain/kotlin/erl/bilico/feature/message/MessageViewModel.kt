@@ -84,13 +84,20 @@ class MessageViewModel(
                 _state.update { it.copy(unread = summary) }
             }
         }
-        restoreCache()
-        ensureLoaded(initialKind)
+        if (MessageCache.isAttached()) {
+            restoreCacheFromMemory()
+            ensureLoaded(initialKind)
+        } else {
+            viewModelScope.launch {
+                MessageCache.attachAsync(context)
+                restoreCacheFromMemory()
+                ensureLoaded(initialKind)
+            }
+        }
     }
 
-    private fun restoreCache() {
+    private fun restoreCacheFromMemory() {
         if (!session.isLoggedIn()) return
-        MessageCache.attach(context)
         val restored = MESSAGE_KINDS.mapNotNull { kind ->
             val snap = MessageCache.kind(mid, kind) ?: return@mapNotNull null
             cursors[kind] = snap.cursor

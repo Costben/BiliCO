@@ -110,9 +110,7 @@ import io.github.suqi8.coui.kmp.basic.CardListPosition
 import io.github.suqi8.coui.kmp.basic.Icon
 import io.github.suqi8.coui.kmp.basic.ListDetailViewDefaults
 import io.github.suqi8.coui.kmp.basic.LocalEdgeToEdge
-import io.github.suqi8.coui.kmp.basic.ProvideAppBarMaterialRecorder
 import io.github.suqi8.coui.kmp.basic.Text
-import io.github.suqi8.coui.kmp.blur.LayerBackdrop
 import io.github.suqi8.coui.kmp.blur.LocalBackdrop
 import io.github.suqi8.coui.kmp.blur.rememberLayerBackdrop
 import io.github.suqi8.coui.kmp.icon.COUIIcons
@@ -606,23 +604,13 @@ private fun MeLandscapeLeftTopBar(
                 1f
             }
         }
-        val upstream = LocalBackdrop.current
-        val upstreamLayer = upstream as? LayerBackdrop
-        val barLayer = if (barBlurEnabled && upstream != null) {
-            if (upstreamLayer != null) rememberLayerBackdrop(upstream = upstreamLayer) else rememberLayerBackdrop()
-        } else {
-            null
-        }
-
         Box(modifier.fillMaxWidth()) {
-            ProvideAppBarMaterialRecorder(barLayer) {
-                AppBarSurface(
-                    modifier = Modifier.fillMaxWidth(),
-                    containerColor = pageColor,
-                    scrollFraction = barScrollFraction,
-                ) {
-                    Box(Modifier.fillMaxWidth().height(pageBarHeight))
-                }
+            AppBarSurface(
+                modifier = Modifier.fillMaxWidth(),
+                containerColor = pageColor,
+                scrollFraction = barScrollFraction,
+            ) {
+                Box(Modifier.fillMaxWidth().height(pageBarHeight))
             }
             Box(
                 modifier = Modifier

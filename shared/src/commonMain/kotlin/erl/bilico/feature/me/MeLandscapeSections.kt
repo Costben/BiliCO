@@ -108,12 +108,8 @@ import io.github.suqi8.coui.kmp.basic.AppBarBlurOverlayDefaults
 import io.github.suqi8.coui.kmp.basic.Card
 import io.github.suqi8.coui.kmp.basic.CardDefaults
 import io.github.suqi8.coui.kmp.basic.CardListPosition
-import io.github.suqi8.coui.kmp.basic.ProvideAppBarMaterialRecorder
 import io.github.suqi8.coui.kmp.basic.Text
 import io.github.suqi8.coui.kmp.basic.TopAppBarDefaults
-import io.github.suqi8.coui.kmp.blur.LayerBackdrop
-import io.github.suqi8.coui.kmp.blur.LocalBackdrop
-import io.github.suqi8.coui.kmp.blur.rememberLayerBackdrop
 import io.github.suqi8.coui.kmp.overlay.OverlayDialog
 import io.github.suqi8.coui.kmp.preference.SwitchPreference
 import io.github.suqi8.coui.kmp.squircle.SquircleShape
@@ -446,13 +442,6 @@ internal fun MeLandscapeDetailTopBar(
                 1f
             }
         }
-        val upstream = LocalBackdrop.current
-        val upstreamLayer = upstream as? LayerBackdrop
-        val barLayer = if (barBlurEnabled && upstream != null) {
-            if (upstreamLayer != null) rememberLayerBackdrop(upstream = upstreamLayer) else rememberLayerBackdrop()
-        } else {
-            null
-        }
         val moreExtraItems = remember(currentSection, nav, onOpenCustomize) {
             buildList {
                 if (currentSection != null) {
@@ -475,14 +464,12 @@ internal fun MeLandscapeDetailTopBar(
         }
 
         Box(modifier.fillMaxWidth()) {
-            ProvideAppBarMaterialRecorder(barLayer) {
-                AppBarSurface(
-                    modifier = Modifier.fillMaxWidth(),
-                    containerColor = pageColor,
-                    scrollFraction = barScrollFraction,
-                ) {
-                    Box(Modifier.fillMaxWidth().height(pageBarHeight))
-                }
+            AppBarSurface(
+                modifier = Modifier.fillMaxWidth(),
+                containerColor = pageColor,
+                scrollFraction = barScrollFraction,
+            ) {
+                Box(Modifier.fillMaxWidth().height(pageBarHeight))
             }
             Row(
                 modifier = Modifier

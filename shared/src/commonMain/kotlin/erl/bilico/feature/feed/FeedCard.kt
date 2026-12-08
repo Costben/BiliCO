@@ -339,21 +339,53 @@ private fun CoverBottomBadges(
     modifier: Modifier = Modifier,
 ) {
     if (playText.isBlank() && danmakuText.isBlank() && durationText.isBlank()) return
+    val fontSize = metrics.chipFontSize * textScale
+    val iconSize = metrics.chipIconSize * textScale
+    val hasPlay = playText.isNotBlank()
+    val hasDm = danmakuText.isNotBlank()
     Layout(
         modifier = modifier,
         content = {
-            if (playText.isNotBlank() && danmakuText.isNotBlank()) {
-                Box(Modifier.layoutId("playDm")) {
-                    CoverStats(playText, danmakuText, metrics.chipFontSize * textScale, metrics.chipIconSize * textScale, metrics.chipPaddingH)
+            if (hasPlay || hasDm) {
+                Box(
+                    Modifier
+                        .layoutId("statsBg")
+                        .clip(CoverChipShape)
+                        .background(CoverChipBackground),
+                )
+            }
+            if (hasPlay) {
+                Row(
+                    Modifier.layoutId("play"),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(COUIIcons.Play, null, Modifier.size(iconSize), tint = Color.White)
+                    Spacer(Modifier.width(2.dp))
+                    Text(
+                        text = playText,
+                        fontSize = fontSize,
+                        color = Color.White,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
-            if (playText.isNotBlank()) {
-                Box(Modifier.layoutId("playOnly")) {
-                    CoverStats(playText, "", metrics.chipFontSize * textScale, metrics.chipIconSize * textScale, metrics.chipPaddingH)
-                }
-            } else if (danmakuText.isNotBlank()) {
-                Box(Modifier.layoutId("dmOnly")) {
-                    CoverStats("", danmakuText, metrics.chipFontSize * textScale, metrics.chipIconSize * textScale, metrics.chipPaddingH)
+            if (hasDm) {
+                Row(
+                    Modifier.layoutId("dm"),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(DanmakuStatIcon, null, Modifier.size(iconSize), tint = Color.White)
+                    Spacer(Modifier.width(2.dp))
+                    Text(
+                        text = danmakuText,
+                        fontSize = fontSize,
+                        color = Color.White,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
             if (durationText.isNotBlank()) {
@@ -364,7 +396,7 @@ private fun CoverBottomBadges(
                             .clip(CoverChipShape)
                             .background(CoverChipBackground)
                             .padding(horizontal = metrics.chipPaddingH, vertical = 1.dp),
-                        fontSize = metrics.chipFontSize * textScale,
+                        fontSize = fontSize,
                         color = Color.White,
                         maxLines = 1,
                         softWrap = false,
@@ -374,64 +406,57 @@ private fun CoverBottomBadges(
         },
     ) { measurables, constraints ->
         val gapPx = metrics.chipGap.roundToPx()
+        val padHPx = metrics.chipPaddingH.roundToPx()
+        val padVPx = 1.dp.roundToPx()
+        val innerGapPx = 4.dp.roundToPx()
         val durPlaceable = measurables.firstOrNull { it.layoutId == "dur" }?.measure(Constraints())
         val durWidth = durPlaceable?.width ?: 0
         val leftBudget = (constraints.maxWidth - durWidth - if (durPlaceable != null) gapPx else 0).coerceAtLeast(0)
-        val fullLeft = measurables.firstOrNull { it.layoutId == "playDm" }
-            ?.measure(Constraints())
-            ?.takeIf { it.width <= leftBudget }
-        val finalLeft = fullLeft ?: (measurables.firstOrNull { it.layoutId == "playOnly" }
-            ?: measurables.firstOrNull { it.layoutId == "dmOnly" })
-            ?.measure(Constraints(maxWidth = leftBudget))
-        val height = maxOf(finalLeft?.height ?: 0, durPlaceable?.height ?: 0)
+        val innerBudget = (leftBudget - padHPx * 2).coerceAtLeast(0)
+        val playMeas = measurables.firstOrNull { it.layoutId == "play" }
+        val dmMeas = measurables.firstOrNull { it.layoutId == "dm" }
+        val playPlaceable = playMeas?.measure(Constraints(maxWidth = innerBudget))
+        val dmFull = dmMeas?.measure(Constraints())
+        val showDm = dmFull != null && (
+            if (playPlaceable != null) {
+                playPlaceable.width + innerGapPx + dmFull.width <= innerBudget
+            } else {
+                true
+            }
+        )
+        val dmPlaceable = when {
+            !showDm -> null
+            playPlaceable != null -> dmFull
+            dmFull.width <= innerBudget -> dmFull
+            else -> dmMeas.measure(Constraints(maxWidth = innerBudget))
+        }
+        val statsContentW = when {
+            playPlaceable != null && dmPlaceable != null -> playPlaceable.width + innerGapPx + dmPlaceable.width
+            playPlaceable != null -> playPlaceable.width
+            dmPlaceable != null -> dmPlaceable.width
+            else -> 0
+        }
+        val statsContentH = maxOf(playPlaceable?.height ?: 0, dmPlaceable?.height ?: 0)
+        val statsW = if (statsContentW > 0) (statsContentW + padHPx * 2).coerceAtMost(leftBudget) else 0
+        val statsH = if (statsContentH > 0) statsContentH + padVPx * 2 else 0
+        val statsBg = if (statsW > 0 && statsH > 0) {
+            measurables.firstOrNull { it.layoutId == "statsBg" }?.measure(Constraints.fixed(statsW, statsH))
+        } else {
+            null
+        }
+        val height = maxOf(statsH, durPlaceable?.height ?: 0)
         layout(constraints.maxWidth, height) {
-            finalLeft?.placeRelative(0, height - finalLeft.height)
+            val statsTop = height - statsH
+            statsBg?.placeRelative(0, statsTop)
+            var x = padHPx
+            if (playPlaceable != null) {
+                playPlaceable.placeRelative(x, statsTop + (statsH - playPlaceable.height) / 2)
+                x += playPlaceable.width + innerGapPx
+            }
+            if (dmPlaceable != null) {
+                dmPlaceable.placeRelative(x, statsTop + (statsH - dmPlaceable.height) / 2)
+            }
             durPlaceable?.placeRelative(constraints.maxWidth - durWidth, height - durPlaceable.height)
-        }
-    }
-}
-
-/** 封面左下角的统计角标：播放量与弹幕数放在同一枚半透明胶囊里，中间留 4dp 缝。 */
-@Composable
-private fun CoverStats(
-    playText: String,
-    danmakuText: String,
-    fontSize: TextUnit,
-    iconSize: Dp,
-    paddingHorizontal: Dp,
-) {
-    if (playText.isBlank() && danmakuText.isBlank()) return
-    Row(
-        modifier = Modifier
-            .clip(CoverChipShape)
-            .background(CoverChipBackground)
-            .padding(horizontal = paddingHorizontal, vertical = 1.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (playText.isNotBlank()) {
-            Icon(COUIIcons.Play, null, Modifier.size(iconSize), tint = Color.White)
-            Spacer(Modifier.width(2.dp))
-            Text(
-                text = playText,
-                fontSize = fontSize,
-                color = Color.White,
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        if (danmakuText.isNotBlank()) {
-            if (playText.isNotBlank()) Spacer(Modifier.width(4.dp))
-            Icon(DanmakuStatIcon, null, Modifier.size(iconSize), tint = Color.White)
-            Spacer(Modifier.width(2.dp))
-            Text(
-                text = danmakuText,
-                fontSize = fontSize,
-                color = Color.White,
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Ellipsis,
-            )
         }
     }
 }

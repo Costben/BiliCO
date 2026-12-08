@@ -40,6 +40,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
@@ -232,26 +235,37 @@ fun MainShell(nav: NavState, container: AppContainer) {
     val dynamicCollapsedFraction: () -> Float = {
         (dynamicCollapse / titleHeightPx).coerceIn(0f, 1f)
     }
-    val rawCollapseTarget = when (tab) {
-        0 -> if (singleRowFeedTopBar) 0f else (feedCollapse / titleHeightPx).coerceIn(0f, 1f)
-        1 -> (dynamicCollapse / titleHeightPx).coerceIn(0f, 1f)
-        else -> 0f
-    }
-    // 搜索展开期间锁定标题行不折叠；收起后恢复跟踪列表滚动。
-    val collapseTarget = if (tab == 0 && searchExpanded) 0f else rawCollapseTarget
-    val collapseShown = remember { Animatable(collapseTarget) }
+    val collapseShown = remember { Animatable(0f) }
     var wasSearchExpanded by remember { mutableStateOf(searchExpanded) }
     var previousTab by remember { mutableIntStateOf(tab) }
-    LaunchedEffect(tab, collapseTarget, searchExpanded) {
+    LaunchedEffect(tab, searchExpanded, singleRowFeedTopBar, titleHeightPx) {
         val tabChanged = previousTab != tab
         previousTab = tab
         val searchTransition = (wasSearchExpanded != searchExpanded) || (searchExpanded && collapseShown.value > 0f)
         wasSearchExpanded = searchExpanded
-        if (tabChanged || abs(collapseTarget - collapseShown.value) > 0.6f || searchTransition) {
-            collapseShown.animateTo(collapseTarget, tween(MainTabFadeMillis))
-        } else {
-            collapseShown.snapTo(collapseTarget)
+        var firstEmission = true
+        snapshotFlow {
+            if (tab == 0 && searchExpanded) {
+                0f
+            } else {
+                when (tab) {
+                    0 -> if (singleRowFeedTopBar) 0f else (feedCollapse / titleHeightPx).coerceIn(0f, 1f)
+                    1 -> (dynamicCollapse / titleHeightPx).coerceIn(0f, 1f)
+                    else -> 0f
+                }
+            }
         }
+            .distinctUntilChanged()
+            .collectLatest { target ->
+                val animate = (firstEmission && (tabChanged || searchTransition)) ||
+                    abs(target - collapseShown.value) > 0.6f
+                firstEmission = false
+                if (animate) {
+                    collapseShown.animateTo(target, tween(MainTabFadeMillis))
+                } else {
+                    collapseShown.snapTo(target)
+                }
+            }
     }
     val collapsed: () -> Float = { collapseShown.value }
 
@@ -292,6 +306,7 @@ fun MainShell(nav: NavState, container: AppContainer) {
             ExitSnapshotHost(
                 exiting = feedPanelCovering,
                 hasSurfaceView = false,
+                rasterizeScale = if (erl.bilico.platform.platformUsesOffscreenExpandCompositing) 1f else 0.45f,
             ) {
                 Box(Modifier.fillMaxSize()) {
                     // Layer 1: 页面主内容
@@ -363,7 +378,7 @@ fun MainShell(nav: NavState, container: AppContainer) {
             LocalEdgeToEdge provides true,
         ) {
             PinnedBarDensity {
-                ProvideAppBarMaterialRecorder(if (BlurEffectsEnabled) mainBarLayer else null) {
+                ProvideAppBarMaterialRecorder(if (BlurEffectsEnabled && !platformUseVeiledAppBarBackdrop) mainBarLayer else null) {
                     MainBarUnderlay(
                     tab = tab,
                     loggedIn = account != null,
@@ -485,9 +500,38 @@ fun MainShell(nav: NavState, container: AppContainer) {
         // Layer 5: 标题行与展开后的 TopAppBarSearchBar（在最顶层，确保搜索胶囊和“取消”按钮不被面板遮挡）
         // 搜索面板挂载期间稳定采样 searchBackdrop；常态下采样 Layer 2 单遍录制的顶栏成品层，
         // 让极简单行标签栏与顶部按钮真实承接顶栏渐进模糊与渐变遮罩。
+        val veiledTitleBackdrop = if (BlurEffectsEnabled && platformUseVeiledAppBarBackdrop) {
+            rememberAppBarVeiledBackdrop(
+                scrollFraction = {
+                    when (tab) {
+                        0 -> pagerTopBarScrollAlpha(
+                            pagerState = feedPager,
+                            pageCount = feedTabs.size,
+                            density = pageDensity,
+                        ) { idx ->
+                            feedTabs.getOrNull(idx)?.let { feedScrollStates.stateFor(it).topBarScrollPx() } ?: 0f
+                        }
+
+                        1 -> pagerTopBarScrollAlpha(
+                            pagerState = dynamicPager,
+                            pageCount = DynamicFilters.size,
+                            density = pageDensity,
+                        ) { idx ->
+                            DynamicFilters.getOrNull(idx)?.first?.let(dynamicScrollStates::scrollPxFor) ?: 0f
+                        }
+
+                        else -> AppBarBlurOverlayDefaults.scrollAlpha(meListState.topBarScrollPx(), pageDensity)
+                    }
+                },
+                containerColor = pageContainerColor(),
+                upstream = backdrop,
+            )
+        } else {
+            null
+        }
         CompositionLocalProvider(
             LocalBackdrop provides if (BlurEffectsEnabled) {
-                if (feedPanelCovering) searchBackdrop else mainBarBackdrop
+                if (feedPanelCovering) searchBackdrop else (veiledTitleBackdrop ?: mainBarBackdrop)
             } else {
                 null
             },

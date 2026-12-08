@@ -324,10 +324,12 @@ fun SecondaryPagerPage(
             HorizontalPager(
                 state = pagerState,
                 modifier = Modifier.fillMaxSize(),
-                // 不预组合屏外未激活页签，避免未加载页签里的转圈动画常驻唤醒 Choreographer 拖高刷新率。
-                beyondViewportPageCount = 0,
+                // 静默预组合相邻页签，页外加载动画由 PagerPageVisibilityScope 自动暂停。
+                beyondViewportPageCount = 1,
             ) { index ->
-                page(index, contentTop)
+                PagerPageVisibilityScope(pagerState, index) {
+                    page(index, contentTop)
+                }
             }
         }
 

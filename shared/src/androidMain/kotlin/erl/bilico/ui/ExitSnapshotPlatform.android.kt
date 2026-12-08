@@ -6,6 +6,8 @@ import androidx.compose.ui.graphics.layer.GraphicsLayer
 
 internal actual val platformReduceExitRouteBlur: Boolean = false
 
-internal actual fun DrawScope.rasterizeLayerToImageBitmap(layer: GraphicsLayer): ImageBitmap? = null
+internal actual val platformUseVeiledAppBarBackdrop: Boolean = false
+
+internal actual fun DrawScope.rasterizeLayerToImageBitmap(layer: GraphicsLayer, scale: Float): ImageBitmap? = null
 
 internal actual fun warmupExitSnapshotter() = Unit

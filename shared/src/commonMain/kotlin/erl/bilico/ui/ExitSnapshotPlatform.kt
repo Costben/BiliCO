@@ -6,6 +6,8 @@ import androidx.compose.ui.graphics.layer.GraphicsLayer
 
 internal expect val platformReduceExitRouteBlur: Boolean
 
-internal expect fun DrawScope.rasterizeLayerToImageBitmap(layer: GraphicsLayer): ImageBitmap?
+internal expect val platformUseVeiledAppBarBackdrop: Boolean
+
+internal expect fun DrawScope.rasterizeLayerToImageBitmap(layer: GraphicsLayer, scale: Float = 1f): ImageBitmap?
 
 internal expect fun warmupExitSnapshotter()

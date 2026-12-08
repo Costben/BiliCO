@@ -114,11 +114,12 @@ fun FeedScreen(
         HorizontalPager(
             state = pagerState,
             modifier = Modifier.fillMaxSize(),
-            beyondViewportPageCount = 0,
+            beyondViewportPageCount = 1,
             key = { tabs[it].id },
         ) { page ->
             val tab = tabs.getOrNull(page) ?: return@HorizontalPager
             val active = segment == page
+            erl.bilico.ui.components.PagerPageVisibilityScope(pagerState, page) {
             when (tab) {
                 HomeTabType.RECOMMEND -> RecommendFeed(
                     container = container,
@@ -192,6 +193,7 @@ fun FeedScreen(
                     onCollapse = onCollapse,
                     refreshTick = refreshTick,
                 )
+            }
             }
         }
     }
