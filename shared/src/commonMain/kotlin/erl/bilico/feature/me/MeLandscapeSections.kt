@@ -3,11 +3,7 @@
 package erl.bilico.feature.me
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -15,9 +11,6 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -52,7 +45,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -94,6 +86,7 @@ import erl.bilico.ui.components.EmptyState
 import erl.bilico.ui.components.ErrorState
 import erl.bilico.ui.components.LibraryVideoBody
 import erl.bilico.ui.components.LoadingState
+import erl.bilico.ui.components.MenuDefaultExpandIcon
 import erl.bilico.ui.components.MenuTopBarSettingsIcon
 import erl.bilico.ui.components.MenuViewAllIcon
 import erl.bilico.ui.components.SectionTitle
@@ -442,8 +435,17 @@ internal fun MeLandscapeDetailTopBar(
                 1f
             }
         }
-        val moreExtraItems = remember(currentSection, nav, onOpenCustomize) {
+        val moreExtraItems = remember(focusedSection, currentSection, nav, onClearFocus, onOpenCustomize) {
             buildList {
+                if (focusedSection != null) {
+                    add(
+                        CouiMenuItem(
+                            label = "默认展开",
+                            icon = menuIcon(MenuDefaultExpandIcon),
+                            onClick = onClearFocus,
+                        ),
+                    )
+                }
                 if (currentSection != null) {
                     add(
                         CouiMenuItem(
@@ -513,14 +515,6 @@ internal fun MeLandscapeDetailTopBar(
                         overflow = TextOverflow.Ellipsis,
                         softWrap = false,
                     )
-                }
-
-                AnimatedVisibility(
-                    visible = focusedSection != null,
-                    enter = fadeIn(tween(200, easing = COUIMoveEase)),
-                    exit = fadeOut(tween(140, easing = COUIMoveEase)),
-                ) {
-                    MePillButton(text = "默认展开", onClick = onClearFocus)
                 }
 
                 MeTopBarMoreButton(
@@ -733,39 +727,6 @@ private fun EmptyCard(text: String) {
     Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(16.dp)) {
         Text(text = text, fontSize = 13.sp, color = COUITheme.colorScheme.onSurfaceSecondary)
     }
-}
-
-@Composable
-private fun MePillButton(text: String, onClick: () -> Unit) {
-    val scheme = COUITheme.colorScheme
-    val interactionSource = remember { MutableInteractionSource() }
-    val pressed by interactionSource.collectIsPressedAsState()
-    val pressScale by animateFloatAsState(
-        targetValue = if (pressed) 0.95f else 1f,
-        animationSpec = spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow),
-        label = "me_pill_press_scale",
-    )
-    Text(
-        text = text,
-        fontSize = 12.sp,
-        fontWeight = FontWeight.Medium,
-        color = scheme.primary,
-        maxLines = 1,
-        softWrap = false,
-        modifier = Modifier
-            .graphicsLayer {
-                scaleX = pressScale
-                scaleY = pressScale
-            }
-            .clip(SquircleShape(14.dp))
-            .background(scheme.primary.copy(alpha = if (pressed) 0.18f else 0.12f))
-            .clickable(
-                interactionSource = interactionSource,
-                indication = null,
-                onClick = onClick,
-            )
-            .padding(horizontal = 10.dp, vertical = 5.dp),
-    )
 }
 
 @Composable

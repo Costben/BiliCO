@@ -410,3 +410,14 @@ internal val MenuViewAllIcon: ImageVector by lazy {
         ),
     )
 }
+
+/** 默认展开：上下双层卡片叠排（回到多区块默认展开视图）。 */
+internal val MenuDefaultExpandIcon: ImageVector by lazy {
+    cos17MenuIcon(
+        name = "MenuDefaultExpand",
+        strokePaths = listOf(
+            "M6.4,4.0H17.6C19.4,4.0 20.2,4.8 20.2,6.6V8.6C20.2,10.4 19.4,11.2 17.6,11.2H6.4C4.6,11.2 3.8,10.4 3.8,8.6V6.6C3.8,4.8 4.6,4.0 6.4,4.0Z",
+            "M6.4,13.6H17.6C19.4,13.6 20.2,14.4 20.2,16.2V17.4C20.2,19.2 19.4,20.0 17.6,20.0H6.4C4.6,20.0 3.8,19.2 3.8,17.4V16.2C3.8,14.4 4.6,13.6 6.4,13.6Z",
+        ),
+    )
+}
