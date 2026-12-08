@@ -50,6 +50,8 @@ import erl.bilico.data.settings.SettingsKeys.KEY_GESTURE_VOL_BRIGHT
 import erl.bilico.data.settings.SettingsKeys.KEY_IN_APP_BACKGROUND_PLAY
 import erl.bilico.data.settings.SettingsKeys.KEY_IN_APP_UPDATE
 import erl.bilico.data.settings.SettingsKeys.KEY_LANDSCAPE_AUTO_FULLSCREEN
+import erl.bilico.data.settings.SettingsKeys.KEY_LANDSCAPE_SPLIT_LAYOUT
+import erl.bilico.data.settings.SettingsKeys.KEY_PORTRAIT_VIDEO_SPLIT_LAYOUT
 import erl.bilico.data.settings.SettingsKeys.KEY_LOCKED_SPEED
 import erl.bilico.data.settings.SettingsKeys.KEY_LONG_PRESS_SPEED
 import erl.bilico.data.settings.SettingsKeys.KEY_ME_LANDSCAPE_SECTIONS
@@ -185,6 +187,29 @@ class SettingsRepository(
         KeyValueStore(context, "bilico").getBoolean(KEY_LANDSCAPE_AUTO_FULLSCREEN.name, false),
     )
     val landscapeAutoFullscreen: StateFlow<Boolean> = _landscapeAutoFullscreen.asStateFlow()
+
+    /** 横屏非全屏视频详情页的左右分栏排布方式（方案 A / 方案 B / 经典版）。 */
+    private val _landscapeSplitLayout = MutableStateFlow(
+        LandscapeSplitLayout.fromCode(
+            KeyValueStore(context, "bilico").getInt(
+                KEY_LANDSCAPE_SPLIT_LAYOUT.name,
+                LandscapeSplitLayout.LEFT_INFO_RIGHT_COMMENT.code,
+            ),
+        ),
+    )
+    val landscapeSplitLayout: StateFlow<LandscapeSplitLayout> = _landscapeSplitLayout.asStateFlow()
+
+    /** 横屏下播放竖屏视频时的左右分栏排布方式（默认左视频右详情）。 */
+    private val _portraitVideoSplitLayout = MutableStateFlow(
+        LandscapeSplitLayout.fromCode(
+            KeyValueStore(context, "bilico").getInt(
+                KEY_PORTRAIT_VIDEO_SPLIT_LAYOUT.name,
+                LandscapeSplitLayout.LEFT_PLAYER_RIGHT_DETAIL.code,
+            ),
+            default = LandscapeSplitLayout.LEFT_PLAYER_RIGHT_DETAIL,
+        ),
+    )
+    val portraitVideoSplitLayout: StateFlow<LandscapeSplitLayout> = _portraitVideoSplitLayout.asStateFlow()
 
     /** 折叠屏模式：外屏保持竖屏，展开后允许横屏并使用独立的折叠屏列数。 */
     private val _foldableMode = MutableStateFlow(
@@ -398,9 +423,18 @@ class SettingsRepository(
         _blurEffectsEnabled.value = blurEnabledValue
         val allowLandscapeValue = prefs[KEY_ALLOW_LANDSCAPE] ?: false
         val landscapeAutoFsValue = prefs[KEY_LANDSCAPE_AUTO_FULLSCREEN] ?: false
+        val landscapeSplitLayoutValue = LandscapeSplitLayout.fromCode(
+            prefs[KEY_LANDSCAPE_SPLIT_LAYOUT] ?: LandscapeSplitLayout.LEFT_INFO_RIGHT_COMMENT.code,
+        )
+        val portraitVideoSplitLayoutValue = LandscapeSplitLayout.fromCode(
+            prefs[KEY_PORTRAIT_VIDEO_SPLIT_LAYOUT] ?: LandscapeSplitLayout.LEFT_PLAYER_RIGHT_DETAIL.code,
+            default = LandscapeSplitLayout.LEFT_PLAYER_RIGHT_DETAIL,
+        )
         val foldableModeValue = prefs[KEY_FOLDABLE_MODE] ?: false
         _allowLandscape.value = allowLandscapeValue
         _landscapeAutoFullscreen.value = landscapeAutoFsValue
+        _landscapeSplitLayout.value = landscapeSplitLayoutValue
+        _portraitVideoSplitLayout.value = portraitVideoSplitLayoutValue
         _foldableMode.value = foldableModeValue
         _statusBarPill.value = StatusBarPillSettings(
             widthDp = prefs[KEY_STATUS_BAR_PILL_WIDTH] ?: StatusBarPillSettings.DEFAULT_WIDTH_DP,
@@ -412,6 +446,8 @@ class SettingsRepository(
         val kv = KeyValueStore(context, "bilico")
         kv.putBoolean(KEY_ALLOW_LANDSCAPE.name, allowLandscapeValue)
         kv.putBoolean(KEY_LANDSCAPE_AUTO_FULLSCREEN.name, landscapeAutoFsValue)
+        kv.putInt(KEY_LANDSCAPE_SPLIT_LAYOUT.name, landscapeSplitLayoutValue.code)
+        kv.putInt(KEY_PORTRAIT_VIDEO_SPLIT_LAYOUT.name, portraitVideoSplitLayoutValue.code)
         kv.putBoolean(KEY_FOLDABLE_MODE.name, foldableModeValue)
         kv.putBoolean(KEY_BLUR_EFFECTS_ENABLED.name, blurEnabledValue)
         _accentColor.value = normalizeAccentColor(prefs[KEY_ACCENT_COLOR] ?: 0)
@@ -862,6 +898,20 @@ class SettingsRepository(
         _landscapeAutoFullscreen.value = enabled
         KeyValueStore(context, "bilico").putBoolean(KEY_LANDSCAPE_AUTO_FULLSCREEN.name, enabled)
         scope.launch { context.biliDataStore.edit { it[KEY_LANDSCAPE_AUTO_FULLSCREEN] = enabled } }
+    }
+
+    fun setLandscapeSplitLayout(layout: LandscapeSplitLayout) {
+        if (layout == _landscapeSplitLayout.value) return
+        _landscapeSplitLayout.value = layout
+        KeyValueStore(context, "bilico").putInt(KEY_LANDSCAPE_SPLIT_LAYOUT.name, layout.code)
+        scope.launch { context.biliDataStore.edit { it[KEY_LANDSCAPE_SPLIT_LAYOUT] = layout.code } }
+    }
+
+    fun setPortraitVideoSplitLayout(layout: LandscapeSplitLayout) {
+        if (layout == _portraitVideoSplitLayout.value) return
+        _portraitVideoSplitLayout.value = layout
+        KeyValueStore(context, "bilico").putInt(KEY_PORTRAIT_VIDEO_SPLIT_LAYOUT.name, layout.code)
+        scope.launch { context.biliDataStore.edit { it[KEY_PORTRAIT_VIDEO_SPLIT_LAYOUT] = layout.code } }
     }
 
     fun setFoldableMode(enabled: Boolean) {

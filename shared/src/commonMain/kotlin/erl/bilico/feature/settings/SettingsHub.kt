@@ -59,6 +59,7 @@ internal fun rememberSettingsHub(
     val blurEffectsEnabled by container.settings.blurEffectsEnabled.collectAsStateWithLifecycle()
     val allowLandscape by container.settings.allowLandscape.collectAsStateWithLifecycle()
     val landscapeAutoFullscreen by container.settings.landscapeAutoFullscreen.collectAsStateWithLifecycle()
+    val landscapeSplitLayout by container.settings.landscapeSplitLayout.collectAsStateWithLifecycle()
     val foldableMode by container.settings.foldableMode.collectAsStateWithLifecycle()
     val accentColor by container.settings.accentColor.collectAsStateWithLifecycle()
     val accentHyperlink by container.settings.accentHyperlink.collectAsStateWithLifecycle()
@@ -148,6 +149,7 @@ internal fun rememberSettingsHub(
                 blurEffectsEnabled = blurEffectsEnabled,
                 allowLandscape = allowLandscape,
                 landscapeAutoFullscreen = landscapeAutoFullscreen,
+                landscapeSplitLayout = landscapeSplitLayout,
                 foldableMode = foldableMode,
                 accentColor = accentColor,
                 accentHyperlink = accentHyperlink,

@@ -18,16 +18,25 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import io.github.suqi8.coui.kmp.squircle.SquircleShape
 import androidx.compose.runtime.LaunchedEffect
@@ -63,6 +72,7 @@ import erl.bilico.ui.components.CoinOutlineIcon
 import erl.bilico.ui.components.DanmakuStatIcon
 import erl.bilico.ui.components.DownloadFilledIcon
 import erl.bilico.ui.components.DownloadOutlineIcon
+import erl.bilico.ui.components.EmptyState
 import erl.bilico.ui.components.ErrorState
 import erl.bilico.ui.components.ExpandableSectionHeader
 import erl.bilico.ui.components.LoadingState
@@ -232,12 +242,6 @@ private fun InfoContent(
     val visibleRelated = remember(related, blocks) {
         related.filter { blocks.shouldShowFeedVideo(it, isRelated = true) }
     }
-    val desc = detail.desc.trim()
-    // 收起时把换行压成空格：简介里的空行会让省略号单独占一行，白吃一行高度。
-    val descPreview = remember(desc) { desc.replace(Regex("\\s*\\n+\\s*"), " ").trim() }
-    val accent = COUITheme.colorScheme.primary
-    val descStyle = COUITheme.textStyles.body2
-    val measurer = rememberTextMeasurer()
 
     BindScrollToTop(listState)
 
@@ -266,76 +270,16 @@ private fun InfoContent(
         }
 
         item(key = "intro") {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(SquircleShape(10.dp))
-                    .clickable { expanded = !expanded }
-                    .animateContentSize(),
-            ) {
-                VideoTitleRow(
-                    detail = detail,
-                    expanded = expanded,
-                    promotedBadge = promotedBadge,
-                )
-
-                Spacer(Modifier.height(8.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    StatLabel(COUIIcons.Play, Formatters.formatStat(detail.view))
-                    Spacer(Modifier.width(10.dp))
-                    StatLabel(DanmakuStatIcon, Formatters.formatStat(detail.danmaku))
-                    Spacer(Modifier.width(10.dp))
-                    Text(
-                        text = Formatters.formatDateTime(detail.pubdate),
-                        style = COUITheme.textStyles.footnote2,
-                        color = COUITheme.colorScheme.onSurfaceSecondary,
-                        maxLines = 1,
-                    )
-                }
-
-                if (detail.bvid.isNotBlank()) {
-                    Spacer(Modifier.height(6.dp))
-                    VideoBvidRow(bvid = detail.bvid, sponsorLabel = sponsorLabel)
-                }
-
-                if (desc.isNotEmpty()) {
-                    Spacer(Modifier.height(8.dp))
-                    BoxWithConstraints(Modifier.fillMaxWidth()) {
-                        // 留一点右侧余量，免得「…展开」正好顶到边缘。
-                        val textWidthPx = with(density) {
-                            (maxWidth - DESC_ICON_SIZE - DESC_ICON_GAP - DESC_END_RESERVE).roundToPx()
-                        }
-                        val collapsedPrefix = remember(descPreview, accent, textWidthPx) {
-                            collapsedDescPrefix(measurer, descPreview, descStyle, accent, textWidthPx)
-                        }
-                        val showFullDesc = expanded || collapsedPrefix == null
-                        Row {
-                            Icon(
-                                imageVector = COUIIcons.Info,
-                                contentDescription = null,
-                                modifier = Modifier
-                                    .padding(top = 2.dp)
-                                    .size(DESC_ICON_SIZE),
-                                tint = COUITheme.colorScheme.onSurfaceSecondary,
-                            )
-                            Spacer(Modifier.width(DESC_ICON_GAP))
-                            RichCommentText(
-                                content = if (showFullDesc) desc else collapsedPrefix.orEmpty(),
-                                emotes = emptyMap(),
-                                mentions = detail.descMentions,
-                                selectable = showFullDesc,
-                                style = descStyle,
-                                color = COUITheme.colorScheme.onSurfaceSecondary,
-                                prefixColor = hyperlinkColor(),
-                                suffixText = if (showFullDesc) null else "展开",
-                                suffixColor = accent,
-                                maxLines = if (showFullDesc) Int.MAX_VALUE else DESC_COLLAPSED_LINES,
-                                onOpenUser = onOpenUser,
-                            )
-                        }
-                    }
-                }
-            }
+            VideoIntroBlock(
+                detail = detail,
+                expanded = expanded,
+                onToggleExpanded = { expanded = !expanded },
+                promotedBadge = promotedBadge,
+                sponsorLabel = sponsorLabel,
+                onOpenUser = onOpenUser,
+                descCollapsedLines = DESC_COLLAPSED_LINES,
+                showBvidRow = true,
+            )
         }
 
         if (detail.tags.isNotEmpty()) {
@@ -343,145 +287,534 @@ private fun InfoContent(
         }
 
         item(key = "actions") {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+            VideoActionsRow(
+                detail = detail,
+                liked = liked,
+                disliked = disliked,
+                coined = coined,
+                favorited = favorited,
+                showDislike = showDislike,
+                downloaded = downloaded,
+                onLike = onLike,
+                onTriple = onTriple,
+                onDislike = onDislike,
+                onCoin = onCoin,
+                onFavorite = onFavorite,
+                onWatchLater = onWatchLater,
+                onDownload = onDownload,
+                onShare = onShare,
+            )
+        }
+
+        videoSelectionsAndRelatedItems(
+            detail = detail,
+            selectedCid = selectedCid,
+            chapters = chapters,
+            positionMsProvider = positionMsProvider,
+            onSelectChapter = onSelectChapter,
+            onOpenChapters = onOpenChapters,
+            collectionExpanded = collectionExpanded,
+            onCollectionExpandedChange = { collectionExpanded = it },
+            partsExpanded = partsExpanded,
+            onPartsExpandedChange = { partsExpanded = it },
+            onSelectEpisode = onSelectEpisode,
+            onSelectPart = onSelectPart,
+            visibleRelated = visibleRelated,
+            container = container,
+            onOpenVideo = onOpenVideo,
+            showTopDivider = true,
+        )
+    }
+}
+
+/** 方案 B 左侧视频下方的固定核心摘要：UP 主、标题与折叠简介、以及底部卡片化操作栏。 */
+@Composable
+internal fun VideoSplitSummaryPanel(
+    detail: VideoDetail?,
+    isLoading: Boolean,
+    error: String?,
+    onRetry: () -> Unit,
+    onOpenUser: (Long) -> Unit,
+    liked: Boolean,
+    disliked: Boolean,
+    coined: Int,
+    favorited: Boolean,
+    following: Boolean,
+    upFollowers: Long?,
+    upOfficialType: Int = -1,
+    upOfficialDesc: String = "",
+    onLike: () -> Unit,
+    onTriple: (() -> Unit)? = null,
+    onDislike: () -> Unit,
+    showDislike: Boolean = true,
+    onCoin: () -> Unit,
+    onFavorite: () -> Unit,
+    onWatchLater: () -> Unit,
+    onFollow: () -> Unit,
+    onShare: () -> Unit,
+    onDownload: (() -> Unit)? = null,
+    downloaded: Boolean = false,
+    bottomInset: Dp = 0.dp,
+    onTagClick: (String) -> Unit = {},
+    sponsorLabel: String? = null,
+    promotedBadge: Boolean = false,
+    modifier: Modifier = Modifier,
+) {
+    when {
+        detail == null && isLoading -> LoadingState(modifier.padding(bottom = bottomInset))
+
+        detail == null -> ErrorState(
+            message = error ?: "视频加载失败",
+            modifier = modifier.padding(bottom = bottomInset),
+            onRetry = onRetry,
+        )
+
+        else -> {
+            var expanded by rememberSaveable(detail.bvid) { mutableStateOf(false) }
+            val density = LocalDensity.current
+            val avatarPx = with(density) { 40.dp.roundToPx() }
+            BoxWithConstraints(
+                modifier = modifier
+                    .fillMaxSize()
+                    .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Start)),
             ) {
-                VideoAction(
-                    icon = if (liked) LikeFilledIcon else LikeOutlineIcon,
-                    label = if (liked) "取消点赞" else "点赞",
-                    text = Formatters.formatStat(detail.like),
-                    active = liked,
-                    onClick = onLike,
-                    onLongClick = onTriple,
-                    modifier = Modifier.weight(1f),
-                )
-                if (showDislike) {
-                    VideoAction(
-                        icon = if (disliked) DislikeFilledIcon else DislikeOutlineIcon,
-                        label = if (disliked) "取消点踩" else "点踩",
-                        text = "点踩",
-                        active = disliked,
-                        onClick = onDislike,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-                VideoAction(
-                    icon = if (coined > 0) CoinFilledIcon else CoinOutlineIcon,
-                    label = if (coined > 0) "已投币" else "投币",
-                    text = Formatters.formatStat(detail.coin),
-                    active = coined > 0,
-                    onClick = onCoin,
-                    modifier = Modifier.weight(1f),
-                )
-                VideoAction(
-                    icon = if (favorited) StarFilledIcon else StarOutlineIcon,
-                    label = if (favorited) "取消收藏" else "收藏",
-                    text = Formatters.formatStat(detail.favorite),
-                    active = favorited,
-                    onClick = onFavorite,
-                    modifier = Modifier.weight(1f),
-                )
-                VideoAction(
-                    icon = WatchLaterOutlineIcon,
-                    label = "稍后再看",
-                    text = "再看",
-                    active = false,
-                    onClick = onWatchLater,
-                    modifier = Modifier.weight(1f),
-                )
-                if (onDownload != null) {
-                    VideoAction(
-                        icon = if (downloaded) DownloadFilledIcon else DownloadOutlineIcon,
-                        label = "离线缓存",
-                        text = if (downloaded) "已缓存" else "缓存",
-                        active = downloaded,
-                        onClick = onDownload,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-                VideoAction(
-                    icon = ShareOutlineIcon,
-                    label = "分享",
-                    text = "分享",
-                    active = false,
-                    onClick = onShare,
-                    modifier = Modifier.weight(1f),
-                )
-            }
-        }
+                val compactHeight = maxHeight < 180.dp
+                val topPad = if (compactHeight) 10.dp else 16.dp
+                val bottomPad = (if (compactHeight) 10.dp else 16.dp) + bottomInset
+                val minContentHeight = (maxHeight - topPad - bottomPad).coerceAtLeast(0.dp)
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(start = 16.dp, top = topPad, end = 16.dp, bottom = bottomPad),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = minContentHeight),
+                        verticalArrangement = Arrangement.spacedBy(if (compactHeight) 6.dp else 10.dp),
+                    ) {
+                        UpRow(
+                            detail = detail,
+                            followers = upFollowers,
+                            officialType = upOfficialType,
+                            officialDesc = upOfficialDesc,
+                            following = following,
+                            avatarPx = avatarPx,
+                            onOpenUser = onOpenUser,
+                            onFollow = onFollow,
+                        )
 
-        if (chapters.isNotEmpty()) {
-            item(key = "chapters-section") {
-                VideoChaptersSection(
-                    chapters = chapters,
-                    positionMs = positionMsProvider,
-                    onSelectChapter = onSelectChapter,
-                    onOpenAll = onOpenChapters,
-                )
-            }
-        }
+                        VideoIntroBlock(
+                            detail = detail,
+                            expanded = expanded,
+                            onToggleExpanded = { expanded = !expanded },
+                            promotedBadge = promotedBadge,
+                            sponsorLabel = sponsorLabel,
+                            onOpenUser = onOpenUser,
+                            descCollapsedLines = if (compactHeight) 1 else DESC_COLLAPSED_LINES,
+                            showBvidRow = !compactHeight || expanded,
+                        )
 
-        val collection = detail.collection
-        if (collection != null && collection.episodes.size > 1) {
-            item(key = "collection-section") {
-                val selectedEpisodeIndex = remember(collection.episodes, detail.bvid, selectedCid) {
-                    collection.episodes.indexOfFirst { ep ->
-                        ep.bvid == detail.bvid && (ep.cid <= 0L || ep.cid == selectedCid)
+                        if (detail.tags.isNotEmpty()) {
+                            VideoTagChips(detail.tags, onTagClick = onTagClick)
+                        }
+
+                        Spacer(Modifier.weight(1f))
+
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(SquircleShape(16.dp))
+                                .background(COUITheme.colorScheme.surfaceContainer)
+                                .padding(horizontal = 6.dp, vertical = if (compactHeight) 4.dp else 6.dp),
+                        ) {
+                            VideoActionsRow(
+                                detail = detail,
+                                liked = liked,
+                                disliked = disliked,
+                                coined = coined,
+                                favorited = favorited,
+                                showDislike = showDislike,
+                                downloaded = downloaded,
+                                onLike = onLike,
+                                onTriple = onTriple,
+                                onDislike = onDislike,
+                                onCoin = onCoin,
+                                onFavorite = onFavorite,
+                                onWatchLater = onWatchLater,
+                                onDownload = onDownload,
+                                onShare = onShare,
+                            )
+                        }
                     }
                 }
-                ExpandableSelectionCard(
-                    resetKey = detail.bvid,
-                    title = "${collection.title.ifBlank { "合集" }}（${collection.episodes.size}）",
-                    count = collection.episodes.size,
-                    expanded = collectionExpanded,
-                    onExpandedChange = { collectionExpanded = it },
-                    selectedIndex = selectedEpisodeIndex,
-                    itemKey = { index ->
-                        val ep = collection.episodes[index]
-                        "${ep.bvid}-${ep.cid}-$index"
-                    },
-                ) { index ->
-                    val episode = collection.episodes[index]
-                    CollectionRow(
-                        index = index + 1,
-                        episode = episode,
-                        selected = index == selectedEpisodeIndex,
-                        onClick = { onSelectEpisode(episode) },
+            }
+        }
+    }
+}
+
+/** 方案 B 右侧「选集 / 推荐」页签：章节、合集、分P 与相关推荐视频。 */
+@Composable
+internal fun VideoRecommendTab(
+    detail: VideoDetail?,
+    isLoading: Boolean,
+    error: String?,
+    selectedCid: Long,
+    onRetry: () -> Unit,
+    onSelectPart: (Int) -> Unit,
+    onSelectEpisode: (VideoEpisode) -> Unit,
+    onOpenVideo: (String) -> Unit,
+    related: List<FeedVideo>,
+    container: AppContainer,
+    listState: LazyListState = rememberLazyListState(),
+    topInset: Dp = 0.dp,
+    bottomInset: Dp = 0.dp,
+    chapters: List<VideoChapter> = emptyList(),
+    positionMsProvider: () -> Long = { 0L },
+    onSelectChapter: (VideoChapter) -> Unit = {},
+    onOpenChapters: () -> Unit = {},
+    modifier: Modifier = Modifier,
+) {
+    when {
+        detail == null && isLoading -> LoadingState(modifier.padding(top = topInset, bottom = bottomInset))
+
+        detail == null -> ErrorState(
+            message = error ?: "视频加载失败",
+            modifier = modifier.padding(top = topInset, bottom = bottomInset),
+            onRetry = onRetry,
+        )
+
+        else -> {
+            var collectionExpanded by rememberSaveable(detail.bvid) { mutableStateOf(false) }
+            var partsExpanded by rememberSaveable(detail.bvid) { mutableStateOf(false) }
+            val blocks by container.blocks.snapshot.collectAsState()
+            val visibleRelated = remember(related, blocks) {
+                related.filter { blocks.shouldShowFeedVideo(it, isRelated = true) }
+            }
+            val hasCollection = detail.collection != null && detail.collection.episodes.size > 1
+            val hasParts = detail.pages.size > 1
+            val hasTopBlocks = chapters.isNotEmpty() || hasCollection || hasParts
+            val hasAnyContent = hasTopBlocks || visibleRelated.isNotEmpty()
+
+            if (!hasAnyContent) {
+                EmptyState(
+                    text = "暂无推荐或选集",
+                    modifier = modifier.padding(top = topInset, bottom = bottomInset),
+                )
+            } else {
+                BindScrollToTop(listState)
+                LazyColumn(
+                    state = listState,
+                    modifier = modifier.scrollEndHaptic(),
+                    contentPadding = PaddingValues(
+                        start = 16.dp,
+                        top = topInset,
+                        end = 16.dp,
+                        bottom = 12.dp + bottomInset,
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    videoSelectionsAndRelatedItems(
+                        detail = detail,
+                        selectedCid = selectedCid,
+                        chapters = chapters,
+                        positionMsProvider = positionMsProvider,
+                        onSelectChapter = onSelectChapter,
+                        onOpenChapters = onOpenChapters,
+                        collectionExpanded = collectionExpanded,
+                        onCollectionExpandedChange = { collectionExpanded = it },
+                        partsExpanded = partsExpanded,
+                        onPartsExpandedChange = { partsExpanded = it },
+                        onSelectEpisode = onSelectEpisode,
+                        onSelectPart = onSelectPart,
+                        visibleRelated = visibleRelated,
+                        container = container,
+                        onOpenVideo = onOpenVideo,
+                        showTopDivider = hasTopBlocks,
                     )
                 }
             }
         }
+    }
+}
 
-        if (detail.pages.size > 1) {
-            item(key = "parts-section") {
-                val selectedPartIndex = remember(detail.pages, selectedCid) {
-                    detail.pages.indexOfFirst { it.cid == selectedCid }
+@Composable
+private fun VideoIntroBlock(
+    detail: VideoDetail,
+    expanded: Boolean,
+    onToggleExpanded: () -> Unit,
+    promotedBadge: Boolean,
+    sponsorLabel: String?,
+    onOpenUser: (Long) -> Unit,
+    descCollapsedLines: Int,
+    showBvidRow: Boolean,
+) {
+    val density = LocalDensity.current
+    val desc = detail.desc.trim()
+    // 收起时把换行压成空格：简介里的空行会让省略号单独占一行，白吃一行高度。
+    val descPreview = remember(desc) { desc.replace(Regex("\\s*\\n+\\s*"), " ").trim() }
+    val accent = COUITheme.colorScheme.primary
+    val descStyle = COUITheme.textStyles.body2
+    val measurer = rememberTextMeasurer()
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(SquircleShape(10.dp))
+            .clickable(onClick = onToggleExpanded)
+            .animateContentSize(),
+    ) {
+        VideoTitleRow(
+            detail = detail,
+            expanded = expanded,
+            promotedBadge = promotedBadge,
+        )
+
+        Spacer(Modifier.height(6.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            StatLabel(COUIIcons.Play, Formatters.formatStat(detail.view))
+            Spacer(Modifier.width(10.dp))
+            StatLabel(DanmakuStatIcon, Formatters.formatStat(detail.danmaku))
+            Spacer(Modifier.width(10.dp))
+            Text(
+                text = Formatters.formatDateTime(detail.pubdate),
+                style = COUITheme.textStyles.footnote2,
+                color = COUITheme.colorScheme.onSurfaceSecondary,
+                maxLines = 1,
+            )
+        }
+
+        if (showBvidRow && detail.bvid.isNotBlank()) {
+            Spacer(Modifier.height(6.dp))
+            VideoBvidRow(bvid = detail.bvid, sponsorLabel = sponsorLabel)
+        }
+
+        if (desc.isNotEmpty()) {
+            Spacer(Modifier.height(6.dp))
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                // 留一点右侧余量，免得「…展开」正好顶到边缘。
+                val textWidthPx = with(density) {
+                    (maxWidth - DESC_ICON_SIZE - DESC_ICON_GAP - DESC_END_RESERVE).roundToPx()
                 }
-                ExpandableSelectionCard(
-                    resetKey = detail.bvid,
-                    title = "分P（${detail.pages.size}）",
-                    count = detail.pages.size,
-                    expanded = partsExpanded,
-                    onExpandedChange = { partsExpanded = it },
-                    selectedIndex = selectedPartIndex,
-                    itemKey = { index -> "${detail.pages[index].cid}-$index" },
-                ) { index ->
-                    PartRow(
-                        part = detail.pages[index],
-                        selected = index == selectedPartIndex,
-                        onClick = { onSelectPart(index) },
+                val collapsedPrefix = remember(descPreview, accent, textWidthPx, descCollapsedLines) {
+                    collapsedDescPrefix(
+                        measurer = measurer,
+                        preview = descPreview,
+                        style = descStyle,
+                        accent = accent,
+                        widthPx = textWidthPx,
+                        maxLines = descCollapsedLines,
+                    )
+                }
+                val showFullDesc = expanded || collapsedPrefix == null
+                Row {
+                    Icon(
+                        imageVector = COUIIcons.Info,
+                        contentDescription = null,
+                        modifier = Modifier
+                            .padding(top = 2.dp)
+                            .size(DESC_ICON_SIZE),
+                        tint = COUITheme.colorScheme.onSurfaceSecondary,
+                    )
+                    Spacer(Modifier.width(DESC_ICON_GAP))
+                    RichCommentText(
+                        content = if (showFullDesc) desc else collapsedPrefix.orEmpty(),
+                        emotes = emptyMap(),
+                        mentions = detail.descMentions,
+                        selectable = showFullDesc,
+                        style = descStyle,
+                        color = COUITheme.colorScheme.onSurfaceSecondary,
+                        prefixColor = hyperlinkColor(),
+                        suffixText = if (showFullDesc) null else "展开",
+                        suffixColor = accent,
+                        maxLines = if (showFullDesc) Int.MAX_VALUE else descCollapsedLines,
+                        onOpenUser = onOpenUser,
                     )
                 }
             }
         }
+    }
+}
 
+@Composable
+private fun VideoActionsRow(
+    detail: VideoDetail,
+    liked: Boolean,
+    disliked: Boolean,
+    coined: Int,
+    favorited: Boolean,
+    showDislike: Boolean,
+    downloaded: Boolean,
+    onLike: () -> Unit,
+    onTriple: (() -> Unit)?,
+    onDislike: () -> Unit,
+    onCoin: () -> Unit,
+    onFavorite: () -> Unit,
+    onWatchLater: () -> Unit,
+    onDownload: (() -> Unit)?,
+    onShare: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        VideoAction(
+            icon = if (liked) LikeFilledIcon else LikeOutlineIcon,
+            label = if (liked) "取消点赞" else "点赞",
+            text = Formatters.formatStat(detail.like),
+            active = liked,
+            onClick = onLike,
+            onLongClick = onTriple,
+            modifier = Modifier.weight(1f),
+        )
+        if (showDislike) {
+            VideoAction(
+                icon = if (disliked) DislikeFilledIcon else DislikeOutlineIcon,
+                label = if (disliked) "取消点踩" else "点踩",
+                text = "点踩",
+                active = disliked,
+                onClick = onDislike,
+                modifier = Modifier.weight(1f),
+            )
+        }
+        VideoAction(
+            icon = if (coined > 0) CoinFilledIcon else CoinOutlineIcon,
+            label = if (coined > 0) "已投币" else "投币",
+            text = Formatters.formatStat(detail.coin),
+            active = coined > 0,
+            onClick = onCoin,
+            modifier = Modifier.weight(1f),
+        )
+        VideoAction(
+            icon = if (favorited) StarFilledIcon else StarOutlineIcon,
+            label = if (favorited) "取消收藏" else "收藏",
+            text = Formatters.formatStat(detail.favorite),
+            active = favorited,
+            onClick = onFavorite,
+            modifier = Modifier.weight(1f),
+        )
+        VideoAction(
+            icon = WatchLaterOutlineIcon,
+            label = "稍后再看",
+            text = "再看",
+            active = false,
+            onClick = onWatchLater,
+            modifier = Modifier.weight(1f),
+        )
+        if (onDownload != null) {
+            VideoAction(
+                icon = if (downloaded) DownloadFilledIcon else DownloadOutlineIcon,
+                label = "离线缓存",
+                text = if (downloaded) "已缓存" else "缓存",
+                active = downloaded,
+                onClick = onDownload,
+                modifier = Modifier.weight(1f),
+            )
+        }
+        VideoAction(
+            icon = ShareOutlineIcon,
+            label = "分享",
+            text = "分享",
+            active = false,
+            onClick = onShare,
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+private fun LazyListScope.videoSelectionsAndRelatedItems(
+    detail: VideoDetail,
+    selectedCid: Long,
+    chapters: List<VideoChapter>,
+    positionMsProvider: () -> Long,
+    onSelectChapter: (VideoChapter) -> Unit,
+    onOpenChapters: () -> Unit,
+    collectionExpanded: Boolean,
+    onCollectionExpandedChange: (Boolean) -> Unit,
+    partsExpanded: Boolean,
+    onPartsExpandedChange: (Boolean) -> Unit,
+    onSelectEpisode: (VideoEpisode) -> Unit,
+    onSelectPart: (Int) -> Unit,
+    visibleRelated: List<FeedVideo>,
+    container: AppContainer,
+    onOpenVideo: (String) -> Unit,
+    showTopDivider: Boolean,
+) {
+    if (chapters.isNotEmpty()) {
+        item(key = "chapters-section") {
+            VideoChaptersSection(
+                chapters = chapters,
+                positionMs = positionMsProvider,
+                onSelectChapter = onSelectChapter,
+                onOpenAll = onOpenChapters,
+            )
+        }
+    }
+
+    val collection = detail.collection
+    if (collection != null && collection.episodes.size > 1) {
+        item(key = "collection-section") {
+            val selectedEpisodeIndex = remember(collection.episodes, detail.bvid, selectedCid) {
+                collection.episodes.indexOfFirst { ep ->
+                    ep.bvid == detail.bvid && (ep.cid <= 0L || ep.cid == selectedCid)
+                }
+            }
+            ExpandableSelectionCard(
+                resetKey = detail.bvid,
+                title = "${collection.title.ifBlank { "合集" }}（${collection.episodes.size}）",
+                count = collection.episodes.size,
+                expanded = collectionExpanded,
+                onExpandedChange = onCollectionExpandedChange,
+                selectedIndex = selectedEpisodeIndex,
+                itemKey = { index ->
+                    val ep = collection.episodes[index]
+                    "${ep.bvid}-${ep.cid}-$index"
+                },
+            ) { index ->
+                val episode = collection.episodes[index]
+                CollectionRow(
+                    index = index + 1,
+                    episode = episode,
+                    selected = index == selectedEpisodeIndex,
+                    onClick = { onSelectEpisode(episode) },
+                )
+            }
+        }
+    }
+
+    if (detail.pages.size > 1) {
+        item(key = "parts-section") {
+            val selectedPartIndex = remember(detail.pages, selectedCid) {
+                detail.pages.indexOfFirst { it.cid == selectedCid }
+            }
+            ExpandableSelectionCard(
+                resetKey = detail.bvid,
+                title = "分P（${detail.pages.size}）",
+                count = detail.pages.size,
+                expanded = partsExpanded,
+                onExpandedChange = onPartsExpandedChange,
+                selectedIndex = selectedPartIndex,
+                itemKey = { index -> "${detail.pages[index].cid}-$index" },
+            ) { index ->
+                PartRow(
+                    part = detail.pages[index],
+                    selected = index == selectedPartIndex,
+                    onClick = { onSelectPart(index) },
+                )
+            }
+        }
+    }
+
+    if (showTopDivider && visibleRelated.isNotEmpty()) {
         item(key = "divider") {
             HorizontalDivider(color = COUITheme.colorScheme.dividerLine)
         }
+    }
 
-        if (visibleRelated.isNotEmpty()) {
+    if (visibleRelated.isNotEmpty()) {
+        if (showTopDivider) {
             item(key = "related-title") {
                 Text(
                     text = "其他推荐视频",
@@ -489,13 +822,13 @@ private fun InfoContent(
                     fontWeight = FontWeight.Medium,
                 )
             }
-            items(visibleRelated, key = { "related-${it.bvid}" }) { video ->
-                RelatedVideoRow(
-                    video = video,
-                    onWatchLater = rememberWatchLaterAction(container, video),
-                    onOpen = { onOpenVideo(video.bvid) },
-                )
-            }
+        }
+        items(visibleRelated, key = { "related-${it.bvid}" }) { video ->
+            RelatedVideoRow(
+                video = video,
+                onWatchLater = rememberWatchLaterAction(container, video),
+                onOpen = { onOpenVideo(video.bvid) },
+            )
         }
     }
 }

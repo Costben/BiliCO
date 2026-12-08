@@ -136,6 +136,8 @@ internal class LocalBackupRepository(private val context: PlatformContext) {
             SettingsKeys.KEY_BLUR_EFFECTS_ENABLED.name,
             SettingsKeys.KEY_ALLOW_LANDSCAPE.name,
             SettingsKeys.KEY_LANDSCAPE_AUTO_FULLSCREEN.name,
+            SettingsKeys.KEY_LANDSCAPE_SPLIT_LAYOUT.name,
+            SettingsKeys.KEY_PORTRAIT_VIDEO_SPLIT_LAYOUT.name,
             SettingsKeys.KEY_FOLDABLE_MODE.name,
             SettingsKeys.KEY_STATUS_BAR_PILL_WIDTH.name,
             SettingsKeys.KEY_STATUS_BAR_PILL_HEIGHT.name,

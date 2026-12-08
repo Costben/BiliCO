@@ -143,6 +143,8 @@ internal val LocalDetailTopRowVisible = staticCompositionLocalOf { false }
 
 internal val LocalStageSplitLandscape = staticCompositionLocalOf { false }
 
+internal val LocalStageSplitHasBelowContent = staticCompositionLocalOf { false }
+
 @Composable
 internal fun BoxScope.CollapsedBarSlot(
     visible: Boolean,

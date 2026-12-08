@@ -12,6 +12,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import erl.bilico.data.settings.CoverAspect
 import erl.bilico.data.settings.FeedPreferences
+import erl.bilico.data.settings.LandscapeSplitLayout
 import erl.bilico.data.settings.PredictiveBackBackdropStyle
 import erl.bilico.data.settings.RankingSectionStyle
 import erl.bilico.ui.accentColorSummary
@@ -23,6 +24,7 @@ internal fun displaySettingsSections(
     blurEffectsEnabled: Boolean,
     allowLandscape: Boolean,
     landscapeAutoFullscreen: Boolean,
+    landscapeSplitLayout: LandscapeSplitLayout,
     foldableMode: Boolean,
     accentColor: Int,
     accentHyperlink: Boolean,
@@ -69,7 +71,7 @@ internal fun displaySettingsSections(
     val accentSummary = accentColorSummary(accentColor)
     val wideScreenSummary = buildList {
         if (allowLandscape) add("非视频页面横屏")
-        if (landscapeAutoFullscreen) add("横屏自动全屏")
+        if (landscapeAutoFullscreen) add("横屏自动全屏") else add(landscapeSplitLayout.label)
         if (foldableMode) add("折叠屏模式")
     }.joinToString(" · ").ifEmpty { "全部关闭" }
     val appearanceEntries = listOf(

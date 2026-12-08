@@ -27,6 +27,7 @@ sealed interface Route {
     data class SettingsCategory(val categoryKey: String) : Route
     data object StatsOverlaySettings : Route
     data object WideScreenSettings : Route
+    data object LandscapeSplitLayoutSettings : Route
     data object BlockManager : Route
     data object About : Route
     data class Pgc(

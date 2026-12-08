@@ -14,6 +14,8 @@ internal object SettingsKeys {
     val KEY_BLUR_EFFECTS_ENABLED = booleanPreferencesKey("blur_effects_enabled")
     val KEY_ALLOW_LANDSCAPE = booleanPreferencesKey("allow_landscape")
     val KEY_LANDSCAPE_AUTO_FULLSCREEN = booleanPreferencesKey("landscape_auto_fullscreen")
+    val KEY_LANDSCAPE_SPLIT_LAYOUT = intPreferencesKey("landscape_split_layout")
+    val KEY_PORTRAIT_VIDEO_SPLIT_LAYOUT = intPreferencesKey("portrait_video_split_layout")
     val KEY_FOLDABLE_MODE = booleanPreferencesKey("foldable_mode")
     val KEY_STATUS_BAR_PILL_WIDTH = floatPreferencesKey("status_bar_pill_width")
     val KEY_STATUS_BAR_PILL_HEIGHT = floatPreferencesKey("status_bar_pill_height")

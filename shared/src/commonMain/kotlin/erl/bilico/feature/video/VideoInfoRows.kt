@@ -243,13 +243,14 @@ internal fun collapsedDescPrefix(
     style: TextStyle,
     accent: Color,
     widthPx: Int,
+    maxLines: Int = DESC_COLLAPSED_LINES,
 ): String? {
     val maxWidth = widthPx.coerceAtLeast(1)
     val plain = AnnotatedString(preview)
     val baseLayout = measurer.measure(
         text = plain,
         style = style,
-        maxLines = DESC_COLLAPSED_LINES,
+        maxLines = maxLines,
         constraints = Constraints(maxWidth = maxWidth),
     )
     if (!baseLayout.hasVisualOverflow) return null
@@ -257,7 +258,7 @@ internal fun collapsedDescPrefix(
     fun fits(text: AnnotatedString): Boolean = !measurer.measure(
         text = text,
         style = style,
-        maxLines = DESC_COLLAPSED_LINES,
+        maxLines = maxLines,
         constraints = Constraints(maxWidth = maxWidth),
     ).hasVisualOverflow
 
@@ -267,7 +268,7 @@ internal fun collapsedDescPrefix(
         withStyle(SpanStyle(color = accent)) { append("展开") }
     }
 
-    val lastLine = (DESC_COLLAPSED_LINES - 1)
+    val lastLine = (maxLines - 1)
         .coerceAtMost((baseLayout.lineCount - 1).coerceAtLeast(0))
     val lineEnd = baseLayout.getLineEnd(lastLine, visibleEnd = true).coerceIn(0, preview.length)
     val probe = (lineEnd - 8).coerceAtLeast(0)

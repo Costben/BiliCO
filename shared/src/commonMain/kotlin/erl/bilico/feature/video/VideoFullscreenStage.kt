@@ -19,6 +19,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
@@ -49,6 +50,7 @@ import erl.bilico.platform.LocalScreenConfig
 import erl.bilico.platform.WideScreenMinWidthDp
 import erl.bilico.platform.platformRotatesFullscreenInPlace
 import erl.bilico.platform.useNativeFullscreenRotation
+import io.github.suqi8.coui.kmp.basic.ListDetailViewDefaults
 import io.github.suqi8.coui.kmp.squircle.SquircleDefaults
 import io.github.suqi8.coui.kmp.squircle.addSquircleRect
 import io.github.suqi8.coui.kmp.theme.COUITheme
@@ -72,6 +74,7 @@ internal fun VideoFullscreenStage(
     darkMode: Int,
     playerContent: @Composable BoxScope.() -> Unit,
     detailContent: @Composable BoxScope.() -> Unit,
+    splitBelowContent: (@Composable BoxScope.() -> Unit)? = null,
     portraitOverlay: @Composable BoxScope.() -> Unit = {},
     portraitCollapsedBar: @Composable BoxScope.() -> Unit = {},
     onExitFullscreen: () -> Unit = {},
@@ -269,6 +272,7 @@ internal fun VideoFullscreenStage(
     }
 
     val pageSurface = pageContainerColor()
+    val splitDividerColor = COUITheme.colorScheme.dividerLine
     val rawAccent = COUITheme.colorScheme.primary
     // C8: 浅色模式横屏分栏下左侧黑底播放器要求白色状态栏图标，右侧浅色详情区顶部用强调色胶囊垫底确保 WiFi/电量图标清晰。
     val splitStatusBarAccent = resolveSplitStatusBarAccent(rawAccent)
@@ -280,6 +284,7 @@ internal fun VideoFullscreenStage(
     var portraitWidth by remember { mutableIntStateOf(0) }
     var portraitHeight by remember { mutableIntStateOf(0) }
     var splitPlayerWidthPx by remember { mutableIntStateOf(0) }
+    var splitPlayerHeightPx by remember { mutableIntStateOf(0) }
     val stageBox = remember { IntArray(2) }
     val currentLandscapeForLayer by rememberUpdatedState(windowLandscape)
     val currentCanExpand by rememberUpdatedState(canExpand)
@@ -407,6 +412,14 @@ internal fun VideoFullscreenStage(
                     .drawWithContent {
                         if (splitLandscape) {
                             drawContent()
+                            drawRect(
+                                color = splitDividerColor,
+                                topLeft = Offset.Zero,
+                                size = Size(
+                                    ListDetailViewDefaults.DividerWidth.toPx().coerceAtLeast(1f),
+                                    size.height,
+                                ),
+                            )
                             if (pageSurface.luminance() >= 0.5f && statusBarPx > 0f) {
                                 drawSplitStatusBarPill(
                                     pill = statusBarPill,
@@ -444,7 +457,21 @@ internal fun VideoFullscreenStage(
                 },
             )
 
-            // 1: 竖屏视频槽 + 全屏渐黑遮罩
+            // 1: 横屏分栏左侧视频下方简介区（画在播放器之下，全屏扩展时自然被播放器覆盖）。
+            Box(
+                modifier = Modifier
+                    .background(pageSurface)
+                    .clipToBounds(),
+                content = {
+                    if (splitLandscape && splitBelowContent != null) {
+                        CompositionLocalProvider(LocalStageSplitLandscape provides true) {
+                            splitBelowContent()
+                        }
+                    }
+                },
+            )
+
+            // 2: 竖屏视频槽 + 全屏渐黑遮罩
             StageScrimLayer(
                 splitLandscape = splitLandscape,
                 windowLandscape = windowLandscape,
@@ -455,13 +482,19 @@ internal fun VideoFullscreenStage(
                 statusBarPx = statusBarPx,
             )
 
-            // 2: 播放器
+            // 3: 播放器
             Box(
                 modifier = Modifier
                     .layout { measurable, constraints ->
                         val constrained = if (splitLandscape && constraints.minWidth == 0 && splitPlayerWidthPx > 0) {
                             val maxW = constraints.maxWidth.coerceAtLeast(1)
+                            val maxH = constraints.maxHeight.coerceAtLeast(1)
                             val expand = if (landscapeSplitCapable) landscapeExpand.value else 0f
+                            val targetSplitH = if (splitBelowContent != null && splitPlayerHeightPx > 0) {
+                                splitPlayerHeightPx.coerceIn(1, maxH)
+                            } else {
+                                maxH
+                            }
                             val expandW = if (expand <= 0.001f) {
                                 splitPlayerWidthPx.coerceIn(1, maxW)
                             } else {
@@ -469,7 +502,14 @@ internal fun VideoFullscreenStage(
                                     .roundToInt()
                                     .coerceIn(1, maxW)
                             }
-                            Constraints.fixed(expandW, constraints.maxHeight)
+                            val expandH = if (expand <= 0.001f || targetSplitH == maxH) {
+                                targetSplitH
+                            } else {
+                                lerp(targetSplitH.toFloat(), maxH.toFloat(), expand)
+                                    .roundToInt()
+                                    .coerceIn(1, maxH)
+                            }
+                            Constraints.fixed(expandW, expandH)
                         } else {
                             constraints
                         }
@@ -574,6 +614,7 @@ internal fun VideoFullscreenStage(
                         LocalStageReturnHome provides returnHome,
                         LocalStageScreenLockObserver provides currentOnScreenLockedChange,
                         LocalStageSplitLandscape provides splitLandscape,
+                        LocalStageSplitHasBelowContent provides (splitLandscape && splitBelowContent != null && !fullscreen && landscapeExpand.value < 0.5f),
                     ) {
                         playerContent()
                         StageFrozenFrame(frameHolder)
@@ -600,8 +641,13 @@ internal fun VideoFullscreenStage(
             .drawBehind {
                 if (splitLandscape) {
                     drawRect(pageSurface)
-                    if (splitPlayerWidthPx > 0) {
-                        drawRect(Color.Black, size = Size(splitPlayerWidthPx.toFloat(), size.height))
+                    val targetH = if (splitBelowContent != null && splitPlayerHeightPx > 0) {
+                        splitPlayerHeightPx.toFloat()
+                    } else {
+                        size.height
+                    }
+                    if (splitPlayerWidthPx > 0 && targetH > 0f) {
+                        drawRect(Color.Black, size = Size(splitPlayerWidthPx.toFloat(), targetH))
                     }
                 } else if (windowLandscape || progress.value >= 0.9995f) {
                     drawRect(Color.Black)
@@ -628,9 +674,20 @@ internal fun VideoFullscreenStage(
             0
         }
         val splitPlayerW = if (isSplit) (winW - splitDetailW).coerceAtLeast(1) else winW
+        val splitPlayerH = if (isSplit && splitBelowContent != null) {
+            val minBelowPx = min(with(density) { 108.dp.roundToPx() }, (winH * 0.30f).roundToInt())
+            val maxPlayerH = min(
+                (winH - minBelowPx).coerceAtLeast((winH * 0.55f).roundToInt()),
+                (winH * 0.72f).roundToInt(),
+            ).coerceAtLeast(1)
+            (splitPlayerW / aspect).roundToInt().coerceIn(1, maxPlayerH)
+        } else {
+            winH
+        }
         splitPlayerWidthPx = splitPlayerW
+        splitPlayerHeightPx = splitPlayerH
         danmakuCompensation.splitTargetWidthPx = if (fullscreen) winW else splitPlayerW
-        danmakuCompensation.splitTargetHeightPx = winH
+        danmakuCompensation.splitTargetHeightPx = if (fullscreen) winH else splitPlayerH
         val portW = if (portraitWidth > 0) portraitWidth else min(winW, winH)
         val portH = if (portraitHeight > 0) portraitHeight else maxOf(winW, winH)
         val videoH = if (portraitResizable) {
@@ -669,9 +726,16 @@ internal fun VideoFullscreenStage(
                 Constraints.fixed(portW, (portH - detailMeasureTop).coerceAtLeast(1))
             },
         )
-        val backdrop = measurables[1].measure(Constraints.fixed(winW, winH))
+        val splitBelow = measurables[1].measure(
+            if (isSplit && splitBelowContent != null) {
+                Constraints.fixed(splitPlayerW, (winH - splitPlayerH).coerceAtLeast(1))
+            } else {
+                Constraints.fixed(0, 0)
+            },
+        )
+        val backdrop = measurables[2].measure(Constraints.fixed(winW, winH))
         val playerConstraints = when {
-            isSplit -> Constraints(minWidth = 0, maxWidth = winW, minHeight = winH, maxHeight = winH)
+            isSplit -> Constraints(minWidth = 0, maxWidth = winW, minHeight = 0, maxHeight = winH)
             windowLandscape -> Constraints.fixed(winW, winH)
             stageSurfaceViewPlayer && !frameHolder.frozen && !(inStage && portraitStage) ->
                 Constraints.fixed(portW, videoH.roundToInt().coerceAtLeast(1))
@@ -693,11 +757,12 @@ internal fun VideoFullscreenStage(
             }
             else -> Constraints.fixed(portW, videoH.roundToInt().coerceAtLeast(1))
         }
-        val player = measurables[2].measure(playerConstraints)
-        val overlay = measurables[3].measure(Constraints.fixed(winW, winH))
+        val player = measurables[3].measure(playerConstraints)
+        val overlay = measurables[4].measure(Constraints.fixed(winW, winH))
         layout(winW, winH) {
             if (isSplit) {
                 detail.place(splitPlayerW, 0)
+                if (splitBelowContent != null) splitBelow.place(0, splitPlayerH)
             } else {
                 detail.place(0, if (windowLandscape) 0 else detailTop)
             }

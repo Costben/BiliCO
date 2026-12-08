@@ -54,6 +54,7 @@ import erl.bilico.feature.pgc.PgcScreen
 import erl.bilico.feature.search.SearchScreen
 import erl.bilico.feature.settings.AboutScreen
 import erl.bilico.feature.settings.BlockManagerScreen
+import erl.bilico.feature.settings.LandscapeSplitLayoutSettingsScreen
 import erl.bilico.feature.settings.SettingsCategoryScreen
 import erl.bilico.feature.settings.SettingsScreen
 import erl.bilico.feature.settings.StatsOverlaySettingsScreen
@@ -351,6 +352,8 @@ private fun RouteContent(route: Route, nav: NavState, container: AppContainer) {
         is Route.SettingsCategory -> SettingsCategoryScreen(container, nav, route.categoryKey)
         Route.StatsOverlaySettings -> StatsOverlaySettingsScreen(container, nav)
         Route.WideScreenSettings -> WideScreenSettingsScreen(container, nav)
+        Route.LandscapeSplitLayoutSettings ->
+            LandscapeSplitLayoutSettingsScreen(container, nav)
         Route.BlockManager -> BlockManagerScreen(container, nav)
         Route.About -> AboutScreen(container, nav)
         is Route.Pgc -> PgcScreen(container, nav, route.seasonId, route.epId, route.startSec * 1000, route.offline)

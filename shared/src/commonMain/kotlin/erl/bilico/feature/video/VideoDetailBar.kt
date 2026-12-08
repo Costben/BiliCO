@@ -81,6 +81,7 @@ internal fun VideoDetailBar(
     onSend: () -> Unit,
     modifier: Modifier = Modifier,
     backdrop: Backdrop? = LocalBackdrop.current,
+    tabLabels: List<String>? = null,
 ) {
     val keyboard = LocalSoftwareKeyboardController.current
     val scheme = COUITheme.colorScheme
@@ -89,8 +90,8 @@ internal fun VideoDetailBar(
     val fieldColors = SearchBarDefaults.searchBarColors(backgroundColor = Color.Transparent)
 
     // 「评论」后面带上评论数；数字没拿到之前维持原来的两段文案。
-    val tabs = remember(commentCount) {
-        if (commentCount > 0L) {
+    val tabs = remember(commentCount, tabLabels) {
+        tabLabels ?: if (commentCount > 0L) {
             listOf(DETAIL_TABS[0], "评论 ${Formatters.formatStat(commentCount)}")
         } else {
             DETAIL_TABS
