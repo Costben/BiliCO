@@ -80,13 +80,24 @@ internal fun DynamicLiveTab(
     val scope = rememberCoroutineScope()
     val pullState = rememberFullPagePullToRefreshState()
     val titleHeightPx = with(LocalDensity.current) { TitleRowHeight.toPx() }
+    val showSkeleton = state.isInitialLoading && state.items.isEmpty()
 
-    LaunchedEffect(gridState, active) {
+    LaunchedEffect(gridState, active, showSkeleton) {
         if (!active) return@LaunchedEffect
         snapshotFlow {
-            val first = gridState.layoutInfo.visibleItemsInfo.firstOrNull()
-            if (first == null || first.index > 0) titleHeightPx
-            else (-first.offset.y).toFloat().coerceIn(0f, titleHeightPx)
+            if (showSkeleton) {
+                0f
+            } else {
+                val first = gridState.layoutInfo.visibleItemsInfo.firstOrNull()
+                when {
+                    first == null -> {
+                        if (gridState.firstVisibleItemIndex > 0) titleHeightPx
+                        else gridState.firstVisibleItemScrollOffset.toFloat().coerceIn(0f, titleHeightPx)
+                    }
+                    first.index > 0 -> titleHeightPx
+                    else -> (-first.offset.y).toFloat().coerceIn(0f, titleHeightPx)
+                }
+            }
         }
             .distinctUntilChanged()
             .collect(onCollapse)
@@ -144,7 +155,7 @@ internal fun DynamicLiveTab(
         val endPad = 12.dp + safePadding.calculateRightPadding(layoutDirection)
         val bottomPad = 66.dp + navBottomPadding()
         SkeletonRevealContainer(
-            showSkeleton = state.isInitialLoading && state.items.isEmpty(),
+            showSkeleton = showSkeleton,
             resetKey = "dynamic-live",
             modifier = Modifier.fillMaxSize(),
             skeleton = {

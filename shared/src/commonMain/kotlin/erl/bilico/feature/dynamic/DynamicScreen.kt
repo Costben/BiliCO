@@ -337,14 +337,33 @@ private fun DynamicContent(
     val scope = rememberCoroutineScope()
     val pullState = rememberFullPagePullToRefreshState()
     val titleHeightPx = with(LocalDensity.current) { TitleRowHeight.toPx() }
+    val segmentTop = topInset + 8.dp
+
+    // 刷新结果不直接换上：旧列表原地淡出，看不见时换成新批次并回到第一条，再淡入。
+    // 这样不会先在顶上冒出拼接占位、再从中间闪回顶部。
+    var shown by remember {
+        mutableStateOf(ShownDynamic(state.items, state.refreshInsertedCount, state.refreshSerial))
+    }
+    val showSkeleton = state.isInitialLoading && shown.items.isEmpty()
+    val listAlpha = remember { Animatable(1f) }
 
     // 和推荐流同一套折叠规则：翻过第一条就收起，回到顶部才展开。只有自己是当前页时才上报。
-    LaunchedEffect(listState, active) {
+    LaunchedEffect(listState, active, showSkeleton) {
         if (!active) return@LaunchedEffect
         snapshotFlow {
-            val first = listState.layoutInfo.visibleItemsInfo.firstOrNull()
-            if (first == null || first.index > 0) titleHeightPx
-            else (-first.offset.y).toFloat().coerceIn(0f, titleHeightPx)
+            if (showSkeleton) {
+                0f
+            } else {
+                val first = listState.layoutInfo.visibleItemsInfo.firstOrNull()
+                when {
+                    first == null -> {
+                        if (listState.firstVisibleItemIndex > 0) titleHeightPx
+                        else listState.firstVisibleItemScrollOffset.toFloat().coerceIn(0f, titleHeightPx)
+                    }
+                    first.index > 0 -> titleHeightPx
+                    else -> (-first.offset.y).toFloat().coerceIn(0f, titleHeightPx)
+                }
+            }
         }
             .distinctUntilChanged()
             .collect(onCollapse)
@@ -360,15 +379,6 @@ private fun DynamicContent(
                 }
             }
     }
-
-    val segmentTop = topInset + 8.dp
-
-    // 刷新结果不直接换上：旧列表原地淡出，看不见时换成新批次并回到第一条，再淡入。
-    // 这样不会先在顶上冒出拼接占位、再从中间闪回顶部。
-    var shown by remember {
-        mutableStateOf(ShownDynamic(state.items, state.refreshInsertedCount, state.refreshSerial))
-    }
-    val listAlpha = remember { Animatable(1f) }
 
     LaunchedEffect(state.items, state.refreshSerial) {
         val next = ShownDynamic(state.items, state.refreshInsertedCount, state.refreshSerial)
@@ -431,7 +441,7 @@ private fun DynamicContent(
             val endPad = horizontalPadding.calculateRightPadding(layoutDirection)
             val bottomPad = 66.dp + navBottomPadding()
             SkeletonRevealContainer(
-                showSkeleton = state.isInitialLoading && shown.items.isEmpty(),
+                showSkeleton = showSkeleton,
                 resetKey = "${state.filter.name}-$currentMid",
                 modifier = Modifier.fillMaxSize(),
                 skeleton = {
