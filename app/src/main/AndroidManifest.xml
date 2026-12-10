@@ -42,12 +42,29 @@
                 <data android:host="www.bilibili.com" />
                 <data android:host="m.bilibili.com" />
                 <data android:pathPrefix="/video/" />
+                <data android:pathPrefix="/s/video/" />
+                <data android:pathPrefix="/read/" />
+                <data android:pathPrefix="/opus/" />
+                <data android:pathPrefix="/dynamic/" />
+                <data android:pathPrefix="/bangumi/play/" />
+                <data android:pathPrefix="/space/" />
             </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="bilibili" android:host="video" />
+                <data android:scheme="https" />
+                <data android:scheme="http" />
+                <data android:host="t.bilibili.com" />
+                <data android:host="space.bilibili.com" />
+                <data android:host="live.bilibili.com" />
+                <data android:host="b23.tv" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="bilibili" />
             </intent-filter>
         </activity>
 

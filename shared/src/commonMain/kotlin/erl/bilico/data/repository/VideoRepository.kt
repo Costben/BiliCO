@@ -31,16 +31,17 @@ class VideoRepository(
     private val session: SessionRepository,
     private val redirectHttp: HttpClient,
 ) {
-    suspend fun resolveShortLink(url: String): String? = withContext(ioDispatcher) {
+    suspend fun resolveRedirectUrl(url: String): String? = withContext(ioDispatcher) {
         val target = url.trim()
         if (!target.startsWith("http", ignoreCase = true)) return@withContext null
         runCatching {
             buvid.ensure()
-            val response = redirectHttp.get(target)
-            val landed = response.request.url.toString()
-            BvidInUrl.find(landed)?.value
+            redirectHttp.get(target).request.url.toString()
         }.getOrNull()
     }
+
+    suspend fun resolveShortLink(url: String): String? =
+        resolveRedirectUrl(url)?.let { BvidInUrl.find(it)?.value }
 
     suspend fun detail(bvid: String): Result<VideoDetail> = withContext(ioDispatcher) {
         runCatching {

@@ -33,6 +33,7 @@ import erl.bilico.player.LocalInPipMode
 import erl.bilico.player.PlaybackBridge
 import erl.bilico.ui.BiliCoRoot
 import erl.bilico.ui.BiliCoTheme
+import erl.bilico.ui.ExternalLink
 import erl.bilico.ui.isDarkTheme
 import io.github.suqi8.coui.kmp.basic.ScrollToTopHost
 import kotlin.math.abs
@@ -40,7 +41,8 @@ import kotlin.math.abs
 class MainActivity : ComponentActivity() {
 
     private var inPipMode by mutableStateOf(false)
-    private var pendingVideoLink by mutableStateOf<ExternalVideoLink?>(null)
+    private var pendingExternalLink by mutableStateOf<ExternalLink?>(null)
+    private var pendingExternalLinkId by mutableStateOf(0L)
 
     private val permissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
@@ -69,7 +71,10 @@ class MainActivity : ComponentActivity() {
         AndroidPlatformBridge.registerPermissionRequester { perms ->
             permissionLauncher.launch(perms)
         }
-        pendingVideoLink = ExternalVideoLink.fromIntent(intent)
+        externalLinkFromIntent(intent)?.let { link ->
+            pendingExternalLink = link
+            pendingExternalLinkId += 1L
+        }
         val container = (application as BiliCoApplication).container
         requestedOrientation = if (container.settings.allowLandscape.value) {
             ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
@@ -134,13 +139,14 @@ class MainActivity : ComponentActivity() {
                 }
                 CompositionLocalProvider(LocalInPipMode provides inPipMode) {
                     ScrollToTopHost {
-                        val activeLink = pendingVideoLink
+                        val activeLink = pendingExternalLink
+                        val activeLinkId = pendingExternalLinkId
                         BiliCoRoot(
                             container = container,
-                            pendingVideoTarget = activeLink?.toTargetString(),
-                            pendingVideoStartSec = activeLink?.startSec ?: 0L,
-                            onPendingVideoHandled = {
-                                if (pendingVideoLink === activeLink) pendingVideoLink = null
+                            pendingExternalLink = activeLink,
+                            pendingExternalLinkId = activeLinkId,
+                            onPendingExternalLinkHandled = {
+                                if (pendingExternalLinkId == activeLinkId) pendingExternalLink = null
                             },
                         )
                     }
@@ -152,7 +158,10 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        ExternalVideoLink.fromIntent(intent)?.let { pendingVideoLink = it }
+        externalLinkFromIntent(intent)?.let { link ->
+            pendingExternalLink = link
+            pendingExternalLinkId += 1L
+        }
     }
 
     override fun onResume() {
@@ -214,6 +223,3 @@ class MainActivity : ComponentActivity() {
         const val HIGH_REFRESH_RATE = 120f
     }
 }
-
-private fun ExternalVideoLink.toTargetString(): String? =
-    bvid ?: aid?.let { "https://www.bilibili.com/video/av$it" }
