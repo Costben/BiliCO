@@ -248,12 +248,12 @@ internal fun RouteLayer(
         routeDispatcherOwner.navigationEventDispatcher.isEnabled = isTop
     }
 
-    val freezePlaybackOnIosExit = !platformUsesOffscreenExpandCompositing && entry.exiting && !entry.previewing
+    val freezePlaybackOnIosExit = !platformUsesOffscreenExpandCompositing && (entry.exiting || entry.previewing)
     val bypassExitSnapshot = entry.hasSurfaceView || (entry.route.isPlayback() && !freezePlaybackOnIosExit)
     val freezeSelf = !bypassExitSnapshot && (
         (!entry.route.isPlayback() && entry.expand && entry.animating) ||
-            (entry.exiting && !entry.previewing) ||
-            (!entry.route.isPlayback() && entry.previewing)
+            entry.exiting ||
+            entry.previewing
         )
     val freezeBelow = belowSlideDriver &&
         !bypassExitSnapshot &&
@@ -268,10 +268,13 @@ internal fun RouteLayer(
         entry.route is Route.WebProfileEdit
     val allowPointerThroughWhenFrozen = entry.exiting && !entry.previewing && !hasPlatformView
 
+    // 3x iPhone 屏以 2.25x（约 345 PPI，高于视网膜阈值）采样静态快照，2x iPad 维持 1.0x 原生分辨率：
+    // 外观与 3x 无可分辨差异，但像素量与纹理上传减半、模糊开销降为 42%。
+    val iosRetinaSnapshotScale = (2.25f / LocalDensity.current.density).coerceIn(0.67f, 1f)
     val exitRasterizeScale = when {
         platformUsesOffscreenExpandCompositing -> 1f
-        freezeSelf && entry.exiting && !entry.previewing -> 1f
-        freezeBelow -> 1f
+        freezeSelf && (entry.exiting || entry.previewing) -> if (entry.expand) iosRetinaSnapshotScale else 1f
+        freezeBelow -> iosRetinaSnapshotScale
         else -> 0f
     }
 
@@ -296,6 +299,7 @@ internal fun RouteLayer(
                         hasSurfaceView = bypassExitSnapshot,
                         allowPointerThroughWhenFrozen = allowPointerThroughWhenFrozen,
                         rasterizeScale = exitRasterizeScale,
+                        deferCaptureFrame = freezePlaybackOnIosExit && entry.route.isPlayback(),
                     ) {
                         RouteContent(entry.route, nav, container)
                     }

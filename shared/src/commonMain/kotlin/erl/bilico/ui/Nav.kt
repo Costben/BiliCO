@@ -271,7 +271,7 @@ class NavState {
         entry.previewing = false
         entry.exiting = true
         val needAlignBeforeFreeze = !minimize && entry.expand && !wasPreviewing && originNeedsBarAlignment(entry.origin)
-        if (!minimize && entry.expand && !needAlignBeforeFreeze) {
+        if (!minimize && entry.expand && !wasPreviewing && !needAlignBeforeFreeze) {
             entry.origin?.let { it.recording = true; it.refreshKey++ }
         }
         val freezeBelowOnExit = true
@@ -315,13 +315,17 @@ class NavState {
                 else -> baseRemaining
             }
             entry.animating = true
+            val settleFrames = when {
+                erl.bilico.platform.platformUsesOffscreenExpandCompositing -> 1
+                !minimize && entry.route.isPlayback() -> 3
+                else -> 2
+            }
             if (freezeBelowOnExit && !wasPreviewing && !needAlignBeforeFreeze) {
-                // belowFrozen 已在帧 0 提前置位；仅当刚对齐完卡片才同步开启冻结并让出 1 帧完成录制。
                 entry.belowFrozen = true
-                withFrameNanos { }
+                repeat(settleFrames) { withFrameNanos { } }
             } else if (freezeBelowOnExit && needAlignBeforeFreeze) {
                 entry.belowFrozen = true
-                withFrameNanos { }
+                repeat(settleFrames) { withFrameNanos { } }
             } else if (!wasPreviewing) {
                 withFrameNanos { }
             }

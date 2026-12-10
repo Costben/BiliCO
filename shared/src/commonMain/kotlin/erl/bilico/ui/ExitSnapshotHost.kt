@@ -37,29 +37,39 @@ internal fun ExitSnapshotHost(
     hasSurfaceView: Boolean,
     allowPointerThroughWhenFrozen: Boolean = false,
     rasterizeScale: Float = if (platformUseRasterizedExitSnapshot) 1f else 0f,
+    deferCaptureFrame: Boolean = false,
+    modifier: Modifier = Modifier.fillMaxSize(),
     content: @Composable () -> Unit,
 ) {
     val exitLayer = rememberGraphicsLayer()
     val recordedRef = remember { BooleanArray(1) }
     val rasterRef = remember { arrayOfNulls<ImageBitmap>(1) }
     var snapshotCaptured by remember { mutableStateOf(false) }
+    var captureArmed by remember { mutableStateOf(false) }
     val active = exiting && !hasSurfaceView
     val alphaChannel = LocalSnapshotAlphaChannel.current
     if (!active) {
         recordedRef[0] = false
         rasterRef[0] = null
         if (snapshotCaptured) snapshotCaptured = false
+        if (captureArmed) captureArmed = false
         exitLayer.alpha = 1f
         exitLayer.setOffscreenCaching(false)
     }
+    if (active && deferCaptureFrame && !captureArmed) {
+        androidx.compose.runtime.LaunchedEffect(active) {
+            androidx.compose.runtime.withFrameNanos { }
+            captureArmed = true
+        }
+    }
+    val readyToCapture = active && (!deferCaptureFrame || captureArmed)
     SideEffect {
-        alphaChannel?.handlesAlpha = active
+        alphaChannel?.handlesAlpha = readyToCapture
     }
     Box(
-        Modifier
-            .fillMaxSize()
+        modifier
             .then(
-                if (active) {
+                if (readyToCapture) {
                     Modifier.drawWithContent {
                         if (!recordedRef[0]) {
                             exitLayer.record {

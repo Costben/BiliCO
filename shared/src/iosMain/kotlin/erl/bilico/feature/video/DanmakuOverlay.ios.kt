@@ -44,6 +44,7 @@ import erl.bilico.data.model.DanmakuType
 import erl.bilico.data.settings.DanmakuSettings
 import erl.bilico.player.BiliPlayer
 import erl.bilico.ui.LocalRouteIsTop
+import erl.bilico.ui.LocalRouteKeepSurface
 import erl.bilico.ui.LocalRouteMinimized
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -97,10 +98,11 @@ internal actual fun DanmakuOverlay(
     timeline: DanmakuTimeline?,
 ) {
     val isTop = LocalRouteIsTop.current
+    val keepSurface = LocalRouteKeepSurface.current
     val minimized = LocalRouteMinimized.current
     val interaction = LocalDanmakuInteraction.current
 
-    if (!settings.enabled || minimized || !isTop) {
+    if (!settings.enabled || minimized || (!isTop && !keepSurface)) {
         DisposableEffect(interaction) {
             interaction?.hitTest = null
             onDispose { }

@@ -295,6 +295,11 @@ fun MainShell(nav: NavState, container: AppContainer) {
     }
 
     val context = LocalPlatformContext.current
+    val freezeStaticForOrbMinimize =
+        !erl.bilico.platform.platformUsesOffscreenExpandCompositing &&
+            nav.isMinimizingToOrb &&
+            !feedPanelCovering
+    val orbFreezeScale = (2.25f / pageDensity.density).coerceIn(0.67f, 1f)
     Box(Modifier.fillMaxSize()) {
         // Layer 1~3：首页内容 + 常态顶栏 + 悬浮底栏。整个搜索面板覆盖周期只冻结一次快照：
         // 完全遮盖后在外层跳过 blit，关闭首帧直接复用已缓存快照，避免收起首帧重复录制整屏。
@@ -318,6 +323,11 @@ fun MainShell(nav: NavState, container: AppContainer) {
                         .layerBackdropIf(BlurEffectsEnabled, backdrop)
                         .background(pageContainerColor())
                         .then(if (feedPanelCovering) Modifier.clearAndSetSemantics {} else Modifier),
+                ) {
+                ExitSnapshotHost(
+                    exiting = freezeStaticForOrbMinimize,
+                    hasSurfaceView = false,
+                    rasterizeScale = orbFreezeScale,
                 ) {
                 Crossfade(
                     targetState = tab,
@@ -369,10 +379,17 @@ fun MainShell(nav: NavState, container: AppContainer) {
                         }
                     }
                 }
+                }
             }
         }
 
         // Layer 2: 顶栏模糊材质层 + 分段胶囊行（在搜索面板之下，展开时会被面板盖住）
+        ExitSnapshotHost(
+            exiting = freezeStaticForOrbMinimize,
+            hasSurfaceView = false,
+            rasterizeScale = orbFreezeScale,
+            modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth(),
+        ) {
         CompositionLocalProvider(
             LocalBackdrop provides if (BlurEffectsEnabled) backdrop else null,
             LocalEdgeToEdge provides true,
@@ -410,12 +427,12 @@ fun MainShell(nav: NavState, container: AppContainer) {
                     rankingSectionArrow = rankingSectionArrow,
                     singleRowFeedTopBar = singleRowFeedTopBar,
                     modifier = Modifier
-                        .align(Alignment.TopCenter)
                         .fillMaxWidth()
                         .graphicsLayer {},
                 )
                 }
             }
+        }
         }
 
         // Layer 3: 悬浮底部导航栏（在搜索面板之下，展开时被面板盖住）
@@ -543,6 +560,12 @@ fun MainShell(nav: NavState, container: AppContainer) {
             PinnedBarDensity {
                 val searchBarDensity = LocalDensity.current
                 val shellBlurEnabled = BlurEffectsEnabled
+                ExitSnapshotHost(
+                    exiting = freezeStaticForOrbMinimize,
+                    hasSurfaceView = false,
+                    rasterizeScale = orbFreezeScale,
+                    modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth(),
+                ) {
                 MainTitleRow(
                     tab = tab,
                     nav = nav,
@@ -582,11 +605,11 @@ fun MainShell(nav: NavState, container: AppContainer) {
                         }
                     },
                     modifier = Modifier
-                        .align(Alignment.TopCenter)
                         .fillMaxWidth()
                         .graphicsLayer {}
                         .then(if (feedPanelCovering) Modifier.reportTopBarBottom(topBarBounds) else Modifier),
                 )
+                }
                 // 排序圆钮的菜单宿主：圆钮画在 FeedTitleRow 的胶囊行里，这里只把锚点落到它身上。
                 if (feedPanelCovering && showingResults) {
                     SearchSortMenuHost(

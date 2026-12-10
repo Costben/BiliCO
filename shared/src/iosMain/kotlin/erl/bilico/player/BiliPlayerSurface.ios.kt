@@ -15,6 +15,7 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asComposeImageBitmap
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
@@ -34,15 +35,21 @@ import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.IntVar
 import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.get
+import kotlinx.cinterop.interpretObjCPointer
 import kotlinx.cinterop.readValue
 import kotlinx.cinterop.reinterpret
 import kotlinx.cinterop.set
 import kotlinx.cinterop.useContents
 import kotlinx.cinterop.usePinned
+import org.jetbrains.skia.Bitmap
 import org.jetbrains.skia.ColorAlphaType
+import org.jetbrains.skia.ColorInfo
+import org.jetbrains.skia.ColorSpace
 import org.jetbrains.skia.ColorType
 import org.jetbrains.skia.Image
 import org.jetbrains.skia.ImageInfo
+import org.jetbrains.skia.Pixmap
+import org.jetbrains.skia.SamplingMode
 import platform.AVFoundation.AVLayerVideoGravityResize
 import platform.AVFoundation.AVLayerVideoGravityResizeAspect
 import platform.AVFoundation.AVLayerVideoGravityResizeAspectFill
@@ -340,8 +347,11 @@ private fun Modifier.stageRotationFrame(
 
 @OptIn(ExperimentalForeignApi::class)
 internal fun createBiliPlayerVideoOutput(): AVPlayerItemVideoOutput {
+    val pixelFormatKey: Any = kCVPixelBufferPixelFormatTypeKey?.let {
+        interpretObjCPointer<Any>(it.rawValue)
+    } ?: "PixelFormatType"
     val attrs: Map<Any?, *> = mapOf(
-        kCVPixelBufferPixelFormatTypeKey to NSNumber(unsignedInt = kCVPixelFormatType_32BGRA),
+        pixelFormatKey to NSNumber(unsignedInt = kCVPixelFormatType_32BGRA),
     )
     return AVPlayerItemVideoOutput(pixelBufferAttributes = attrs)
 }
@@ -375,6 +385,31 @@ internal fun captureBiliPlayerFrame(
             val scale = maxOf(srcW, srcH).toFloat() / maxDim.toFloat()
             val dstW = if (scale > 1f) (srcW / scale).toInt().coerceAtLeast(1) else srcW
             val dstH = if (scale > 1f) (srcH / scale).toInt().coerceAtLeast(1) else srcH
+            val srcInfo = ImageInfo(
+                ColorInfo(ColorType.BGRA_8888, ColorAlphaType.OPAQUE, ColorSpace.sRGB),
+                srcW,
+                srcH,
+            )
+            val dstInfo = ImageInfo(
+                ColorInfo(ColorType.BGRA_8888, ColorAlphaType.OPAQUE, ColorSpace.sRGB),
+                dstW,
+                dstH,
+            )
+            val dstBitmap = Bitmap()
+            if (dstBitmap.allocPixelsFlags(dstInfo, zeroPixels = false)) {
+                val srcPixmap = Pixmap.make(srcInfo, baseAddr.rawValue, bytesPerRow, null)
+                val dstPixmap = dstBitmap.peekPixels()
+                val scaledOk = try {
+                    dstPixmap != null && srcPixmap.scalePixels(dstPixmap, SamplingMode.LINEAR)
+                } finally {
+                    srcPixmap.close()
+                }
+                if (scaledOk) {
+                    dstBitmap.setImmutable()
+                    return dstBitmap.asComposeImageBitmap()
+                }
+                dstBitmap.close()
+            }
             val outBytes = ByteArray(dstW * dstH * 4)
             val srcPixels = baseAddr.reinterpret<IntVar>()
             val srcStride = bytesPerRow shr 2
@@ -392,13 +427,7 @@ internal fun captureBiliPlayerFrame(
                     }
                 }
             }
-            val info = ImageInfo(
-                width = dstW,
-                height = dstH,
-                colorType = ColorType.BGRA_8888,
-                alphaType = ColorAlphaType.OPAQUE,
-            )
-            return Image.makeRaster(info, outBytes, dstW * 4).toComposeImageBitmap()
+            return Image.makeRaster(dstInfo, outBytes, dstW * 4).toComposeImageBitmap()
         } finally {
             CVPixelBufferUnlockBaseAddress(pixelBuffer, kCVPixelBufferLock_ReadOnly)
         }

@@ -132,7 +132,7 @@ fun VideoScreen(
     val blurActive by remember(routeTransition) {
         derivedStateOf {
             blurSettled &&
-                (routeTransition == null || (!routeTransition.exiting() && routeTransition.progress() >= 0.999f))
+                (routeTransition == null || routeTransition.progress() >= 0.999f || routeTransition.exiting())
         }
     }
 
@@ -309,11 +309,15 @@ fun VideoScreen(
             val position = player?.currentPosition?.coerceAtLeast(0L) ?: clock.positionMs
             if (position > 0L) savedPositionMs = position
             if (!staysInOrb) {
-                isPlaying = false
                 if (player?.isPlaying == true) player.pause()
+                if (playbackEntry?.exiting != true) {
+                    isPlaying = false
+                }
             }
-            isBuffering = false
-            longPressSpeed.onActiveChange(false)
+            if (playbackEntry?.exiting != true) {
+                isBuffering = false
+                longPressSpeed.onActiveChange(false)
+            }
         }
     }
 
@@ -371,8 +375,9 @@ fun VideoScreen(
             container = container, nav = nav, clock = clock,
             attempts = playbackAttempts, effectiveSpeed = effectiveSpeed,
             danmakuController = danmakuController, sponsorController = sponsorController,
-            onPlayingChanged = { isPlaying = it }, onBufferingChanged = { isBuffering = it },
-            onPlayIntentChanged = { playIntent = it },
+            onPlayingChanged = { if (playbackEntry?.exiting != true) isPlaying = it },
+            onBufferingChanged = { if (playbackEntry?.exiting != true) isBuffering = it },
+            onPlayIntentChanged = { if (playbackEntry?.exiting != true) playIntent = it },
             onError = { error ->
                 if (playbackAttempts?.next() != true) playerError = describePlaybackError(error)
             },

@@ -185,9 +185,15 @@ internal object IosMediaSession {
             sessionActive = false
             wasPlayingBeforeBackground = false
             stopRefreshTimer()
-            val center = MPNowPlayingInfoCenter.defaultCenter()
-            center.playbackState = MPNowPlayingPlaybackStateStopped
-            center.nowPlayingInfo = null
+            // 退场首帧避免同步跨进程清空 MPNowPlayingInfoCenter 阻塞主线程（真机实测约 10-15ms XPC 卡顿），
+            // 延后到退场动画落位后再清理；若期间已起播新会话则自动跳过。
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 400_000_000L), dispatch_get_main_queue()) {
+                if (!sessionActive) {
+                    val center = MPNowPlayingInfoCenter.defaultCenter()
+                    center.playbackState = MPNowPlayingPlaybackStateStopped
+                    center.nowPlayingInfo = null
+                }
+            }
         }
     }
 

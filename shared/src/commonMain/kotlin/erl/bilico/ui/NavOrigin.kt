@@ -23,6 +23,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import erl.bilico.platform.platformUseRasterizedExitSnapshot
+import erl.bilico.platform.platformUsesOffscreenExpandCompositing
 import io.github.suqi8.coui.kmp.basic.AppBarBlurOverlayDefaults
 
 /**
@@ -119,11 +120,12 @@ fun Modifier.expandOrigin(origin: ExpandOrigin): Modifier {
             val hidden = visibility?.isHidden(origin, currentEntry) == true
             if (origin.recording) {
                 val key = origin.refreshKey
-                origin.layer.setOffscreenCaching(true)
+                val rasterizeCard = platformUseRasterizedExitSnapshot || !platformUsesOffscreenExpandCompositing
+                origin.layer.setOffscreenCaching(!rasterizeCard)
                 if (capturedRefreshKey[0] != key) {
                     origin.layer.record { this@drawWithContent.drawContent() }
-                    origin.rasterBitmap = if (platformUseRasterizedExitSnapshot) {
-                        rasterizeLayerToImageBitmap(origin.layer)
+                    origin.rasterBitmap = if (rasterizeCard) {
+                        rasterizeLayerToImageBitmap(origin.layer, scale = 1f)
                     } else {
                         null
                     }

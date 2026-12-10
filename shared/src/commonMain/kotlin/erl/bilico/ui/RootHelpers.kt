@@ -152,6 +152,7 @@ internal class ExpandOriginVisibility(
             if (!entry.expand || entry.minimizingToOrb) continue
             if (entry.progress.value <= 0.0005f && !entry.exiting && !entry.previewing) continue
             val active = entry.activeOrigin ?: continue
+            if (active.layer.isReleased && active.rasterBitmap == null) continue
             if (active === origin) return true
             val sameRow = active.rowKey != null && active.rowKey == origin.rowKey
             if (!sameRow) continue
@@ -292,12 +293,6 @@ internal fun ExpandLayer(
                 val p = frameProgress(progress())
                 if (!exiting && p <= 0.0005f) return@drawWithContent
                 drawContent()
-                if (!exiting || entry.minimizingToOrb || platformUsesOffscreenExpandCompositing || !entry.route.isPlayback()) {
-                    return@drawWithContent
-                }
-                // 播放页保留顶层卡片淡入以避开原生 UIKitView 视频表面半透明叠层。
-                val cardAlpha = ((0.24f - p.coerceIn(0f, 1f)) / 0.18f).coerceIn(0f, 1f)
-                if (cardAlpha > 0f) drawCardSnapshot(origin, bounds, alpha = cardAlpha, surface = surface)
             },
     ) {
         if (platformUsesOffscreenExpandCompositing) {
@@ -415,8 +410,9 @@ private fun DrawScope.drawCardSnapshot(origin: ExpandOrigin, bounds: Rect, alpha
     val layer = origin.layer
     val layerSize = layer.size
     if (layerSize.width <= 0 || layerSize.height <= 0 || bounds.width <= 0f || bounds.height <= 0f) return
-    if (platformUseRasterizedExitSnapshot && (origin.rasterBitmap == null || origin.rasterKey != origin.refreshKey)) {
-        origin.rasterBitmap = rasterizeLayerToImageBitmap(layer)
+    val rasterizeOrigin = platformUseRasterizedExitSnapshot || !platformUsesOffscreenExpandCompositing
+    if (rasterizeOrigin && (origin.rasterBitmap == null || origin.rasterKey != origin.refreshKey)) {
+        origin.rasterBitmap = rasterizeLayerToImageBitmap(layer, scale = 1f)
         origin.rasterKey = origin.refreshKey
     }
     val bmp = origin.rasterBitmap
