@@ -1,12 +1,14 @@
 package erl.bilico.ui
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.Crossfade
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -54,6 +56,7 @@ import erl.bilico.platform.LocalScreenConfig
 import erl.bilico.ui.components.BiliSegmentTabRow
 import erl.bilico.ui.components.CouiMenuItem
 import erl.bilico.ui.components.CouiPopupMenu
+import io.github.suqi8.coui.kmp.anim.COUIOutEase
 import io.github.suqi8.coui.kmp.basic.AppBarBlurOverlayDefaults
 import io.github.suqi8.coui.kmp.basic.Icon
 import io.github.suqi8.coui.kmp.basic.LocalEdgeToEdge
@@ -63,6 +66,7 @@ import io.github.suqi8.coui.kmp.basic.TabRowDefaults
 import io.github.suqi8.coui.kmp.basic.Text
 import io.github.suqi8.coui.kmp.basic.TopAppBarDefaults
 import io.github.suqi8.coui.kmp.basic.TwoRowTopAppBar
+import io.github.suqi8.coui.kmp.basic.TwoRowTopAppBarDefaults
 import io.github.suqi8.coui.kmp.blur.LocalBackdrop
 import io.github.suqi8.coui.kmp.icon.COUIIcons
 import io.github.suqi8.coui.kmp.icon.basic.ArrowUpDown
@@ -115,28 +119,38 @@ internal fun MainBarUnderlay(
 
     val feedWeight by animateFloatAsState(if (tab == 0) 1f else 0f, tween(MainTabFadeMillis), label = "mainBarFeedWeight")
     val dynamicWeight by animateFloatAsState(if (tab == 1) 1f else 0f, tween(MainTabFadeMillis), label = "mainBarDynamicWeight")
+    val meWeight by animateFloatAsState(if (tab == ME_TAB_INDEX) 1f else 0f, tween(MainTabFadeMillis), label = "mainBarMeWeight")
 
     val feedHasTabs = feedTabs.size > 1
     val feedNeedsTwoRow = feedHasTabs && !singleRowFeedTopBar
     val dynamicNeedsTwoRow = loggedIn
     val activeHasSegmentRow = (tab == 0 && feedNeedsTwoRow) || (tab == 1 && dynamicNeedsTwoRow)
+    val segmentSlot = when {
+        tab == 0 && feedNeedsTwoRow -> 0
+        tab == 1 && dynamicNeedsTwoRow -> 1
+        else -> -1
+    }
+    val hasTwoRowSurface = activeHasSegmentRow || (tab == 0 && !feedNeedsTwoRow)
 
-    // 从无标签页（如「我的」）切回有标签页时，胶囊随页面内容一起柔和淡入；
-    // 切往无标签页时立即卸载，不留任何淡出拖尾。
-    var wasSegmentActive by remember { mutableStateOf(activeHasSegmentRow) }
+    // 从无标签页（如「我的」）切入带胶囊的页签时，胶囊沿用两段式错峰交接在后半程柔和淡入；
+    // 切往「我的」时立即卸载双行容器，零残留；推荐（含单行）与动态之间始终共用同一套双行模糊高度。
+    var wasTwoRowSurface by remember { mutableStateOf(hasTwoRowSurface) }
     val segmentEnterAlpha = remember { Animatable(if (activeHasSegmentRow) 1f else 0f) }
-    LaunchedEffect(activeHasSegmentRow) {
+    LaunchedEffect(hasTwoRowSurface, activeHasSegmentRow) {
         if (activeHasSegmentRow) {
-            if (!wasSegmentActive) {
+            if (!wasTwoRowSurface) {
                 segmentEnterAlpha.snapTo(0f)
-                segmentEnterAlpha.animateTo(1f, tween(MainTabFadeMillis))
+                segmentEnterAlpha.animateTo(
+                    1f,
+                    tween(durationMillis = 187, delayMillis = 33, easing = COUIOutEase),
+                )
             } else {
                 segmentEnterAlpha.snapTo(1f)
             }
         } else {
-            segmentEnterAlpha.snapTo(0f)
+            segmentEnterAlpha.snapTo(if (hasTwoRowSurface) 1f else 0f)
         }
-        wasSegmentActive = activeHasSegmentRow
+        wasTwoRowSurface = hasTwoRowSurface
     }
 
     val feedAlpha: () -> Float = {
@@ -173,18 +187,58 @@ internal fun MainBarUnderlay(
         }
     }
 
+    val holdCover: (Float, () -> Float) -> Float = { weight, alphaProvider ->
+        if (weight > 0.001f) {
+            val hold = ((weight - 0.05f) / 0.35f).coerceIn(0f, 1f)
+            alphaProvider() * hold
+        } else {
+            0f
+        }
+    }
+
+    val singleRowScrollFraction: () -> Float = {
+        val exitingDyn = if (tab != 1 && dynamicNeedsTwoRow) holdCover(dynamicWeight, dynamicAlpha) else 0f
+        val exitingFeed = if (tab != 0) holdCover(feedWeight, if (feedNeedsTwoRow) feedAlpha else singleFeedAlpha) else 0f
+        val exitingMe = if (tab != ME_TAB_INDEX) holdCover(meWeight, meAlpha) else 0f
+        when (tab) {
+            0 -> maxOf(singleFeedAlpha(), exitingDyn, exitingMe)
+            1 -> maxOf(exitingFeed, exitingMe)
+            else -> maxOf(meAlpha(), exitingFeed, exitingDyn)
+        }.coerceIn(0f, 1f)
+    }
+
     val twoRowScrollFraction: () -> Float = {
-        val fW = if (feedNeedsTwoRow) feedWeight else 0f
-        val dW = if (dynamicNeedsTwoRow) dynamicWeight else 0f
-        val sum = fW + dW
-        if (sum > 0.001f) {
-            ((fW * feedAlpha() + dW * dynamicAlpha()) / sum).coerceIn(0f, 1f)
+        val exitingMe = if (tab != ME_TAB_INDEX) holdCover(meWeight, meAlpha) else 0f
+        if (feedNeedsTwoRow) {
+            val fW = feedWeight
+            val dW = if (dynamicNeedsTwoRow) dynamicWeight else 0f
+            val sum = fW + dW
+            val base = if (sum > 0.001f) {
+                ((fW * feedAlpha() + dW * dynamicAlpha()) / sum).coerceIn(0f, 1f)
+            } else {
+                when (tab) {
+                    0 -> feedAlpha()
+                    1 -> dynamicAlpha()
+                    else -> 0f
+                }
+            }
+            maxOf(base, exitingMe).coerceIn(0f, 1f)
         } else {
             when (tab) {
-                0 -> feedAlpha()
-                1 -> dynamicAlpha()
-                else -> 0f
-            }
+                1 -> maxOf(
+                    dynamicAlpha(),
+                    holdCover(feedWeight, singleFeedAlpha),
+                    exitingMe,
+                )
+
+                0 -> maxOf(
+                    singleFeedAlpha(),
+                    if (dynamicNeedsTwoRow) holdCover(dynamicWeight, dynamicAlpha) else 0f,
+                    exitingMe,
+                )
+
+                else -> exitingMe
+            }.coerceIn(0f, 1f)
         }
     }
 
@@ -198,96 +252,109 @@ internal fun MainBarUnderlay(
                     .height(pageBarHeight)
                     .then(if (panelCovering) Modifier else Modifier.reportTopBarBottom(bounds)),
             )
-        } else if (!activeHasSegmentRow) {
-            AppBarSurface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .then(if (panelCovering) Modifier else Modifier.reportTopBarBottom(bounds)),
-                containerColor = pageContainerColor(),
-                scrollFraction = {
-                    if (barBlurEnabled) {
-                        when (tab) {
-                            0 -> singleFeedAlpha()
-                            1 -> 0f
-                            else -> meAlpha()
-                        }
-                    } else {
-                        1f
-                    }
-                },
-                // 页面自己录了 layerBackdrop，系统窗口材质会把自身输出采样回去。
-                platformRenderer = false,
-            ) {
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .height(pageBarHeight)
-                        .then(doubleTap),
-                )
-            }
         } else {
             CompositionLocalProvider(
                 LocalEdgeToEdge provides true,
                 LocalScrollToTopController provides null,
             ) {
+                val effectiveBarCollapse = if (!feedNeedsTwoRow) {
+                    val c = collapsed()
+                    c + (1f - c) * feedWeight
+                } else {
+                    collapsed()
+                }
                 TwoRowTopAppBar(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .offset { IntOffset(0, -(collapsed() * titleHeightPx).roundToInt()) }
+                        .offset {
+                            IntOffset(
+                                0,
+                                if (hasTwoRowSurface) -(effectiveBarCollapse * titleHeightPx).roundToInt() else 0,
+                            )
+                        }
                         .then(if (panelCovering) Modifier.clearAndSetSemantics {} else Modifier)
                         .then(if (panelCovering) Modifier else Modifier.reportTopBarBottom(bounds)),
                     firstRowHeight = TitleRowHeight,
                     secondRowHeight = TabRowDefaults.TabRowWithContourHeight,
                     containerColor = pageContainerColor(),
                     backdrop = if (barBlurEnabled) LocalBackdrop.current else null,
-                    scrollFraction = if (barBlurEnabled) twoRowScrollFraction else ({ 1f }),
+                    extraHeight = if (hasTwoRowSurface) {
+                        TwoRowTopAppBarDefaults.ExtraHeight
+                    } else {
+                        AppBarBlurOverlayDefaults.ExtraHeight
+                    },
+                    scrollFraction = if (!barBlurEnabled) {
+                        { 1f }
+                    } else if (hasTwoRowSurface) {
+                        twoRowScrollFraction
+                    } else {
+                        singleRowScrollFraction
+                    },
                     platformRenderer = false,
-                    secondRow = {
-                        Box(
-                            Modifier
-                                .fillMaxWidth()
-                                .graphicsLayer { alpha = segmentEnterAlpha.value },
-                        ) {
-                            AnimatedVisibility(
-                                visible = !searchExpanded,
-                                enter = fadeIn(animationSpec = tween(200)),
-                                exit = fadeOut(animationSpec = tween(150)),
+                    secondRow = if (hasTwoRowSurface) {
+                        {
+                            Box(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .graphicsLayer {
+                                        alpha = segmentEnterAlpha.value
+                                    },
                             ) {
-                                Crossfade(
-                                    targetState = tab,
-                                    animationSpec = tween(MainTabFadeMillis),
-                                    modifier = Modifier.fillMaxWidth(),
-                                    label = "mainSegmentCrossfade",
-                                ) { segTab ->
-                                    when {
-                                        segTab == 0 && feedNeedsTwoRow -> {
-                                            FeedSegmentTabBar(
-                                                tab = tab,
-                                                searchExpanded = searchExpanded,
-                                                feedTabs = feedTabs,
-                                                feedTabLabels = feedTabLabels,
-                                                feedPager = feedPager,
-                                                onSegment = onSegment,
-                                                onFeedReselect = onFeedReselect,
-                                                rankingSectionIndex = rankingSectionIndex,
-                                                onRankingSectionSelect = onRankingSectionSelect,
-                                                rankingSectionStyle = rankingSectionStyle,
-                                                rankingSectionArrow = rankingSectionArrow,
+                                AnimatedVisibility(
+                                    visible = !searchExpanded,
+                                    enter = fadeIn(animationSpec = tween(200)),
+                                    exit = fadeOut(animationSpec = tween(150)),
+                                ) {
+                                    AnimatedContent(
+                                        targetState = segmentSlot,
+                                        transitionSpec = {
+                                            fadeIn(tween(durationMillis = 187, delayMillis = 33, easing = COUIOutEase))
+                                                .togetherWith(
+                                                    fadeOut(tween(durationMillis = 165, easing = COUIOutEase)),
+                                                )
+                                                .using(SizeTransform(clip = false))
+                                        },
+                                        modifier = Modifier.fillMaxWidth(),
+                                        label = "mainSegmentCrossfade",
+                                    ) { slot ->
+                                        when (slot) {
+                                            0 -> {
+                                                FeedSegmentTabBar(
+                                                    tab = tab,
+                                                    searchExpanded = searchExpanded,
+                                                    feedTabs = feedTabs,
+                                                    feedTabLabels = feedTabLabels,
+                                                    feedPager = feedPager,
+                                                    onSegment = onSegment,
+                                                    onFeedReselect = onFeedReselect,
+                                                    rankingSectionIndex = rankingSectionIndex,
+                                                    onRankingSectionSelect = onRankingSectionSelect,
+                                                    rankingSectionStyle = rankingSectionStyle,
+                                                    rankingSectionArrow = rankingSectionArrow,
+                                                )
+                                            }
+
+                                            1 -> BiliSegmentTabRow(
+                                                tabs = DynamicFilters.map { it.second },
+                                                selectedTabIndex = dynamicPager.targetPage
+                                                    .coerceIn(0, (DynamicFilters.size - 1).coerceAtLeast(0)),
+                                                onTabSelected = onDynamicFilter,
+                                                onTabReselected = { _: Int -> onDynamicReselect() },
+                                                backdrop = LocalBackdrop.current,
+                                            )
+
+                                            else -> Spacer(
+                                                Modifier
+                                                    .fillMaxWidth()
+                                                    .height(TabRowDefaults.TabRowWithContourHeight),
                                             )
                                         }
-
-                                        segTab == 1 && dynamicNeedsTwoRow -> BiliSegmentTabRow(
-                                            tabs = DynamicFilters.map { it.second },
-                                            selectedTabIndex = dynamicPager.targetPage
-                                                .coerceIn(0, (DynamicFilters.size - 1).coerceAtLeast(0)),
-                                            onTabSelected = onDynamicFilter,
-                                            onTabReselected = { _: Int -> onDynamicReselect() },
-                                            backdrop = LocalBackdrop.current,
-                                        )
                                     }
                                 }
                             }
                         }
+                    } else {
+                        null
                     },
                 ) {
                     Box(Modifier.fillMaxSize().then(doubleTap))

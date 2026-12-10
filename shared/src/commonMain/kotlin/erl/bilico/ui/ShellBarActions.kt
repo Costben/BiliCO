@@ -4,8 +4,13 @@ import erl.bilico.platform.LocalScreenConfig
 import erl.bilico.platform.platformUseCompactNavBarInset
 import erl.bilico.platform.rememberHorizontalSafePadding
 import erl.bilico.platform.uptimeMillis
-import androidx.compose.animation.Crossfade
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import io.github.suqi8.coui.kmp.anim.COUIOutEase
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -508,9 +513,16 @@ internal fun MainTitleRow(
     singleRowFeedTopBar: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    Crossfade(
+    val feedNeedsTwoRow = feedTabs.size > 1 && !singleRowFeedTopBar
+    AnimatedContent(
         targetState = tab,
-        animationSpec = tween(MainTabFadeMillis),
+        transitionSpec = {
+            fadeIn(tween(durationMillis = 187, delayMillis = 33, easing = COUIOutEase))
+                .togetherWith(
+                    fadeOut(tween(durationMillis = 165, easing = COUIOutEase)),
+                )
+                .using(SizeTransform(clip = false))
+        },
         modifier = modifier.scrollToTopOnTap(),
         label = "mainTitleRow",
     ) { page ->
@@ -546,7 +558,7 @@ internal fun MainTitleRow(
                 avatarUrl = avatarUrl,
                 onAvatarClick = onAvatarClick,
                 nav = nav,
-                collapsed = { if (tab == 0) collapsed() else feedCollapsed() },
+                collapsed = { if (tab == 0 && feedNeedsTwoRow) collapsed() else feedCollapsed() },
                 showingResults = showingResults,
                 onTabChange = onTabChange,
                 onSortMenuOpen = onSortMenuOpen,

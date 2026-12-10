@@ -229,8 +229,10 @@ fun MainShell(nav: NavState, container: AppContainer) {
 
     val pageDensity = LocalDensity.current
     val titleHeightPx = with(pageDensity) { TitleRowHeight.toPx() }
+    val feedHasTwoRow = feedTabs.size > 1 && !singleRowFeedTopBar
+    val currentTabHasTwoRow = (tab == 0 && feedHasTwoRow) || (tab == 1 && account != null)
     val feedCollapsedFraction: () -> Float = {
-        if (searchExpanded || singleRowFeedTopBar) 0f else (feedCollapse / titleHeightPx).coerceIn(0f, 1f)
+        if (searchExpanded || !feedHasTwoRow) 0f else (feedCollapse / titleHeightPx).coerceIn(0f, 1f)
     }
     val dynamicCollapsedFraction: () -> Float = {
         (dynamicCollapse / titleHeightPx).coerceIn(0f, 1f)
@@ -238,18 +240,23 @@ fun MainShell(nav: NavState, container: AppContainer) {
     val collapseShown = remember { Animatable(0f) }
     var wasSearchExpanded by remember { mutableStateOf(searchExpanded) }
     var previousTab by remember { mutableIntStateOf(tab) }
-    LaunchedEffect(tab, searchExpanded, singleRowFeedTopBar, titleHeightPx) {
+    var previousTabHadTwoRow by remember { mutableStateOf(currentTabHasTwoRow) }
+    LaunchedEffect(tab, searchExpanded, feedHasTwoRow, account != null, titleHeightPx) {
         val tabChanged = previousTab != tab
+        val cameFromTwoRow = previousTabHadTwoRow
         previousTab = tab
+        previousTabHadTwoRow = currentTabHasTwoRow
         val searchTransition = (wasSearchExpanded != searchExpanded) || (searchExpanded && collapseShown.value > 0f)
         wasSearchExpanded = searchExpanded
         var firstEmission = true
         snapshotFlow {
-            if (tab == 0 && searchExpanded) {
+            if (!feedHasTwoRow) {
+                (dynamicCollapse / titleHeightPx).coerceIn(0f, 1f)
+            } else if (tab == 0 && searchExpanded) {
                 0f
             } else {
                 when (tab) {
-                    0 -> if (singleRowFeedTopBar) 0f else (feedCollapse / titleHeightPx).coerceIn(0f, 1f)
+                    0 -> (feedCollapse / titleHeightPx).coerceIn(0f, 1f)
                     1 -> (dynamicCollapse / titleHeightPx).coerceIn(0f, 1f)
                     else -> 0f
                 }
@@ -257,8 +264,12 @@ fun MainShell(nav: NavState, container: AppContainer) {
         }
             .distinctUntilChanged()
             .collectLatest { target ->
-                val animate = (firstEmission && (tabChanged || searchTransition)) ||
-                    abs(target - collapseShown.value) > 0.6f
+                val snapBetweenSingleAndTwoRow =
+                    firstEmission && tabChanged && (!cameFromTwoRow || !currentTabHasTwoRow)
+                val animate = !snapBetweenSingleAndTwoRow && (
+                    (firstEmission && (tabChanged || searchTransition)) ||
+                        abs(target - collapseShown.value) > 0.6f
+                    )
                 firstEmission = false
                 if (animate) {
                     collapseShown.animateTo(target, tween(MainTabFadeMillis))
