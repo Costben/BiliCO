@@ -7,12 +7,20 @@ on:
       - "README.md"
       - "AGENTS.md"
       - ".github/ISSUE_TEMPLATE/**"
+      - "apps.json"
+      - "apps-pre.json"
   pull_request:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      backfill_tags:
+        description: "Comma-separated release tags to backfill IPA from existing CI runs"
+        required: false
+        default: ""
+        type: string
 
 concurrency:
-  group: build-${{ github.ref }}
+  group: build-${{ github.event_name == 'workflow_dispatch' && github.run_id || github.ref }}
   cancel-in-progress: true
 
 env:
@@ -22,6 +30,7 @@ env:
 jobs:
   android:
     name: Android APK
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.backfill_tags == '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -119,8 +128,13 @@ jobs:
 
   ios:
     name: iOS IPA
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.backfill_tags == '' }}
     runs-on: macos-26
     timeout-minutes: 90
+    permissions:
+      contents: write
+    outputs:
+      uploaded_release: ${{ steps.attach_ipa.outputs.uploaded }}
     steps:
       - name: Checkout BiliCO
         uses: actions/checkout@v7
@@ -228,3 +242,103 @@ jobs:
           name: BiliCO-ios-unsigned
           path: BiliCO/dist/BiliCO-ios-unsigned.ipa
           if-no-files-found: error
+
+      - name: Attach IPA to matching GitHub Release
+        id: attach_ipa
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        working-directory: BiliCO
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "uploaded=false" >> "$GITHUB_OUTPUT"
+          git fetch --tags --force origin
+          TAGS=$(git tag --points-at "$GITHUB_SHA" --list 'v*' || true)
+          if [ -z "$TAGS" ]; then
+            echo "No v* tag points to $GITHUB_SHA; skip Release upload."
+            exit 0
+          fi
+          while IFS= read -r TAG; do
+            [ -n "$TAG" ] || continue
+            if ! ASSET_NAMES=$(gh release view "$TAG" --json assets --jq '.assets[].name' 2>/dev/null); then
+              echo "GitHub Release $TAG not found; skip."
+              continue
+            fi
+            if printf '%s\n' "$ASSET_NAMES" | grep -iq '\.ipa$'; then
+              echo "Release $TAG already contains an IPA asset; skip."
+              continue
+            fi
+            VERSION_NAME="${TAG#v}"
+            OUT_NAME="BiliCO-${VERSION_NAME}-unsigned.ipa"
+            cp dist/BiliCO-ios-unsigned.ipa "dist/${OUT_NAME}"
+            gh release upload "$TAG" "dist/${OUT_NAME}"
+            echo "uploaded=true" >> "$GITHUB_OUTPUT"
+            echo "Uploaded ${OUT_NAME} to Release ${TAG}"
+          done <<< "$TAGS"
+
+  backfill:
+    name: Backfill Release IPA
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.backfill_tags != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      actions: read
+    outputs:
+      uploaded_release: ${{ steps.backfill_ipa.outputs.uploaded }}
+    steps:
+      - name: Checkout BiliCO
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Attach existing CI IPA artifacts to releases
+        id: backfill_ipa
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BACKFILL_TAGS: ${{ inputs.backfill_tags }}
+        run: |
+          echo "uploaded=false" >> "$GITHUB_OUTPUT"
+          git fetch --tags --force origin
+          IFS=',' read -ra TAG_LIST <<< "$BACKFILL_TAGS"
+          for RAW_TAG in "${TAG_LIST[@]}"; do
+            TAG=$(printf '%s' "$RAW_TAG" | xargs)
+            [ -n "$TAG" ] || continue
+            SHA=$(git rev-list -n 1 "$TAG" 2>/dev/null || true)
+            if [ -z "$SHA" ]; then
+              echo "Tag $TAG not found; skip."
+              continue
+            fi
+            if ! ASSET_NAMES=$(gh release view "$TAG" --json assets --jq '.assets[].name' 2>/dev/null); then
+              echo "Release $TAG not found; skip."
+              continue
+            fi
+            if printf '%s\n' "$ASSET_NAMES" | grep -iq '\.ipa$'; then
+              echo "Release $TAG already contains an IPA asset; skip."
+              continue
+            fi
+            RUN_ID=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs?head_sha=${SHA}&status=success&per_page=20" \
+              --jq '.workflow_runs[] | select(.name == "Build Android & iOS") | .id' | head -n 1 || true)
+            if [ -z "$RUN_ID" ]; then
+              echo "No successful workflow run found for $TAG ($SHA); skip."
+              continue
+            fi
+            rm -rf tmp_ipa
+            mkdir -p tmp_ipa
+            gh run download "$RUN_ID" -n BiliCO-ios-unsigned -D tmp_ipa
+            IPA_FILE=$(find tmp_ipa -maxdepth 3 -name '*.ipa' | head -n 1)
+            test -n "$IPA_FILE"
+            OUT_NAME="BiliCO-${TAG#v}-unsigned.ipa"
+            cp "$IPA_FILE" "tmp_ipa/${OUT_NAME}"
+            gh release upload "$TAG" "tmp_ipa/${OUT_NAME}"
+            echo "uploaded=true" >> "$GITHUB_OUTPUT"
+            echo "Uploaded ${OUT_NAME} to Release ${TAG}"
+          done
+
+  source:
+    name: Update AltStore Source
+    needs: [ios, backfill]
+    if: ${{ always() && (needs.ios.outputs.uploaded_release == 'true' || needs.backfill.outputs.uploaded_release == 'true') }}
+    permissions:
+      contents: write
+    uses: ./.github/workflows/altstore-source.yml
+    secrets: inherit
