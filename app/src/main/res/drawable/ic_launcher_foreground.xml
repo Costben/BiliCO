@@ -12,7 +12,7 @@
         <path
             android:pathData="M196,150V296M196,296a66,66 0,1 0,132 0a66,66 0,1 0,-132 0"
             android:strokeWidth="40"
-            android:strokeColor="#FFFFFFFF"
+            android:strokeColor="@color/ic_launcher_foreground"
             android:strokeLineCap="round"
             android:strokeLineJoin="round" />
     </group>
