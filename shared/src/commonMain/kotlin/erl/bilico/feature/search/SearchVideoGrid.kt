@@ -187,7 +187,13 @@ internal fun LazyGridScope.searchVideoGridItems(
                 .expandOrigin(origin),
             onClick = {
                 if (video.bvid.isNotBlank()) {
-                    nav.push(Route.Video(video.bvid), origin)
+                    nav.push(
+                        Route.Video(
+                            bvid = video.bvid,
+                            cover = Formatters.sizedImageUrl(video.cover, coverWidthPx, coverHeightPx),
+                        ),
+                        origin,
+                    )
                 }
             },
         )

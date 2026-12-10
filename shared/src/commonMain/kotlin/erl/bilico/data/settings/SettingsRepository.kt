@@ -57,10 +57,12 @@ import erl.bilico.data.settings.SettingsKeys.KEY_LONG_PRESS_SPEED
 import erl.bilico.data.settings.SettingsKeys.KEY_ME_LANDSCAPE_SECTIONS
 import erl.bilico.data.settings.SettingsKeys.KEY_PLAYBACK_END_MODE
 import erl.bilico.data.settings.SettingsKeys.KEY_PLAYER_CONIC_LIGHT
+import erl.bilico.data.settings.SettingsKeys.KEY_PLAYER_LOADING_STYLE
 import erl.bilico.data.settings.SettingsKeys.KEY_PREDICTIVE_BACK_FOLLOW
 import erl.bilico.data.settings.SettingsKeys.KEY_PREDICTIVE_BACK_BACKDROP_STYLE
 import erl.bilico.data.settings.SettingsKeys.KEY_QUALITY
 import erl.bilico.data.settings.SettingsKeys.KEY_RETURN_BOUNCE
+import erl.bilico.data.settings.SettingsKeys.KEY_RELATED_VIDEO_CARD_FRAME
 import erl.bilico.data.settings.SettingsKeys.KEY_SEARCH_HISTORY
 import erl.bilico.data.settings.SettingsKeys.KEY_SEARCH_HOT_GRID
 import erl.bilico.data.settings.SettingsKeys.KEY_SEARCH_RESULT_GRID
@@ -316,6 +318,10 @@ class SettingsRepository(
     private val _showVideoDislike = MutableStateFlow(true)
     val showVideoDislike: StateFlow<Boolean> = _showVideoDislike.asStateFlow()
 
+    /** 是否在视频详情页「其他推荐视频」条目外层显示卡片外框。 */
+    private val _relatedVideoCardFrame = MutableStateFlow(true)
+    val relatedVideoCardFrame: StateFlow<Boolean> = _relatedVideoCardFrame.asStateFlow()
+
     private val _backupUnlocked = MutableStateFlow(
         KeyValueStore(context, "bilico").getBoolean(KEY_BACKUP_UNLOCKED.name, false),
     )
@@ -363,6 +369,10 @@ class SettingsRepository(
     /** 播放器进度条是否启用 ColorOS 17 光感（锥形光效）。 */
     private val _playerConicLight = MutableStateFlow(true)
     val playerConicLight: StateFlow<Boolean> = _playerConicLight.asStateFlow()
+
+    /** 播放器加载/缓冲指示样式。 */
+    private val _playerLoadingStyle = MutableStateFlow(PlayerLoadingStyle.ACCENT_RING)
+    val playerLoadingStyle: StateFlow<PlayerLoadingStyle> = _playerLoadingStyle.asStateFlow()
 
     /** 播放器顶栏的显示配置，全屏与竖屏各一份。 */
     val playerTopBar = PlayerTopBarPreferences(context, scope)
@@ -511,6 +521,9 @@ class SettingsRepository(
         _gestureVolumeBrightness.value = prefs[KEY_GESTURE_VOL_BRIGHT] ?: true
         _fullscreenGestureHint.value = prefs[KEY_FS_GESTURE_HINT] ?: true
         _playerConicLight.value = prefs[KEY_PLAYER_CONIC_LIGHT] ?: true
+        _playerLoadingStyle.value = PlayerLoadingStyle.fromId(
+            prefs[KEY_PLAYER_LOADING_STYLE] ?: PlayerLoadingStyle.ACCENT_RING.id,
+        )
         playerTopBar.restore()
         feed.restore()
         autoNext.restore()
@@ -531,6 +544,7 @@ class SettingsRepository(
         _updateCheckedAt.value = prefs[KEY_UPDATE_CHECKED_AT] ?: 0L
         _skippedUpdateVersion.value = prefs[KEY_SKIPPED_UPDATE] ?: ""
         _showVideoDislike.value = prefs[KEY_SHOW_VIDEO_DISLIKE] ?: true
+        _relatedVideoCardFrame.value = prefs[KEY_RELATED_VIDEO_CARD_FRAME] ?: true
         prefs[KEY_ME_LANDSCAPE_SECTIONS]?.let { raw ->
             _meLandscapeSections.value = parseMeLandscapeSections(raw)
         }
@@ -582,6 +596,11 @@ class SettingsRepository(
     fun setPlayerConicLight(enabled: Boolean) {
         _playerConicLight.value = enabled
         scope.launch { context.biliDataStore.edit { it[KEY_PLAYER_CONIC_LIGHT] = enabled } }
+    }
+
+    fun setPlayerLoadingStyle(style: PlayerLoadingStyle) {
+        _playerLoadingStyle.value = style
+        scope.launch { context.biliDataStore.edit { it[KEY_PLAYER_LOADING_STYLE] = style.id } }
     }
 
     fun setSponsorBlockEnabled(enabled: Boolean) {
@@ -665,6 +684,11 @@ class SettingsRepository(
     fun setShowVideoDislike(show: Boolean) {
         _showVideoDislike.value = show
         scope.launch { context.biliDataStore.edit { it[KEY_SHOW_VIDEO_DISLIKE] = show } }
+    }
+
+    fun setRelatedVideoCardFrame(enabled: Boolean) {
+        _relatedVideoCardFrame.value = enabled
+        scope.launch { context.biliDataStore.edit { it[KEY_RELATED_VIDEO_CARD_FRAME] = enabled } }
     }
 
     fun unlockBackup() {

@@ -29,6 +29,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import erl.bilico.data.settings.RankingSectionStyle
+import erl.bilico.data.util.Formatters
 import erl.bilico.platform.LocalScreenConfig
 import erl.bilico.platform.adaptiveGridColumns
 import erl.bilico.platform.quantizeCoverWidthPx
@@ -218,7 +219,15 @@ fun RankingSection(
                     coverWidthPx = coverWidthPx,
                     coverHeightPx = coverHeightPx,
                     modifier = Modifier.expandOrigin(origin),
-                    onOpen = { nav.push(Route.Video(video.bvid), origin) },
+                    onOpen = {
+                        nav.push(
+                            Route.Video(
+                                bvid = video.bvid,
+                                cover = Formatters.sizedImageUrl(video.cover, coverWidthPx, coverHeightPx),
+                            ),
+                            origin,
+                        )
+                    },
                     onWatchLater = rememberWatchLaterAction(container, video),
                 )
             }

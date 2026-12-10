@@ -53,6 +53,7 @@ import erl.bilico.player.BiliPlayerListener
 import erl.bilico.player.PlaybackBridge
 import erl.bilico.player.PlayerStates
 import erl.bilico.player.hasPlayIntent
+import erl.bilico.ui.ExpandOrigin
 import erl.bilico.ui.NavState
 import erl.bilico.ui.Route
 import io.github.suqi8.coui.kmp.basic.Text
@@ -118,9 +119,10 @@ internal class SplitVideoHistoryController(
         cachedState: VideoUiState?,
         onBeforeSwitch: (Long) -> Unit,
         nextRoute: Route.Video,
+        origin: ExpandOrigin? = null,
     ) {
         if (!windowLandscape) {
-            nav.push(nextRoute)
+            nav.push(nextRoute, origin)
             return
         }
         val posSec = positionMs / 1000L

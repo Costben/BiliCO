@@ -287,7 +287,16 @@ internal fun RecommendFeed(
                     modifier = Modifier.expandOrigin(origin),
                     columns = columns,
                     textScale = textScale,
-                    onOpen = { nav.push(Route.Video(video.bvid, promoted = video.isPromoted), origin) },
+                    onOpen = {
+                        nav.push(
+                            Route.Video(
+                                bvid = video.bvid,
+                                promoted = video.isPromoted,
+                                cover = Formatters.sizedImageUrl(video.cover, coverWidthPx, coverHeightPx),
+                            ),
+                            origin,
+                        )
+                    },
                     onWatchLater = rememberWatchLaterAction(container, video),
                 )
             }

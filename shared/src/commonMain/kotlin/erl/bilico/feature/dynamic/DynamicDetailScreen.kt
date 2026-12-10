@@ -3,12 +3,14 @@ package erl.bilico.feature.dynamic
 import erl.bilico.platform.showToast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.lazy.LazyColumn
@@ -43,10 +45,13 @@ import erl.bilico.data.model.CommentSort
 import erl.bilico.data.model.DynamicImage
 import erl.bilico.di.AppContainer
 import erl.bilico.feature.comment.CommentComposerSheet
+import erl.bilico.feature.comment.CommentSkeletonCard
+import erl.bilico.feature.comment.CommentTabSkeletonSpecs
 import erl.bilico.feature.comment.CommentViewModel
 import erl.bilico.feature.comment.LocalCommentTarget
 import erl.bilico.feature.comment.ReplyDetailOverlay
 import erl.bilico.feature.comment.ReplyThreadController
+import erl.bilico.feature.comment.rememberInlineCommentRevealState
 import erl.bilico.feature.comment.rememberSortFadeTransition
 import erl.bilico.ui.BlurEffectsEnabled
 import erl.bilico.ui.LocalImageOriginScope
@@ -60,8 +65,9 @@ import erl.bilico.ui.asRowScrollState
 import erl.bilico.ui.components.BackIconButton
 import erl.bilico.ui.components.EmptyState
 import erl.bilico.ui.components.ErrorState
-import erl.bilico.ui.components.LoadingState
 import erl.bilico.ui.components.compactNavBarBottomPadding
+import erl.bilico.ui.components.rememberSkeletonShimmerColors
+import erl.bilico.ui.components.rememberSkeletonShimmerProgress
 import erl.bilico.ui.components.navBottomPadding
 import erl.bilico.ui.glassBarContentTop
 import erl.bilico.ui.layerBackdropIf
@@ -191,6 +197,14 @@ fun DynamicDetailScreen(
         renderedSort = commentState?.renderedSort ?: CommentSort.Hot,
         items = visibleComments,
         resetKey = commentOid,
+    )
+    val showInlineCommentSkeleton = !commentsSettled ||
+        commentViewModel == null ||
+        commentState == null ||
+        (commentState.isLoading && sortTransition.currentItems.isEmpty())
+    val commentRevealState = rememberInlineCommentRevealState(
+        showSkeleton = showInlineCommentSkeleton,
+        resetKey = cleanId,
     )
     val replyThread = remember(cleanId) { ReplyThreadController() }
     var composeTarget by remember { mutableStateOf<DynComposeTarget?>(null) }
@@ -336,7 +350,7 @@ fun DynamicDetailScreen(
                                 hasCommentArea = commentOid > 0L,
                                 commentViewModel = commentViewModel,
                                 commentState = commentState,
-                                enterSettled = commentsSettled,
+                                revealState = commentRevealState,
                                 renderedComments = sortTransition.currentItems,
                                 commentAlpha = { sortTransition.itemAlpha() },
                                 container = container,
@@ -361,7 +375,23 @@ fun DynamicDetailScreen(
                     ) {
                         when {
                             currentItem == null && isLoading -> item(key = "loading") {
-                                LoadingState()
+                                val shimmerProgress = rememberSkeletonShimmerProgress()
+                                val shimmerColors = rememberSkeletonShimmerColors()
+                                Column(Modifier.fillMaxWidth()) {
+                                    DynamicCardSkeleton(
+                                        withMedia = true,
+                                        shortText = false,
+                                        shimmerProgress = shimmerProgress,
+                                        shimmerColors = shimmerColors,
+                                    )
+                                    repeat(3) { idx ->
+                                        CommentSkeletonCard(
+                                            spec = CommentTabSkeletonSpecs[idx % CommentTabSkeletonSpecs.size],
+                                            shimmerProgress = shimmerProgress,
+                                            shimmerColors = shimmerColors,
+                                        )
+                                    }
+                                }
                             }
 
                             currentItem == null && error != null -> item(key = "error") {
@@ -393,7 +423,7 @@ fun DynamicDetailScreen(
                                     hasCommentArea = commentOid > 0L,
                                     commentViewModel = commentViewModel,
                                     commentState = commentState,
-                                    enterSettled = commentsSettled,
+                                    revealState = commentRevealState,
                                     renderedComments = sortTransition.currentItems,
                                     commentAlpha = { sortTransition.itemAlpha() },
                                     container = container,

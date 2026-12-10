@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
@@ -18,11 +19,13 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import erl.bilico.platform.LocalScreenConfig
 import erl.bilico.platform.adaptiveGridColumns
 import erl.bilico.platform.rememberHorizontalSafePadding
@@ -40,12 +43,15 @@ import erl.bilico.ui.components.ErrorState
 import erl.bilico.ui.components.FullPageRefreshHoldMillis
 import erl.bilico.ui.components.FullPageRefreshTexts
 import erl.bilico.ui.components.LoadingState
+import erl.bilico.ui.components.SkeletonRevealContainer
 import erl.bilico.ui.components.navBottomPadding
 import erl.bilico.ui.pageContainerColor
 import io.github.suqi8.coui.kmp.basic.BindScrollToTop
 import io.github.suqi8.coui.kmp.basic.FullPagePullToRefresh
+import io.github.suqi8.coui.kmp.basic.Text
 import io.github.suqi8.coui.kmp.basic.fullPagePullToRefreshColors
 import io.github.suqi8.coui.kmp.basic.rememberFullPagePullToRefreshState
+import io.github.suqi8.coui.kmp.theme.COUITheme
 import kotlinx.coroutines.flow.distinctUntilChanged
 import io.github.suqi8.coui.kmp.utils.scrollEndHaptic
 import kotlinx.coroutines.launch
@@ -90,8 +96,9 @@ internal fun DynamicLiveTab(
         snapshotFlow { gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index }
             .distinctUntilChanged()
             .collect { lastVisible ->
-                val size = viewModel.state.value.items.size
-                if (lastVisible != null && size > 0 && lastVisible >= size - 4) {
+                val current = viewModel.state.value
+                val size = current.items.size
+                if (lastVisible != null && size > 0 && !current.isEnd && lastVisible >= size - 4) {
                     viewModel.loadMore()
                 }
             }
@@ -132,43 +139,71 @@ internal fun DynamicLiveTab(
         refreshTexts = FullPageRefreshTexts,
         completeHoldDurationMillis = FullPageRefreshHoldMillis,
     ) {
-        LazyVerticalGrid(
-            state = gridState,
-            columns = GridCells.Fixed(columns),
-            modifier = Modifier.fillMaxSize().scrollEndHaptic(),
-            contentPadding = PaddingValues(
-                start = 12.dp + safePadding.calculateLeftPadding(layoutDirection),
-                top = segmentTop + feedSegmentRowHeight(),
-                end = 12.dp + safePadding.calculateRightPadding(layoutDirection),
-                bottom = 66.dp + navBottomPadding(),
-            ),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+        val startPad = 12.dp + safePadding.calculateLeftPadding(layoutDirection)
+        val topPad = segmentTop + feedSegmentRowHeight()
+        val endPad = 12.dp + safePadding.calculateRightPadding(layoutDirection)
+        val bottomPad = 66.dp + navBottomPadding()
+        SkeletonRevealContainer(
+            showSkeleton = state.isInitialLoading && state.items.isEmpty(),
+            resetKey = "dynamic-live",
+            modifier = Modifier.fillMaxSize(),
+            skeleton = {
+                DynamicLiveGridSkeleton(
+                    columns = columns,
+                    startPad = startPad,
+                    topPad = topPad,
+                    endPad = endPad,
+                    bottomPad = bottomPad,
+                )
+            },
         ) {
-            if (state.items.isEmpty()) {
-                item(key = "state", span = { GridItemSpan(maxLineSpan) }) {
-                    Box(Modifier.fillMaxWidth()) {
-                        when {
-                            state.isInitialLoading -> LoadingState()
-                            state.error != null -> ErrorState(state.error.orEmpty()) {
-                                scope.launch { viewModel.refresh() }
+            LazyVerticalGrid(
+                state = gridState,
+                columns = GridCells.Fixed(columns),
+                modifier = Modifier.fillMaxSize().scrollEndHaptic(),
+                contentPadding = PaddingValues(
+                    start = startPad,
+                    top = topPad,
+                    end = endPad,
+                    bottom = bottomPad,
+                ),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (state.items.isEmpty() && !state.isInitialLoading) {
+                    item(key = "state", span = { GridItemSpan(maxLineSpan) }) {
+                        Box(Modifier.fillMaxWidth()) {
+                            if (state.error != null) {
+                                ErrorState(state.error.orEmpty()) {
+                                    scope.launch { viewModel.refresh() }
+                                }
+                            } else {
+                                EmptyState("关注的主播暂时都没在播")
                             }
-
-                            else -> EmptyState("关注的主播暂时都没在播")
                         }
                     }
                 }
-            }
-            items(
-                items = state.items,
-                key = { it.roomId },
-                contentType = { "dynamic-live-card" },
-            ) { room ->
-                LiveRoomCard(room = room, onClick = { nav.push(Route.LiveRoom(room.roomId)) })
-            }
-            if (state.items.isNotEmpty() && state.isLoadingMore) {
-                item(key = "loading-more", span = { GridItemSpan(maxLineSpan) }) {
-                    LoadingState()
+                items(
+                    items = state.items,
+                    key = { it.roomId },
+                    contentType = { "dynamic-live-card" },
+                ) { room ->
+                    LiveRoomCard(room = room, onClick = { nav.push(Route.LiveRoom(room.roomId)) })
+                }
+                if (state.items.isNotEmpty()) {
+                    item(key = "footer", span = { GridItemSpan(maxLineSpan) }) {
+                        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                            when {
+                                state.isLoadingMore -> LoadingState(verticalPadding = 16.dp, compact = true)
+                                state.isEnd -> Text(
+                                    text = "没有更多了",
+                                    color = COUITheme.colorScheme.onSurfaceSecondary,
+                                    fontSize = 12.sp,
+                                    modifier = Modifier.padding(vertical = 16.dp),
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }

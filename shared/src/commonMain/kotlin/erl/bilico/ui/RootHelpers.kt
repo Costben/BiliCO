@@ -25,10 +25,8 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
@@ -88,15 +86,19 @@ internal data class ExpandShape(
         val width = widthPx.coerceIn(0f, size.width)
         val height = heightPx.coerceIn(0f, size.height)
         val radius = radiusPx.coerceAtLeast(0f)
-        return Outline.Rounded(
-            RoundRect(
-                left = 0f,
-                top = 0f,
-                right = width,
-                bottom = height,
-                cornerRadius = CornerRadius(radius, radius),
-            ),
-        )
+        if (width <= 0f || height <= 0f) return Outline.Rectangle(Rect.Zero)
+        if (radius <= 0.5f) return Outline.Rectangle(Rect(0f, 0f, width, height))
+        val path = Path().apply {
+            addSquircleRect(
+                width = width,
+                height = height,
+                cornerRadius = radius,
+                squircleEnabled = true,
+                capsuleCircleBlend = true,
+                weight = weight,
+            )
+        }
+        return Outline.Generic(path)
     }
 }
 
@@ -279,7 +281,11 @@ internal fun ExpandLayer(
                 val originWeight = if (entry.minimizingToOrb) SquircleDefaults.WeightNormal else CardDefaults.Weight
                 val cornerWeight = lerp(originWeight, SquircleDefaults.WeightNormal, pClamped)
                 if (p < 1f || dragOffset != Offset.Zero) {
-                    shape = ExpandShape(width / scale, height / scale, radius, cornerWeight)
+                    val clipW = ((width / scale) * 2f).roundToInt() * 0.5f
+                    val clipH = ((height / scale) * 2f).roundToInt() * 0.5f
+                    val clipR = (radius * 2f).roundToInt() * 0.5f
+                    val clipWeight = (cornerWeight * 50f).roundToInt() / 50f
+                    shape = ExpandShape(clipW, clipH, clipR, clipWeight)
                     clip = true
                 } else {
                     clip = false
@@ -300,9 +306,11 @@ internal fun ExpandLayer(
                 Modifier
                     .fillMaxSize()
                     .graphicsLayer {
-                        val transitioning = entry.expand && origin != null && bounds != null &&
-                            (exiting || progress() < 1f || enterContentAlpha() < 0.999f)
-                        compositingStrategy = if (transitioning && !entry.hasSurfaceView) {
+                        val needsOffscreenCrossfade = entry.expand && origin != null && bounds != null && (
+                            (!exiting && enterContentAlpha() < 0.999f) ||
+                                (exiting && entry.minimizingToOrb)
+                            )
+                        compositingStrategy = if (needsOffscreenCrossfade && !entry.hasSurfaceView) {
                             CompositingStrategy.Offscreen
                         } else {
                             CompositingStrategy.Auto

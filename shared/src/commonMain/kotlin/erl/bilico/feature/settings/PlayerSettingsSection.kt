@@ -7,6 +7,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import erl.bilico.data.repository.CdnOption
 import erl.bilico.data.settings.AutoNextPreferences
 import erl.bilico.data.settings.DefaultQuality
+import erl.bilico.data.settings.PlayerLoadingStyle
 import erl.bilico.data.settings.StatsOverlayPreferences
 import erl.bilico.di.LocalAppContainer
 import erl.bilico.feature.video.rememberDraftIntSliderState
@@ -29,6 +30,7 @@ internal fun playerSettingsSections(
     fullscreenGestureHint: Boolean,
     gestureHaptic: Boolean,
     playerConicLight: Boolean,
+    playerLoadingStyle: PlayerLoadingStyle,
     statsOverlayEnabled: Boolean,
     statsOverlayX: Float,
     statsOverlayY: Float,
@@ -51,6 +53,7 @@ internal fun playerSettingsSections(
     onOpenTopBarSettings: () -> Unit,
     onOpenStatsOverlaySettings: () -> Unit,
     onPlayerConicLightChange: (Boolean) -> Unit,
+    onPlayerLoadingStyleChange: (PlayerLoadingStyle) -> Unit,
     onAutoNextRecommendPopupChange: (Boolean) -> Unit,
     onAutoNextCountdownSecondsChange: (Int) -> Unit,
 ): List<SettingsGroupSection> {
@@ -283,6 +286,31 @@ internal fun playerSettingsSections(
                 modifier = Modifier.testTag("settings_stats_overlay"),
                 cardListPosition = pos,
                 onClick = onOpenStatsOverlaySettings,
+            )
+        },
+        SettingsEntry(
+            id = "player_loading_style",
+            title = "加载动画",
+            summary = playerLoadingStyle.label,
+            keywords = "加载 缓冲 转圈 小电视 封面 动画",
+        ) { pos ->
+            val loadingStyleEntry = remember(playerLoadingStyle) {
+                DropdownEntry(
+                    PlayerLoadingStyle.entries.map { option ->
+                        DropdownItem(
+                            text = option.label,
+                            selected = option == playerLoadingStyle,
+                            onClick = { onPlayerLoadingStyleChange(option) },
+                        )
+                    },
+                )
+            }
+            SettingsDropdownRow(
+                entry = loadingStyleEntry,
+                title = "加载动画",
+                summary = playerLoadingStyle.label,
+                modifier = Modifier.testTag("settings_player_loading_style"),
+                cardListPosition = pos,
             )
         },
         SettingsEntry(

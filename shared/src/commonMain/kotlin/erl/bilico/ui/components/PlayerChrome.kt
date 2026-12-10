@@ -14,8 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import io.github.suqi8.coui.kmp.basic.CircularProgressIndicator
-import io.github.suqi8.coui.kmp.basic.ProgressIndicatorDefaults
+import erl.bilico.data.settings.PlayerLoadingStyle
 import erl.bilico.ui.LocalRouteIsTop
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -26,6 +25,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.suqi8.coui.kmp.basic.Text
 import io.github.suqi8.coui.kmp.squircle.SquircleShape
@@ -109,6 +109,11 @@ internal fun BoxScope.PlayerStateOverlay(
     isBuffering: Boolean,
     inPipMode: Boolean,
     onRetry: () -> Unit,
+    loadingStyle: PlayerLoadingStyle = PlayerLoadingStyle.ACCENT_RING,
+    coverUrl: String = "",
+    isPlaying: Boolean = false,
+    coverKey: Any? = Unit,
+    topCuePadding: Dp = 14.dp,
 ) {
     if (errorMessage != null && !inPipMode) {
         Column(
@@ -135,12 +140,14 @@ internal fun BoxScope.PlayerStateOverlay(
                 color = Color.White,
             )
         }
-    } else if (isBuffering && !inPipMode && LocalRouteIsTop.current) {
-        CircularProgressIndicator(
-            modifier = Modifier.align(Alignment.Center),
-            size = 34.dp,
-            strokeWidth = 3.dp,
-            colors = ProgressIndicatorDefaults.circularProgressIndicatorColors(foregroundColor = Color.White),
+    } else {
+        PlayerBufferingIndicator(
+            style = loadingStyle,
+            active = isBuffering && !inPipMode && LocalRouteIsTop.current,
+            isPlaying = isPlaying,
+            coverUrl = coverUrl,
+            coverKey = coverKey,
+            topCuePadding = topCuePadding,
         )
     }
 }

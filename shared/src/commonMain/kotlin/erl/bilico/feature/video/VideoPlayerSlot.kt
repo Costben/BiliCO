@@ -12,12 +12,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import erl.bilico.data.model.VideoEpisode
+import erl.bilico.data.settings.PlayerLoadingStyle
 import erl.bilico.di.AppContainer
 import erl.bilico.platform.LocalPlatformContext
 import erl.bilico.player.BiliPlayer
 import erl.bilico.ui.BlurEffectsEnabled
 import erl.bilico.ui.NavState
 import erl.bilico.ui.Route
+import erl.bilico.ui.components.PlayerCoverBackdrop
 import erl.bilico.ui.layerBackdropIf
 import io.github.suqi8.coui.kmp.blur.Backdrop
 import io.github.suqi8.coui.kmp.blur.LocalBackdrop
@@ -68,6 +70,7 @@ internal fun BoxScope.VideoPlayerSlot(
     onEnterPip: (() -> Unit)?,
     autoNextController: AutoNextRecommendController? = null,
     showAutoNextInPlayer: Boolean = true,
+    coverUrl: String = "",
 ) {
     val context = LocalPlatformContext.current
     val scope = rememberCoroutineScope()
@@ -263,6 +266,8 @@ internal fun BoxScope.VideoPlayerSlot(
             onShowLoginHint = viewModel::showLoginHint,
         ),
         seekPreview = seekPreview,
+        coverUrl = coverUrl.ifBlank { state.detail?.cover.orEmpty() },
+        coverKey = bvid,
     )
 
     if (fullscreen) {
@@ -293,8 +298,16 @@ internal fun BoxScope.VideoPlayerSlot(
 }
 
 @Composable
-internal fun EmptyVideoPlayerSlot(modifier: Modifier = Modifier.fillMaxSize()) {
-    Box(modifier.background(Color.Black))
+internal fun EmptyVideoPlayerSlot(
+    coverUrl: String = "",
+    loadingStyle: PlayerLoadingStyle = PlayerLoadingStyle.ACCENT_RING,
+    modifier: Modifier = Modifier.fillMaxSize(),
+) {
+    if (loadingStyle == PlayerLoadingStyle.COVER_DISSOLVE && coverUrl.isNotBlank()) {
+        PlayerCoverBackdrop(coverUrl = coverUrl, modifier = modifier)
+    } else {
+        Box(modifier.background(Color.Black))
+    }
 }
 
 @Composable

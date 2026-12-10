@@ -54,7 +54,7 @@ import erl.bilico.ui.TopBarBounds
 import erl.bilico.ui.components.CircularFloatingActionButton
 import erl.bilico.ui.components.EmptyState
 import erl.bilico.ui.components.ErrorState
-import erl.bilico.ui.components.LoadingState
+import erl.bilico.ui.components.SkeletonRevealContainer
 import erl.bilico.ui.components.compactNavBarBottomPadding
 import erl.bilico.ui.components.navBottomPadding
 import erl.bilico.ui.rememberImageOriginScope
@@ -180,118 +180,128 @@ fun CommentTab(
                 .weight(1f)
                 .fillMaxWidth(),
         ) {
-            when {
-                state.isLoading && sortTransition.currentItems.isEmpty() ->
-                    LoadingState(Modifier.padding(top = topInset))
-
-                sortTransition.currentItems.isEmpty() -> if (state.error != null) {
-                    ErrorState(
-                        message = state.error.orEmpty(),
-                        modifier = Modifier.padding(top = topInset),
-                        onRetry = viewModel::refresh,
+            SkeletonRevealContainer(
+                showSkeleton = state.isLoading && sortTransition.currentItems.isEmpty(),
+                resetKey = "$type-$oid",
+                modifier = Modifier.fillMaxSize(),
+                skeleton = {
+                    CommentSkeletonList(
+                        topInset = topInset,
+                        topGap = topGap,
+                        bottomInset = bottomInset,
                     )
-                } else {
-                    EmptyState("还没有评论", Modifier.padding(top = topInset))
-                }
+                },
+            ) {
+                when {
+                    sortTransition.currentItems.isEmpty() -> if (state.error != null) {
+                        ErrorState(
+                            message = state.error.orEmpty(),
+                            modifier = Modifier.fillMaxSize().padding(top = topInset),
+                            onRetry = viewModel::refresh,
+                        )
+                    } else {
+                        EmptyState("还没有评论", Modifier.fillMaxSize().padding(top = topInset))
+                    }
 
-                else -> {
-                    LazyColumn(
-                        state = listState,
-                        modifier = Modifier.fillMaxSize().scrollEndHaptic(),
-                        contentPadding = listPadding,
-                    ) {
-                        item(key = "header") {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(bottom = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    text = if (state.sort == CommentSort.New) "最新评论" else "最热评论",
-                                    style = COUITheme.textStyles.body1,
-                                    fontWeight = FontWeight.Medium,
-                                    modifier = Modifier.weight(1f).padding(end = 8.dp),
-                                )
-                                CommentSortTabRow(
-                                    sort = state.sort,
-                                    onSelectSort = viewModel::selectSort,
-                                )
-                            }
-                        }
-                        items(sortTransition.currentItems, key = { it.id }) { comment ->
-                            CompositionLocalProvider(LocalImageOriginRowKey provides comment.id) {
-                            // 灰底页面 → 白卡片 → 浅灰楼中楼，三层配色照微博评论那套来。
-                            Card(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(top = 10.dp)
-                                    .graphicsLayer { alpha = sortTransition.itemAlpha() },
-                                insideMargin = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
-                            ) {
-                                BiliCommentItem(
-                                    comment = comment,
-                                    onLike = {
-                                        if (!container.session.isLoggedIn()) {
-                                            viewModel.showMessage("请先登录")
-                                        } else {
-                                            viewModel.toggleLike(comment)
-                                        }
-                                    },
-                                    onDislike = {
-                                        if (!container.session.isLoggedIn()) {
-                                            viewModel.showMessage("请先登录")
-                                        } else {
-                                            viewModel.toggleDislike(comment)
-                                        }
-                                    },
-                                    onReply = {
-                                        if (!container.session.isLoggedIn()) {
-                                            viewModel.showMessage("请先登录")
-                                        } else {
-                                            composeTarget = ComposeTarget.Reply(comment)
-                                        }
-                                    },
-                                    onOpenReplies = {
-                                        threadController.open(it)
-                                    },
-                                    onOpenUser = onOpenUser,
-                                    onOpenImage = { imgs, idx -> imageViewer = imgs to idx },
-                                    currentMid = currentMid,
-                                    onDelete = { viewModel.deleteComment(comment) },
-                                    onClick = { threadController.open(comment) },
-                                )
-                            }
-                            }
-                        }
-                        when {
-                            state.isLoadingMore -> item(key = "more") {
-                                Box(
+                    else -> {
+                        LazyColumn(
+                            state = listState,
+                            modifier = Modifier.fillMaxSize().scrollEndHaptic(),
+                            contentPadding = listPadding,
+                        ) {
+                            item(key = "header") {
+                                Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .height(48.dp),
-                                    contentAlignment = Alignment.Center,
+                                        .padding(bottom = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(18.dp),
-                                        size = 18.dp,
+                                    Text(
+                                        text = if (state.sort == CommentSort.New) "最新评论" else "最热评论",
+                                        style = COUITheme.textStyles.body1,
+                                        fontWeight = FontWeight.Medium,
+                                        modifier = Modifier.weight(1f).padding(end = 8.dp),
+                                    )
+                                    CommentSortTabRow(
+                                        sort = state.sort,
+                                        onSelectSort = viewModel::selectSort,
                                     )
                                 }
                             }
-
-                            state.isEnd -> item(key = "end") {
-                                Box(
+                            items(sortTransition.currentItems, key = { it.id }) { comment ->
+                                CompositionLocalProvider(LocalImageOriginRowKey provides comment.id) {
+                                // 灰底页面 → 白卡片 → 浅灰楼中楼，三层配色照微博评论那套来。
+                                Card(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .height(48.dp)
+                                        .padding(top = 10.dp)
                                         .graphicsLayer { alpha = sortTransition.itemAlpha() },
-                                    contentAlignment = Alignment.Center,
+                                    insideMargin = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
                                 ) {
-                                    Text(
-                                        text = "没有更多评论了",
-                                        style = COUITheme.textStyles.footnote2,
-                                        color = COUITheme.colorScheme.onSurfaceSecondary,
+                                    BiliCommentItem(
+                                        comment = comment,
+                                        onLike = {
+                                            if (!container.session.isLoggedIn()) {
+                                                viewModel.showMessage("请先登录")
+                                            } else {
+                                                viewModel.toggleLike(comment)
+                                            }
+                                        },
+                                        onDislike = {
+                                            if (!container.session.isLoggedIn()) {
+                                                viewModel.showMessage("请先登录")
+                                            } else {
+                                                viewModel.toggleDislike(comment)
+                                            }
+                                        },
+                                        onReply = {
+                                            if (!container.session.isLoggedIn()) {
+                                                viewModel.showMessage("请先登录")
+                                            } else {
+                                                composeTarget = ComposeTarget.Reply(comment)
+                                            }
+                                        },
+                                        onOpenReplies = {
+                                            threadController.open(it)
+                                        },
+                                        onOpenUser = onOpenUser,
+                                        onOpenImage = { imgs, idx -> imageViewer = imgs to idx },
+                                        currentMid = currentMid,
+                                        onDelete = { viewModel.deleteComment(comment) },
+                                        onClick = { threadController.open(comment) },
                                     )
+                                }
+                                }
+                            }
+                            when {
+                                state.isLoadingMore -> item(key = "more") {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(48.dp),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(18.dp),
+                                            size = 18.dp,
+                                        )
+                                    }
+                                }
+
+                                state.isEnd -> item(key = "end") {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(48.dp)
+                                            .graphicsLayer { alpha = sortTransition.itemAlpha() },
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text(
+                                            text = "没有更多评论了",
+                                            style = COUITheme.textStyles.footnote2,
+                                            color = COUITheme.colorScheme.onSurfaceSecondary,
+                                        )
+                                    }
                                 }
                             }
                         }

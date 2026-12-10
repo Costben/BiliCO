@@ -10,6 +10,7 @@ import erl.bilico.data.model.DynamicVideoCard
 import erl.bilico.di.AppContainer
 import erl.bilico.feature.comment.CommentUiState
 import erl.bilico.feature.comment.CommentViewModel
+import erl.bilico.feature.comment.InlineCommentRevealState
 import erl.bilico.feature.comment.ReplyThreadController
 import erl.bilico.feature.comment.inlineCommentSectionItems
 import erl.bilico.platform.PlatformContext
@@ -95,7 +96,7 @@ internal fun LazyListScope.dynamicDetailCommentItems(
     hasCommentArea: Boolean,
     commentViewModel: CommentViewModel?,
     commentState: CommentUiState?,
-    enterSettled: Boolean,
+    revealState: InlineCommentRevealState,
     renderedComments: List<Comment>,
     commentAlpha: () -> Float,
     container: AppContainer,
@@ -111,7 +112,7 @@ internal fun LazyListScope.dynamicDetailCommentItems(
         hasCommentArea = hasCommentArea,
         commentViewModel = commentViewModel,
         commentState = commentState,
-        enterSettled = enterSettled,
+        revealState = revealState,
         renderedComments = renderedComments,
         commentAlpha = commentAlpha,
         container = container,

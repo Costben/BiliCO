@@ -36,6 +36,7 @@ import erl.bilico.data.model.FeedVideo
 import erl.bilico.data.repository.DynamicFeedType
 import erl.bilico.data.repository.DynamicRepository
 import erl.bilico.data.session.SessionRepository
+import erl.bilico.data.util.Formatters
 import erl.bilico.di.AppContainer
 import erl.bilico.platform.LocalScreenConfig
 import erl.bilico.platform.WideScreenMinWidthDp
@@ -369,7 +370,15 @@ internal fun FollowingFeedSection(
                     coverHeightPx = coverHeightPx,
                     columns = columns,
                     modifier = Modifier.expandOrigin(origin),
-                    onOpen = { nav.push(Route.Video(video.bvid), origin) },
+                    onOpen = {
+                        nav.push(
+                            Route.Video(
+                                bvid = video.bvid,
+                                cover = Formatters.sizedImageUrl(video.cover, coverWidthPx, coverHeightPx),
+                            ),
+                            origin,
+                        )
+                    },
                     onWatchLater = rememberWatchLaterAction(container, video),
                 )
             }

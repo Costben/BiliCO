@@ -54,7 +54,8 @@ import erl.bilico.ui.components.EmptyState
 import erl.bilico.ui.components.ErrorState
 import erl.bilico.ui.components.MessageInputBar
 import erl.bilico.ui.components.MessageSendFilledIcon
-import io.github.suqi8.coui.kmp.basic.CircularProgressIndicator
+import erl.bilico.ui.components.rememberSkeletonShimmerColors
+import erl.bilico.ui.components.rememberSkeletonShimmerProgress
 import io.github.suqi8.coui.kmp.basic.Icon
 import io.github.suqi8.coui.kmp.basic.LocalToolbarBackdropBlurFraction
 import io.github.suqi8.coui.kmp.basic.LocalTransitionFastGlass
@@ -373,13 +374,18 @@ internal fun SubReplyPlaceholderBox(
     onRetry: () -> Unit,
 ) {
     when {
-        isLoading -> Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(140.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            CircularProgressIndicator(size = 22.dp)
+        isLoading -> {
+            val shimmerProgress = rememberSkeletonShimmerProgress()
+            val shimmerColors = rememberSkeletonShimmerColors()
+            Column(Modifier.fillMaxWidth()) {
+                repeat(3) { index ->
+                    CommentSkeletonCard(
+                        spec = CommentTabSkeletonSpecs[index % CommentTabSkeletonSpecs.size],
+                        shimmerProgress = shimmerProgress,
+                        shimmerColors = shimmerColors,
+                    )
+                }
+            }
         }
         error != null -> ErrorState(
             message = error,

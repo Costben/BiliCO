@@ -42,6 +42,7 @@ internal fun displaySettingsSections(
     rankingSectionStyle: RankingSectionStyle,
     rankingSectionArrow: Boolean,
     showVideoDislike: Boolean,
+    relatedVideoCardFrame: Boolean,
     returnBounce: Boolean,
     predictiveBackFollow: Boolean,
     predictiveBackBackdropStyle: PredictiveBackBackdropStyle,
@@ -64,6 +65,7 @@ internal fun displaySettingsSections(
     onRankingSectionStyleChange: (RankingSectionStyle) -> Unit,
     onRankingSectionArrowChange: (Boolean) -> Unit,
     onShowVideoDislikeChange: (Boolean) -> Unit,
+    onRelatedVideoCardFrameChange: (Boolean) -> Unit,
     onReturnBounceChange: (Boolean) -> Unit,
     onPredictiveBackFollowChange: (Boolean) -> Unit,
     onPredictiveBackBackdropStyleChange: (PredictiveBackBackdropStyle) -> Unit,
@@ -396,6 +398,21 @@ internal fun displaySettingsSections(
                 title = "显示点踩按钮",
                 summary = "在视频详情页操作栏显示点踩",
                 modifier = Modifier.testTag("settings_show_video_dislike"),
+                cardListPosition = pos,
+            )
+        },
+        SettingsEntry(
+            id = "related_video_card_frame",
+            title = "推荐视频卡片外框",
+            summary = "在视频详情页为其他推荐视频显示卡片外框",
+            keywords = "推荐 其他推荐视频 卡片 外框 边框 动画",
+        ) { pos ->
+            SettingsSwitchRow(
+                checked = relatedVideoCardFrame,
+                onCheckedChange = onRelatedVideoCardFrameChange,
+                title = "推荐视频卡片外框",
+                summary = "在视频详情页为其他推荐视频显示卡片外框",
+                modifier = Modifier.testTag("settings_related_video_card_frame"),
                 cardListPosition = pos,
             )
         },

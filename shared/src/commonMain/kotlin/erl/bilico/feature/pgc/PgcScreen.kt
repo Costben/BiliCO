@@ -468,6 +468,8 @@ fun PgcScreen(
                     { castDialogVisible = true }
                 } else null,
                 onDownload = if (state.detail != null) ({ downloadDialogVisible = true }) else null,
+                coverUrl = state.detail?.cover.orEmpty(),
+                coverKey = state.detail?.seasonId ?: seasonId,
                 activeCdnId = cdnOption,
                 onSelectCdn = if (state.offlineMode) null else { cdnId -> viewModel.selectCdn(cdnId, player.currentPosition) },
                 playbackEndMode = playbackEndMode,

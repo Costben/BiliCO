@@ -67,6 +67,7 @@ import erl.bilico.feature.comment.LocalCommentTarget
 import erl.bilico.feature.comment.ReplyDetailOverlay
 import erl.bilico.feature.comment.ReplyThreadController
 import erl.bilico.feature.comment.inlineCommentSectionItems
+import erl.bilico.feature.comment.rememberInlineCommentRevealState
 import erl.bilico.feature.comment.rememberSortFadeTransition
 import erl.bilico.feature.dynamic.DynamicCommentFab
 import erl.bilico.feature.dynamic.DynamicImageViewer
@@ -291,6 +292,14 @@ private fun ArticlePage(
         items = visibleComments,
         resetKey = commentOid,
     )
+    val showInlineCommentSkeleton = !commentsSettled ||
+        commentViewModel == null ||
+        commentState == null ||
+        (commentState.isLoading && sortTransition.currentItems.isEmpty())
+    val commentRevealState = rememberInlineCommentRevealState(
+        showSkeleton = showInlineCommentSkeleton,
+        resetKey = commentOid,
+    )
     val replyThread = remember(commentOid, commentType) { ReplyThreadController() }
     var composeTarget by remember { mutableStateOf<ArticleComposeTarget?>(null) }
     var viewer by remember { mutableStateOf<Pair<List<DynamicImage>, Int>?>(null) }
@@ -446,7 +455,7 @@ private fun ArticlePage(
                                 hasCommentArea = commentOid > 0L,
                                 commentViewModel = commentViewModel,
                                 commentState = commentState,
-                                enterSettled = commentsSettled,
+                                revealState = commentRevealState,
                                 renderedComments = sortTransition.currentItems,
                                 commentAlpha = { sortTransition.itemAlpha() },
                                 container = container,
@@ -492,7 +501,7 @@ private fun ArticlePage(
                                     hasCommentArea = commentOid > 0L,
                                     commentViewModel = commentViewModel,
                                     commentState = commentState,
-                                    enterSettled = commentsSettled,
+                                    revealState = commentRevealState,
                                     renderedComments = sortTransition.currentItems,
                                     commentAlpha = { sortTransition.itemAlpha() },
                                     container = container,

@@ -68,6 +68,7 @@ internal object SettingsKeys {
     val KEY_GESTURE_VOL_BRIGHT = booleanPreferencesKey("gesture_vol_bright")
     val KEY_FS_GESTURE_HINT = booleanPreferencesKey("fullscreen_gesture_hint")
     val KEY_PLAYER_CONIC_LIGHT = booleanPreferencesKey("player_conic_light")
+    val KEY_PLAYER_LOADING_STYLE = intPreferencesKey("player_loading_style")
     val KEY_SPONSOR_BLOCK_ENABLED = booleanPreferencesKey("sponsor_block_enabled")
     val KEY_SPONSOR_BADGE_ENABLED = booleanPreferencesKey("sponsor_badge_enabled")
     val KEY_PROMOTION_BADGE_ENABLED = booleanPreferencesKey("promotion_badge_enabled")
@@ -80,5 +81,6 @@ internal object SettingsKeys {
     val KEY_UPDATE_CHECKED_AT = longPreferencesKey("update_checked_at")
     val KEY_SKIPPED_UPDATE = stringPreferencesKey("skipped_update_version")
     val KEY_SHOW_VIDEO_DISLIKE = booleanPreferencesKey("show_video_dislike")
+    val KEY_RELATED_VIDEO_CARD_FRAME = booleanPreferencesKey("related_video_card_frame")
     val KEY_BACKUP_UNLOCKED = booleanPreferencesKey("local_backup_unlocked")
 }

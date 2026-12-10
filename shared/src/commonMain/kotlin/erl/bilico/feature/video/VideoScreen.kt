@@ -84,6 +84,7 @@ fun VideoScreen(
     commentMatchText: String = "",
     offline: Boolean = false,
     promoted: Boolean = false,
+    cover: String = "",
 ) {
     val routeTransition = LocalRouteTransition.current
     val isMinimized = LocalRouteMinimized.current
@@ -176,6 +177,7 @@ fun VideoScreen(
     val promotionBadgeEnabled by container.settings.promotionBadgeEnabled.collectAsStateWithLifecycle()
     val landscapeSplitLayout by container.settings.landscapeSplitLayout.collectAsStateWithLifecycle()
     val portraitVideoSplitLayout by container.settings.portraitVideoSplitLayout.collectAsStateWithLifecycle()
+    val playerLoadingStyle by container.settings.playerLoadingStyle.collectAsStateWithLifecycle()
     val inPipMode = LocalInPipMode.current
 
     val scope = rememberCoroutineScope()
@@ -185,6 +187,7 @@ fun VideoScreen(
     val clock = remember { VideoPlaybackClock() }
 
     val state = rememberEnterState(bvid, liveState, stageReady)
+    val resolvedCoverUrl = cover.ifBlank { state.detail?.cover.orEmpty() }
 
     val context = LocalPlatformContext.current
     val isTop = LocalRouteIsTop.current
@@ -489,13 +492,14 @@ fun VideoScreen(
     ) { reportVideoVisible = false }
     val windowLandscape = LocalScreenConfig.current.isLandscape
     val allowLandscape by container.settings.allowLandscape.collectAsStateWithLifecycle()
-    val openVideoRoute: (Route.Video) -> Unit = { nextRoute ->
+    fun openVideoRoute(nextRoute: Route.Video, origin: erl.bilico.ui.ExpandOrigin? = null) {
         splitNav.pushOrOpen(
             windowLandscape && allowLandscape, nav, bvid, state.selectedCid,
             player?.currentPosition?.coerceAtLeast(0L) ?: clock.positionMs,
             offline, promoted, cachedUiState,
             { posSec -> autoNextController.cancel(); viewModel.flushHeartbeat(posSec, container.scope) },
             nextRoute,
+            origin,
         )
     }
     PlatformBackHandler(enabled = !fullscreen && splitNav.entries.isNotEmpty()) {
@@ -537,7 +541,9 @@ fun VideoScreen(
         if (player?.isPlaying == false) player.play()
     }
     val onOpenUser: (Long) -> Unit = { if (it > 0L) nav.push(Route.Space(it)) }
-    val onOpenRelatedVideo: (String) -> Unit = { openVideoRoute(Route.Video(it)) }
+    val onOpenRelatedVideo: (String, String, erl.bilico.ui.ExpandOrigin?) -> Unit = { targetBvid, coverUrl, origin ->
+        openVideoRoute(Route.Video(targetBvid, cover = coverUrl), origin)
+    }
     val onTagClick: (String) -> Unit = { tag ->
         val keyword = tag.trim()
         if (keyword.isNotEmpty()) nav.push(Route.Search(keyword))
@@ -577,7 +583,10 @@ fun VideoScreen(
         },
         playerContent = {
             if (player == null) {
-                EmptyVideoPlayerSlot()
+                EmptyVideoPlayerSlot(
+                    coverUrl = resolvedCoverUrl,
+                    loadingStyle = playerLoadingStyle,
+                )
             } else {
                 VideoPlayerSlot(
                     player = player,
@@ -619,6 +628,7 @@ fun VideoScreen(
                     onEnterPip = if (canEnterPip(context)) { { enterPipNow(context) } } else null,
                     autoNextController = autoNextController,
                     showAutoNextInPlayer = fullscreen || playbackEntry?.collapsedBarVisible != true,
+                    coverUrl = resolvedCoverUrl,
                 )
             }
             if (fullscreen && lineSwitchVisible && !inPipMode) {
@@ -681,6 +691,8 @@ fun VideoScreen(
                                     onTagClick = onTagClick,
                                     sponsorLabel = sponsorLabel,
                                     promotedBadge = promotedBadge,
+                                    bvid = bvid,
+                                    isRelatedLoading = state.isRelatedLoading,
                                     modifier = Modifier
                                         .fillMaxSize()
                                         .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Start)),
@@ -726,6 +738,7 @@ fun VideoScreen(
                                 onTagClick = onTagClick,
                                 sponsorLabel = sponsorLabel,
                                 promotedBadge = promotedBadge,
+                                bvid = bvid,
                                 modifier = Modifier.fillMaxSize(),
                             )
                         }
@@ -794,6 +807,7 @@ fun VideoScreen(
                 layoutMode = detailLayoutMode,
                 landscapeTabsPager = landscapeTabsPager,
                 recommendListState = recommendListState,
+                bvid = bvid,
             )
         },
         portraitOverlay = {

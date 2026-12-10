@@ -33,16 +33,20 @@ import erl.bilico.data.model.VideoChapter
 import erl.bilico.data.model.VideoEpisode
 import erl.bilico.data.util.Formatters
 import erl.bilico.di.AppContainer
+import erl.bilico.feature.comment.CommentSkeletonList
 import erl.bilico.feature.comment.CommentTab
 import erl.bilico.feature.comment.ReplyDetailOverlay
 import erl.bilico.feature.comment.ReplyThreadController
 import erl.bilico.ui.BlurEffectsEnabled
+import erl.bilico.ui.ExpandOrigin
 import erl.bilico.ui.LocalTopBarBounds
 import erl.bilico.ui.NavState
 import erl.bilico.ui.PinnedBarDensity
 import erl.bilico.ui.Route
 import erl.bilico.ui.TopBarBounds
 import erl.bilico.ui.components.CircularFloatingActionButton
+import erl.bilico.ui.components.EmptyState
+import erl.bilico.ui.components.ErrorState
 import erl.bilico.ui.components.LocalCommentSeek
 import erl.bilico.ui.components.compactNavBarBottomPadding
 import erl.bilico.ui.layerBackdropIf
@@ -99,7 +103,7 @@ internal fun VideoDetailSection(
     onWatchLater: () -> Unit,
     onFollow: () -> Unit,
     onOpenUser: (Long) -> Unit,
-    onOpenVideo: (String) -> Unit,
+    onOpenVideo: (String, String, ExpandOrigin?) -> Unit,
     chapters: List<VideoChapter> = emptyList(),
     positionMsProvider: () -> Long = { 0L },
     onSelectChapter: (VideoChapter) -> Unit = {},
@@ -117,6 +121,7 @@ internal fun VideoDetailSection(
     layoutMode: VideoDetailLayoutMode = VideoDetailLayoutMode.PORTRAIT_TABS,
     landscapeTabsPager: PagerState = rememberPagerState(pageCount = { 2 }),
     recommendListState: LazyListState = rememberLazyListState(),
+    bvid: String = state.detail?.bvid.orEmpty(),
 ) {
     val navBarBottom = rememberStableNavBarBottomDp()
     val fallbackBackdrop = rememberLayerBackdrop()
@@ -173,8 +178,8 @@ internal fun VideoDetailSection(
         ) {
             val renderCommentPage: @Composable () -> Unit = {
                 val aid = state.detail?.aid ?: 0L
-                if (aid > 0L) {
-                    CompositionLocalProvider(
+                when {
+                    aid > 0L -> CompositionLocalProvider(
                         LocalCommentSeek provides onSeekCommentMs,
                     ) {
                         CommentTab(
@@ -196,6 +201,24 @@ internal fun VideoDetailSection(
                             modifier = Modifier.fillMaxSize(),
                         )
                     }
+
+                    state.isLoading || (state.detail == null && state.error == null) -> CommentSkeletonList(
+                        topInset = contentTop,
+                        topGap = 0.dp,
+                        bottomInset = navBarBottom,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+
+                    state.detail == null -> ErrorState(
+                        message = state.error ?: "视频加载失败",
+                        modifier = Modifier.fillMaxSize().padding(top = contentTop, bottom = navBarBottom),
+                        onRetry = onRetry,
+                    )
+
+                    else -> EmptyState(
+                        text = "还没有评论",
+                        modifier = Modifier.fillMaxSize().padding(top = contentTop, bottom = navBarBottom),
+                    )
                 }
             }
 
@@ -260,6 +283,8 @@ internal fun VideoDetailSection(
                                         },
                                         sponsorLabel = sponsorLabel,
                                         promotedBadge = promotedBadge,
+                                        bvid = bvid,
+                                        isRelatedLoading = state.isRelatedLoading,
                                         modifier = Modifier.fillMaxSize(),
                                     )
                                 }
@@ -313,6 +338,8 @@ internal fun VideoDetailSection(
                                     positionMsProvider = positionMsProvider,
                                     onSelectChapter = onSelectChapter,
                                     onOpenChapters = onOpenChapters,
+                                    bvid = bvid,
+                                    isRelatedLoading = state.isRelatedLoading,
                                     modifier = Modifier.fillMaxSize(),
                                 )
 

@@ -81,8 +81,10 @@ internal fun rememberSettingsHub(
     val gestureVolBright by container.settings.gestureVolumeBrightness.collectAsStateWithLifecycle()
     val fullscreenGestureHint by container.settings.fullscreenGestureHint.collectAsStateWithLifecycle()
     val playerConicLight by container.settings.playerConicLight.collectAsStateWithLifecycle()
+    val playerLoadingStyle by container.settings.playerLoadingStyle.collectAsStateWithLifecycle()
     val lineSwitchHint by container.settings.lineSwitchHint.collectAsStateWithLifecycle()
     val showVideoDislike by container.settings.showVideoDislike.collectAsStateWithLifecycle()
+    val relatedVideoCardFrame by container.settings.relatedVideoCardFrame.collectAsStateWithLifecycle()
     val autoNextRecommendPopup by container.settings.autoNext.recommendPopup.collectAsStateWithLifecycle()
     val autoNextCountdownSec by container.settings.autoNext.countdownSeconds.collectAsStateWithLifecycle()
     val coverAspect by container.settings.feed.coverAspect.collectAsStateWithLifecycle()
@@ -167,6 +169,7 @@ internal fun rememberSettingsHub(
                 rankingSectionStyle = rankingSectionStyle,
                 rankingSectionArrow = rankingSectionArrow,
                 showVideoDislike = showVideoDislike,
+                relatedVideoCardFrame = relatedVideoCardFrame,
                 returnBounce = returnBounce,
                 predictiveBackFollow = predictiveBackFollow,
                 predictiveBackBackdropStyle = predictiveBackBackdropStyle,
@@ -189,6 +192,7 @@ internal fun rememberSettingsHub(
                 onRankingSectionStyleChange = container.settings.feed::setRankingSectionStyle,
                 onRankingSectionArrowChange = container.settings.feed::setRankingSectionArrow,
                 onShowVideoDislikeChange = container.settings::setShowVideoDislike,
+                onRelatedVideoCardFrameChange = container.settings::setRelatedVideoCardFrame,
                 onReturnBounceChange = container.settings::setReturnBounce,
                 onPredictiveBackFollowChange = container.settings::setPredictiveBackFollow,
                 onPredictiveBackBackdropStyleChange = container.settings::setPredictiveBackBackdropStyle,
@@ -210,6 +214,7 @@ internal fun rememberSettingsHub(
                 fullscreenGestureHint = fullscreenGestureHint,
                 gestureHaptic = gestureHaptic,
                 playerConicLight = playerConicLight,
+                playerLoadingStyle = playerLoadingStyle,
                 statsOverlayEnabled = statsOverlayEnabled,
                 statsOverlayX = statsOverlayX,
                 statsOverlayY = statsOverlayY,
@@ -232,6 +237,7 @@ internal fun rememberSettingsHub(
                 onOpenTopBarSettings = { showTopBarSettings = true },
                 onOpenStatsOverlaySettings = { nav.push(Route.StatsOverlaySettings) },
                 onPlayerConicLightChange = container.settings::setPlayerConicLight,
+                onPlayerLoadingStyleChange = container.settings::setPlayerLoadingStyle,
                 onAutoNextRecommendPopupChange = container.settings.autoNext::setRecommendPopup,
                 onAutoNextCountdownSecondsChange = container.settings.autoNext::setCountdownSeconds,
             ),

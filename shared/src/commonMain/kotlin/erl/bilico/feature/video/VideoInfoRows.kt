@@ -20,6 +20,7 @@ import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -81,6 +82,8 @@ import erl.bilico.ui.components.DanmakuStatIcon
 import erl.bilico.ui.components.LoadingImage
 import erl.bilico.ui.nestedBlockColor
 import erl.bilico.ui.components.StatLabel
+import io.github.suqi8.coui.kmp.basic.Card
+import io.github.suqi8.coui.kmp.basic.CardDefaults
 import io.github.suqi8.coui.kmp.basic.Icon
 import io.github.suqi8.coui.kmp.basic.Text
 import io.github.suqi8.coui.kmp.icon.COUIIcons
@@ -294,29 +297,74 @@ internal fun collapsedDescPrefix(
 internal fun RelatedVideoRow(
     video: FeedVideo,
     onWatchLater: () -> Unit,
-    onOpen: () -> Unit,
+    onOpen: (coverUrl: String) -> Unit,
+    modifier: Modifier = Modifier,
+    showCardFrame: Boolean = true,
 ) {
-    val context = LocalPlatformContext.current
     val density = LocalDensity.current
-    val coverWidth = 152.dp
+    val coverWidth = if (showCardFrame) 144.dp else 152.dp
     val coverWidthPx = with(density) { coverWidth.roundToPx() }
     val coverHeightPx = coverWidthPx * 9 / 16
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(SquircleShape(10.dp))
-            .clickable(onClick = onOpen)
-            .padding(vertical = 4.dp),
-    ) {
+    val coverUrl = remember(video.cover, coverWidthPx) {
+        Formatters.sizedImageUrl(video.cover, coverWidthPx, coverHeightPx)
+    }
+    if (showCardFrame) {
+        val coverShape = SquircleShape(
+            (CardDefaults.CornerRadius - 8.dp).coerceAtLeast(0.dp),
+            weight = CardDefaults.Weight,
+        )
+        Card(
+            modifier = modifier.fillMaxWidth(),
+            insideMargin = PaddingValues(8.dp),
+            onClick = { onOpen(coverUrl) },
+        ) {
+            RelatedVideoRowBody(
+                video = video,
+                coverUrl = coverUrl,
+                coverWidth = coverWidth,
+                coverShape = coverShape,
+                onWatchLater = onWatchLater,
+            )
+        }
+    } else {
+        Row(
+            modifier = modifier
+                .fillMaxWidth()
+                .clip(SquircleShape(10.dp))
+                .clickable { onOpen(coverUrl) }
+                .padding(vertical = 4.dp),
+        ) {
+            RelatedVideoRowBody(
+                video = video,
+                coverUrl = coverUrl,
+                coverWidth = coverWidth,
+                coverShape = SquircleShape(8.dp),
+                onWatchLater = onWatchLater,
+            )
+        }
+    }
+}
+
+@Composable
+private fun RelatedVideoRowBody(
+    video: FeedVideo,
+    coverUrl: String,
+    coverWidth: androidx.compose.ui.unit.Dp,
+    coverShape: androidx.compose.ui.graphics.Shape,
+    onWatchLater: () -> Unit,
+) {
+    val context = LocalPlatformContext.current
+    Row(Modifier.fillMaxWidth()) {
         Box(
             Modifier
                 .width(coverWidth)
                 .aspectRatio(16f / 9f)
-                .clip(SquircleShape(8.dp)),
+                .clip(coverShape),
         ) {
             LoadingImage(
-                url = Formatters.sizedImageUrl(video.cover, coverWidthPx, coverHeightPx),
+                url = coverUrl,
                 modifier = Modifier.fillMaxSize(),
+                showSpinner = false,
             )
             if (video.durationText.isNotBlank()) {
                 Text(

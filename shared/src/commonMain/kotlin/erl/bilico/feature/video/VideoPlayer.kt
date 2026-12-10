@@ -40,6 +40,7 @@ import erl.bilico.data.model.QualityOption
 import erl.bilico.data.model.SponsorSegment
 import erl.bilico.data.model.SubtitleTrack
 import erl.bilico.data.model.VideoChapter
+import erl.bilico.data.settings.PlayerLoadingStyle
 import erl.bilico.data.settings.PlayerTopBarLayout
 import erl.bilico.data.settings.PlayerTopBarMode
 import erl.bilico.di.LocalAppContainer
@@ -146,12 +147,16 @@ internal fun VideoPlayer(
     danmakuActions: DanmakuActionCallbacks? = null,
     seekPreview: SeekPreviewController? = null,
     onScreenLockedChange: ((Boolean) -> Unit)? = null,
+    coverUrl: String = "",
+    coverKey: Any? = Unit,
 ) {
     val container = LocalAppContainer.current
     val platformContext = LocalPlatformContext.current
     val sleepTimerController = container?.sleepTimer
     val sleepTimerState = sleepTimerController?.state?.collectAsStateWithLifecycle()?.value ?: SleepTimerState()
     val detailAutoPlay = container?.settings?.detailAutoPlay?.collectAsStateWithLifecycle()?.value ?: true
+    val loadingStyle by (container?.settings?.playerLoadingStyle?.collectAsStateWithLifecycle()
+        ?: remember { mutableStateOf(PlayerLoadingStyle.ACCENT_RING) })
     val zoomState = rememberPlayerZoomState()
     val haptic = rememberCouiHaptic()
     val screenLock = rememberPlayerScreenLockState(fullscreen = fullscreen, inPipMode = inPipMode)
@@ -441,7 +446,17 @@ internal fun VideoPlayer(
                 )
             }
 
-            PlayerStateOverlay(errorMessage = errorMessage, isBuffering = isBuffering, inPipMode = inPipMode, onRetry = onRetry)
+            PlayerStateOverlay(
+                errorMessage = errorMessage,
+                isBuffering = isBuffering,
+                inPipMode = inPipMode,
+                onRetry = onRetry,
+                loadingStyle = loadingStyle,
+                coverUrl = coverUrl,
+                isPlaying = isPlaying,
+                coverKey = coverKey,
+                topCuePadding = if (fullscreen && !portraitFullscreen) 16.dp else portraitTopPad + 14.dp,
+            )
 
             if (!inPipMode && !liveMode) {
                 val bottomChromePad = when {

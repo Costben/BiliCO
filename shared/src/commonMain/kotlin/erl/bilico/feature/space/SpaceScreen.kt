@@ -3,6 +3,9 @@
 package erl.bilico.feature.space
 
 import erl.bilico.platform.showToast
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
@@ -67,8 +70,8 @@ import erl.bilico.ui.components.BackIconButton
 import erl.bilico.ui.components.CouiMenuItem
 import erl.bilico.ui.components.CouiPopupMenu
 import erl.bilico.ui.components.ErrorState
-import erl.bilico.ui.components.LoadingState
 import erl.bilico.ui.components.SearchClearButton
+import erl.bilico.ui.components.SkeletonRevealContainer
 import erl.bilico.ui.components.UserMoreMenu
 import erl.bilico.ui.layerBackdropIf
 import erl.bilico.ui.pageContainerColor
@@ -368,11 +371,24 @@ fun SpaceScreen(
                             state = rememberDraggableState(onHeaderDrag),
                         ),
                 ) {
-                    Box(Modifier.fillMaxWidth().onSizeChanged { profileContentHeightPx = it.height }) {
+                    val isSelfProfile = mid > 0L && mid == currentMid
+                    SkeletonRevealContainer(
+                        showSkeleton = state.profile == null && state.error == null,
+                        resetKey = mid,
+                        fillMaxSize = false,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .onSizeChanged { profileContentHeightPx = it.height }
+                            .animateContentSize(
+                                animationSpec = tween(durationMillis = 220, easing = LinearOutSlowInEasing),
+                            ),
+                        skeleton = {
+                            SpaceProfileCardSkeleton(showFollow = !isSelfProfile)
+                        },
+                    ) {
                         val profile = state.profile
                         if (profile == null) {
-                            if (state.error != null) ErrorState(state.error.orEmpty(), onRetry = viewModel::retry)
-                            else LoadingState()
+                            ErrorState(state.error.orEmpty(), onRetry = viewModel::retry)
                         } else {
                             val isSelf = profile.mid > 0L && profile.mid == currentMid
                             ProfileCard(

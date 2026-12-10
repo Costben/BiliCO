@@ -197,9 +197,18 @@ class LiveRepository(
                     )
                 }
             val pageCount = data.pageCount
+            val hasOfflineTail = data.list.any { it.liveStatus != 1 }
+            val hasMoreLive = if (data.liveCount > 0) {
+                requestPage * FOLLOW_PAGE_SIZE < data.liveCount
+            } else {
+                !hasOfflineTail && data.list.size >= FOLLOW_PAGE_SIZE
+            }
             LiveRoomPage(
                 items = items,
-                hasMore = data.list.isNotEmpty() && (pageCount <= 0 || requestPage < pageCount),
+                hasMore = items.isNotEmpty() &&
+                    hasMoreLive &&
+                    data.list.isNotEmpty() &&
+                    (pageCount <= 0 || requestPage < pageCount),
             )
         }
     }

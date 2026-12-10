@@ -471,6 +471,8 @@ fun LiveRoomScreen(
                     liveMessage = "正在重连直播间与弹幕"
                 },
                 audioOnly = state.onlyAudio,
+                coverUrl = state.detail?.cover.orEmpty(),
+                coverKey = roomId,
                 onToggleAudioOnly = {
                     viewModel.toggleOnlyAudio()
                     liveMessage = if (!state.onlyAudio) "已开启黑听（仅播放音频）" else "已恢复视频画面"

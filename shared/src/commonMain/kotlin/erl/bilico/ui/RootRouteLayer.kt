@@ -334,6 +334,7 @@ private fun RouteContent(route: Route, nav: NavState, container: AppContainer) {
             commentMatchText = route.commentMatchText,
             offline = route.offline,
             promoted = route.promoted,
+            cover = route.cover,
         )
         is Route.LiveRoom -> LiveRoomScreen(container, nav, route.roomId)
         is Route.Space -> SpaceScreen(nav, container, route.mid)

@@ -39,17 +39,18 @@ fun LoadingImage(
     backgroundColor: Color = COUITheme.colorScheme.surfaceContainerHigh,
     /** 转圈颜色；纯黑看图页要传白色，浅色主题默认色会糊在黑底上。 */
     indicatorColor: Color? = null,
+    showSpinner: Boolean = true,
 ) {
     val hasUrl = !url.isNullOrBlank()
     val isTop = LocalRouteIsTop.current
     val transition = LocalRouteTransition.current
     var loaded by remember(url) { mutableStateOf(false) }
-    var showSpinner by remember(url) { mutableStateOf(false) }
-    LaunchedEffect(url, hasUrl, isTop) {
-        if (!hasUrl || loaded || !isTop) return@LaunchedEffect
+    var showSpinnerState by remember(url) { mutableStateOf(false) }
+    LaunchedEffect(url, hasUrl, isTop, showSpinner) {
+        if (!showSpinner || !hasUrl || loaded || !isTop) return@LaunchedEffect
         delay(SPINNER_DELAY_MS)
         if (!loaded && (transition == null || (!transition.exiting() && transition.progress() >= 0.999f))) {
-            showSpinner = true
+            showSpinnerState = true
         }
     }
 
@@ -66,7 +67,7 @@ fun LoadingImage(
                 },
             )
         }
-        if (hasUrl && !loaded && showSpinner && isTop) {
+        if (showSpinner && hasUrl && !loaded && showSpinnerState && isTop) {
             CircularProgressIndicator(
                 size = 22.dp,
                 colors = if (indicatorColor != null) {

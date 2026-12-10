@@ -2,11 +2,17 @@ package erl.bilico.feature.video
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.runtime.State
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -40,6 +46,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import io.github.suqi8.coui.kmp.squircle.SquircleShape
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -67,6 +74,12 @@ import erl.bilico.feature.comment.DislikeOutlineIcon
 import erl.bilico.feature.comment.LikeFilledIcon
 import erl.bilico.feature.comment.LikeOutlineIcon
 import erl.bilico.feature.feed.rememberWatchLaterAction
+import erl.bilico.ui.ExpandOrigin
+import erl.bilico.ui.LocalTopBarBounds
+import erl.bilico.ui.RowScrollState
+import erl.bilico.ui.TopBarBounds
+import erl.bilico.ui.asRowScrollState
+import erl.bilico.ui.attachToRow
 import erl.bilico.ui.components.CoinFilledIcon
 import erl.bilico.ui.components.CoinOutlineIcon
 import erl.bilico.ui.components.DanmakuStatIcon
@@ -75,16 +88,22 @@ import erl.bilico.ui.components.DownloadOutlineIcon
 import erl.bilico.ui.components.EmptyState
 import erl.bilico.ui.components.ErrorState
 import erl.bilico.ui.components.ExpandableSectionHeader
-import erl.bilico.ui.components.LoadingState
 import erl.bilico.ui.components.RichCommentText
+import erl.bilico.ui.components.SkeletonRevealContainer
+import erl.bilico.ui.components.rememberSkeletonShimmerColors
+import erl.bilico.ui.components.rememberSkeletonShimmerProgress
+import erl.bilico.ui.components.shimmerPlaceholder
 import erl.bilico.ui.components.ShareOutlineIcon
 import erl.bilico.ui.components.WatchLaterOutlineIcon
 import erl.bilico.ui.components.StarFilledIcon
 import erl.bilico.ui.components.StarOutlineIcon
 import erl.bilico.ui.components.StatLabel
+import erl.bilico.ui.expandOrigin
 import erl.bilico.ui.hyperlinkColor
+import erl.bilico.ui.rememberExpandOrigin
 import io.github.suqi8.coui.kmp.anim.COUIOutEase
 import io.github.suqi8.coui.kmp.basic.BindScrollToTop
+import io.github.suqi8.coui.kmp.basic.CardDefaults
 import io.github.suqi8.coui.kmp.basic.HorizontalDivider
 import io.github.suqi8.coui.kmp.basic.Icon
 import io.github.suqi8.coui.kmp.basic.Text
@@ -104,7 +123,7 @@ internal fun VideoInfoTab(
     onSelectPart: (Int) -> Unit,
     onSelectEpisode: (VideoEpisode) -> Unit,
     onOpenUser: (Long) -> Unit,
-    onOpenVideo: (String) -> Unit,
+    onOpenVideo: (String, String, ExpandOrigin?) -> Unit,
     related: List<FeedVideo>,
     container: AppContainer,
     liked: Boolean,
@@ -136,57 +155,72 @@ internal fun VideoInfoTab(
     onTagClick: (String) -> Unit = {},
     sponsorLabel: String? = null,
     promotedBadge: Boolean = false,
+    bvid: String = detail?.bvid.orEmpty(),
+    isRelatedLoading: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
-    when {
-        detail == null && isLoading -> LoadingState(modifier.padding(top = topInset, bottom = bottomInset))
+    val relatedCardFrame by container.settings.relatedVideoCardFrame.collectAsState()
+    SkeletonRevealContainer(
+        showSkeleton = detail == null && isLoading,
+        resetKey = bvid,
+        modifier = modifier,
+        skeleton = {
+            VideoInfoSkeleton(
+                topInset = topInset,
+                bottomInset = bottomInset,
+                showCardFrame = relatedCardFrame,
+            )
+        },
+    ) {
+        when {
+            detail == null -> ErrorState(
+                message = error ?: "视频加载失败",
+                modifier = Modifier.fillMaxSize().padding(top = topInset, bottom = bottomInset),
+                onRetry = onRetry,
+            )
 
-        detail == null -> ErrorState(
-            message = error ?: "视频加载失败",
-            modifier = modifier.padding(top = topInset, bottom = bottomInset),
-            onRetry = onRetry,
-        )
-
-        else -> InfoContent(
-            detail = detail,
-            selectedCid = selectedCid,
-            onSelectPart = onSelectPart,
-            onSelectEpisode = onSelectEpisode,
-            onOpenUser = onOpenUser,
-            onOpenVideo = onOpenVideo,
-            related = related,
-            container = container,
-            liked = liked,
-            disliked = disliked,
-            coined = coined,
-            favorited = favorited,
-            following = following,
-            upFollowers = upFollowers,
-            upOfficialType = upOfficialType,
-            upOfficialDesc = upOfficialDesc,
-            onLike = onLike,
-            onTriple = onTriple,
-            onDislike = onDislike,
-            showDislike = showDislike,
-            onCoin = onCoin,
-            onFavorite = onFavorite,
-            onWatchLater = onWatchLater,
-            onFollow = onFollow,
-            onShare = onShare,
-            onDownload = onDownload,
-            downloaded = downloaded,
-            listState = listState,
-            topInset = topInset,
-            bottomInset = bottomInset,
-            chapters = chapters,
-            positionMsProvider = positionMsProvider,
-            onSelectChapter = onSelectChapter,
-            onOpenChapters = onOpenChapters,
-            onTagClick = onTagClick,
-            sponsorLabel = sponsorLabel,
-            promotedBadge = promotedBadge,
-            modifier = modifier,
-        )
+            else -> InfoContent(
+                detail = detail,
+                selectedCid = selectedCid,
+                onSelectPart = onSelectPart,
+                onSelectEpisode = onSelectEpisode,
+                onOpenUser = onOpenUser,
+                onOpenVideo = onOpenVideo,
+                related = related,
+                isRelatedLoading = isRelatedLoading,
+                container = container,
+                liked = liked,
+                disliked = disliked,
+                coined = coined,
+                favorited = favorited,
+                following = following,
+                upFollowers = upFollowers,
+                upOfficialType = upOfficialType,
+                upOfficialDesc = upOfficialDesc,
+                onLike = onLike,
+                onTriple = onTriple,
+                onDislike = onDislike,
+                showDislike = showDislike,
+                onCoin = onCoin,
+                onFavorite = onFavorite,
+                onWatchLater = onWatchLater,
+                onFollow = onFollow,
+                onShare = onShare,
+                onDownload = onDownload,
+                downloaded = downloaded,
+                listState = listState,
+                topInset = topInset,
+                bottomInset = bottomInset,
+                chapters = chapters,
+                positionMsProvider = positionMsProvider,
+                onSelectChapter = onSelectChapter,
+                onOpenChapters = onOpenChapters,
+                onTagClick = onTagClick,
+                sponsorLabel = sponsorLabel,
+                promotedBadge = promotedBadge,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
     }
 }
 
@@ -197,8 +231,9 @@ private fun InfoContent(
     onSelectPart: (Int) -> Unit,
     onSelectEpisode: (VideoEpisode) -> Unit,
     onOpenUser: (Long) -> Unit,
-    onOpenVideo: (String) -> Unit,
+    onOpenVideo: (String, String, ExpandOrigin?) -> Unit,
     related: List<FeedVideo>,
+    isRelatedLoading: Boolean,
     container: AppContainer,
     liked: Boolean,
     disliked: Boolean,
@@ -242,8 +277,22 @@ private fun InfoContent(
     val visibleRelated = remember(related, blocks) {
         related.filter { blocks.shouldShowFeedVideo(it, isRelated = true) }
     }
+    val showRelatedSkeleton = isRelatedLoading && visibleRelated.isEmpty()
+    val relatedRevealAlpha = remember(detail.bvid) { Animatable(if (showRelatedSkeleton) 0f else 1f) }
+    LaunchedEffect(detail.bvid, showRelatedSkeleton) {
+        if (showRelatedSkeleton) {
+            if (relatedRevealAlpha.value != 0f) relatedRevealAlpha.snapTo(0f)
+        } else if (relatedRevealAlpha.value < 1f) {
+            relatedRevealAlpha.animateTo(1f, tween(200, easing = LinearOutSlowInEasing))
+        }
+    }
+    val relatedShimmerProgress = if (showRelatedSkeleton) rememberSkeletonShimmerProgress() else null
+    val relatedShimmerColors = if (showRelatedSkeleton) rememberSkeletonShimmerColors() else null
 
     BindScrollToTop(listState)
+    val rowScrollState = remember(listState) { listState.asRowScrollState() }
+    val topBarBounds = LocalTopBarBounds.current
+    val relatedCardFrame by container.settings.relatedVideoCardFrame.collectAsState()
 
     LazyColumn(
         state = listState,
@@ -320,9 +369,16 @@ private fun InfoContent(
             onSelectEpisode = onSelectEpisode,
             onSelectPart = onSelectPart,
             visibleRelated = visibleRelated,
+            isRelatedLoading = showRelatedSkeleton,
+            relatedAlpha = { relatedRevealAlpha.value },
+            shimmerProgress = relatedShimmerProgress,
+            shimmerColors = relatedShimmerColors,
             container = container,
             onOpenVideo = onOpenVideo,
             showTopDivider = true,
+            showCardFrame = relatedCardFrame,
+            rowScrollState = rowScrollState,
+            topBarBounds = topBarBounds,
         )
     }
 }
@@ -358,18 +414,23 @@ internal fun VideoSplitSummaryPanel(
     onTagClick: (String) -> Unit = {},
     sponsorLabel: String? = null,
     promotedBadge: Boolean = false,
+    bvid: String = detail?.bvid.orEmpty(),
     modifier: Modifier = Modifier,
 ) {
-    when {
-        detail == null && isLoading -> LoadingState(modifier.padding(bottom = bottomInset))
+    SkeletonRevealContainer(
+        showSkeleton = detail == null && isLoading,
+        resetKey = bvid,
+        modifier = modifier,
+        skeleton = { VideoSplitSummarySkeleton(bottomInset = bottomInset) },
+    ) {
+        when {
+            detail == null -> ErrorState(
+                message = error ?: "视频加载失败",
+                modifier = Modifier.fillMaxSize().padding(bottom = bottomInset),
+                onRetry = onRetry,
+            )
 
-        detail == null -> ErrorState(
-            message = error ?: "视频加载失败",
-            modifier = modifier.padding(bottom = bottomInset),
-            onRetry = onRetry,
-        )
-
-        else -> {
+            else -> {
             var expanded by rememberSaveable(detail.bvid) { mutableStateOf(false) }
             val density = LocalDensity.current
             val avatarPx = with(density) { 40.dp.roundToPx() }
@@ -452,6 +513,7 @@ internal fun VideoSplitSummaryPanel(
             }
         }
     }
+    }
 }
 
 /** 方案 B 右侧「选集 / 推荐」页签：章节、合集、分P 与相关推荐视频。 */
@@ -464,7 +526,7 @@ internal fun VideoRecommendTab(
     onRetry: () -> Unit,
     onSelectPart: (Int) -> Unit,
     onSelectEpisode: (VideoEpisode) -> Unit,
-    onOpenVideo: (String) -> Unit,
+    onOpenVideo: (String, String, ExpandOrigin?) -> Unit,
     related: List<FeedVideo>,
     container: AppContainer,
     listState: LazyListState = rememberLazyListState(),
@@ -474,65 +536,94 @@ internal fun VideoRecommendTab(
     positionMsProvider: () -> Long = { 0L },
     onSelectChapter: (VideoChapter) -> Unit = {},
     onOpenChapters: () -> Unit = {},
+    bvid: String = detail?.bvid.orEmpty(),
+    isRelatedLoading: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
-    when {
-        detail == null && isLoading -> LoadingState(modifier.padding(top = topInset, bottom = bottomInset))
+    val relatedCardFrame by container.settings.relatedVideoCardFrame.collectAsState()
+    SkeletonRevealContainer(
+        showSkeleton = detail == null && isLoading,
+        resetKey = bvid,
+        modifier = modifier,
+        skeleton = { VideoRecommendSkeleton(topInset = topInset, bottomInset = bottomInset, showCardFrame = relatedCardFrame) },
+    ) {
+        when {
+            detail == null -> ErrorState(
+                message = error ?: "视频加载失败",
+                modifier = Modifier.fillMaxSize().padding(top = topInset, bottom = bottomInset),
+                onRetry = onRetry,
+            )
 
-        detail == null -> ErrorState(
-            message = error ?: "视频加载失败",
-            modifier = modifier.padding(top = topInset, bottom = bottomInset),
-            onRetry = onRetry,
-        )
+            else -> {
+                var collectionExpanded by rememberSaveable(detail.bvid) { mutableStateOf(false) }
+                var partsExpanded by rememberSaveable(detail.bvid) { mutableStateOf(false) }
+                val blocks by container.blocks.snapshot.collectAsState()
+                val visibleRelated = remember(related, blocks) {
+                    related.filter { blocks.shouldShowFeedVideo(it, isRelated = true) }
+                }
+                val hasCollection = detail.collection != null && detail.collection.episodes.size > 1
+                val hasParts = detail.pages.size > 1
+                val hasTopBlocks = chapters.isNotEmpty() || hasCollection || hasParts
+                val showRelatedSkeleton = isRelatedLoading && visibleRelated.isEmpty()
+                val hasAnyContent = hasTopBlocks || visibleRelated.isNotEmpty() || showRelatedSkeleton
 
-        else -> {
-            var collectionExpanded by rememberSaveable(detail.bvid) { mutableStateOf(false) }
-            var partsExpanded by rememberSaveable(detail.bvid) { mutableStateOf(false) }
-            val blocks by container.blocks.snapshot.collectAsState()
-            val visibleRelated = remember(related, blocks) {
-                related.filter { blocks.shouldShowFeedVideo(it, isRelated = true) }
-            }
-            val hasCollection = detail.collection != null && detail.collection.episodes.size > 1
-            val hasParts = detail.pages.size > 1
-            val hasTopBlocks = chapters.isNotEmpty() || hasCollection || hasParts
-            val hasAnyContent = hasTopBlocks || visibleRelated.isNotEmpty()
+                val relatedRevealAlpha = remember(detail.bvid) { Animatable(if (showRelatedSkeleton) 0f else 1f) }
+                LaunchedEffect(detail.bvid, showRelatedSkeleton) {
+                    if (showRelatedSkeleton) {
+                        if (relatedRevealAlpha.value != 0f) relatedRevealAlpha.snapTo(0f)
+                    } else if (relatedRevealAlpha.value < 1f) {
+                        relatedRevealAlpha.animateTo(1f, tween(200, easing = LinearOutSlowInEasing))
+                    }
+                }
+                val relatedShimmerProgress = if (showRelatedSkeleton) rememberSkeletonShimmerProgress() else null
+                val relatedShimmerColors = if (showRelatedSkeleton) rememberSkeletonShimmerColors() else null
 
-            if (!hasAnyContent) {
-                EmptyState(
-                    text = "暂无推荐或选集",
-                    modifier = modifier.padding(top = topInset, bottom = bottomInset),
-                )
-            } else {
-                BindScrollToTop(listState)
-                LazyColumn(
-                    state = listState,
-                    modifier = modifier.scrollEndHaptic(),
-                    contentPadding = PaddingValues(
-                        start = 16.dp,
-                        top = topInset,
-                        end = 16.dp,
-                        bottom = 12.dp + bottomInset,
-                    ),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    videoSelectionsAndRelatedItems(
-                        detail = detail,
-                        selectedCid = selectedCid,
-                        chapters = chapters,
-                        positionMsProvider = positionMsProvider,
-                        onSelectChapter = onSelectChapter,
-                        onOpenChapters = onOpenChapters,
-                        collectionExpanded = collectionExpanded,
-                        onCollectionExpandedChange = { collectionExpanded = it },
-                        partsExpanded = partsExpanded,
-                        onPartsExpandedChange = { partsExpanded = it },
-                        onSelectEpisode = onSelectEpisode,
-                        onSelectPart = onSelectPart,
-                        visibleRelated = visibleRelated,
-                        container = container,
-                        onOpenVideo = onOpenVideo,
-                        showTopDivider = hasTopBlocks,
+                if (!hasAnyContent) {
+                    EmptyState(
+                        text = "暂无推荐或选集",
+                        modifier = Modifier.fillMaxSize().padding(top = topInset, bottom = bottomInset),
                     )
+                } else {
+                    BindScrollToTop(listState)
+                    val rowScrollState = remember(listState) { listState.asRowScrollState() }
+                    val topBarBounds = LocalTopBarBounds.current
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier.fillMaxSize().scrollEndHaptic(),
+                        contentPadding = PaddingValues(
+                            start = 16.dp,
+                            top = topInset,
+                            end = 16.dp,
+                            bottom = 12.dp + bottomInset,
+                        ),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        videoSelectionsAndRelatedItems(
+                            detail = detail,
+                            selectedCid = selectedCid,
+                            chapters = chapters,
+                            positionMsProvider = positionMsProvider,
+                            onSelectChapter = onSelectChapter,
+                            onOpenChapters = onOpenChapters,
+                            collectionExpanded = collectionExpanded,
+                            onCollectionExpandedChange = { collectionExpanded = it },
+                            partsExpanded = partsExpanded,
+                            onPartsExpandedChange = { partsExpanded = it },
+                            onSelectEpisode = onSelectEpisode,
+                            onSelectPart = onSelectPart,
+                            visibleRelated = visibleRelated,
+                            isRelatedLoading = showRelatedSkeleton,
+                            relatedAlpha = { relatedRevealAlpha.value },
+                            shimmerProgress = relatedShimmerProgress,
+                            shimmerColors = relatedShimmerColors,
+                            container = container,
+                            onOpenVideo = onOpenVideo,
+                            showTopDivider = hasTopBlocks,
+                            showCardFrame = relatedCardFrame,
+                            rowScrollState = rowScrollState,
+                            topBarBounds = topBarBounds,
+                        )
+                    }
                 }
             }
         }
@@ -738,9 +829,16 @@ private fun LazyListScope.videoSelectionsAndRelatedItems(
     onSelectEpisode: (VideoEpisode) -> Unit,
     onSelectPart: (Int) -> Unit,
     visibleRelated: List<FeedVideo>,
+    isRelatedLoading: Boolean = false,
+    relatedAlpha: () -> Float = { 1f },
+    shimmerProgress: State<Float>? = null,
+    shimmerColors: Pair<Color, Color>? = null,
     container: AppContainer,
-    onOpenVideo: (String) -> Unit,
+    onOpenVideo: (String, String, ExpandOrigin?) -> Unit,
     showTopDivider: Boolean,
+    showCardFrame: Boolean = true,
+    rowScrollState: RowScrollState? = null,
+    topBarBounds: TopBarBounds? = null,
 ) {
     if (chapters.isNotEmpty()) {
         item(key = "chapters-section") {
@@ -807,7 +905,7 @@ private fun LazyListScope.videoSelectionsAndRelatedItems(
         }
     }
 
-    if (showTopDivider && visibleRelated.isNotEmpty()) {
+    if (showTopDivider && (visibleRelated.isNotEmpty() || isRelatedLoading)) {
         item(key = "divider") {
             HorizontalDivider(color = COUITheme.colorScheme.dividerLine)
         }
@@ -820,14 +918,44 @@ private fun LazyListScope.videoSelectionsAndRelatedItems(
                     text = "其他推荐视频",
                     style = COUITheme.textStyles.body1,
                     fontWeight = FontWeight.Medium,
+                    modifier = Modifier.graphicsLayer { alpha = relatedAlpha() },
                 )
             }
         }
         items(visibleRelated, key = { "related-${it.bvid}" }) { video ->
-            RelatedVideoRow(
-                video = video,
-                onWatchLater = rememberWatchLaterAction(container, video),
-                onOpen = { onOpenVideo(video.bvid) },
+            val rowKey = "related-${video.bvid}"
+            val originCorner = if (showCardFrame) CardDefaults.CornerRadius else 10.dp
+            val origin = rememberExpandOrigin(cornerRadius = originCorner)
+            SideEffect {
+                origin.attachToRow(rowScrollState, rowKey, topBarBounds, itemKey = video.bvid)
+            }
+            Box(Modifier.graphicsLayer { alpha = relatedAlpha() }) {
+                RelatedVideoRow(
+                    video = video,
+                    modifier = Modifier.expandOrigin(origin),
+                    showCardFrame = showCardFrame,
+                    onWatchLater = rememberWatchLaterAction(container, video),
+                    onOpen = { coverUrl -> onOpenVideo(video.bvid, coverUrl, origin) },
+                )
+            }
+        }
+    } else if (isRelatedLoading && shimmerProgress != null && shimmerColors != null) {
+        if (showTopDivider) {
+            item(key = "related-skeleton-title") {
+                Box(
+                    Modifier
+                        .width(96.dp)
+                        .height(15.dp)
+                        .shimmerPlaceholder(CircleShape, shimmerProgress, shimmerColors),
+                )
+            }
+        }
+        items(4, key = { "related-skeleton-$it" }, contentType = { "related-skeleton" }) { index ->
+            RelatedVideoSkeletonRow(
+                shortSecondLine = index % 2 == 1,
+                shimmerProgress = shimmerProgress,
+                shimmerColors = shimmerColors,
+                showCardFrame = showCardFrame,
             )
         }
     }

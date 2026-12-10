@@ -36,6 +36,7 @@ import erl.bilico.ui.components.EmptyState
 import erl.bilico.ui.components.ErrorState
 import erl.bilico.ui.components.LibraryVideoRow
 import erl.bilico.ui.components.LoadingState
+import erl.bilico.ui.components.SkeletonRevealContainer
 import erl.bilico.ui.components.navBottomPadding
 import io.github.suqi8.coui.kmp.basic.BindScrollToTop
 import io.github.suqi8.coui.kmp.utils.scrollEndHaptic
@@ -64,23 +65,27 @@ internal fun SpaceTabPage(
     container: AppContainer,
 ) {
     when (tab) {
-        SpaceTab.VIDEOS -> SpaceListPage(
-            listState = videosListState,
-            active = active,
-            contentTop = contentTop,
-            onHeaderDrag = onHeaderDrag,
-            onLoadMore = { if (active) viewModel.loadMore() },
-        ) {
+        SpaceTab.VIDEOS -> {
             val visibleVideos = state.videos
-            if (visibleVideos.isEmpty()) {
-                item(key = "videos-state") {
-                    when {
-                        state.isVideosLoading -> LoadingState()
-                        state.videosError != null -> ErrorState(state.videosError.orEmpty(), onRetry = viewModel::retry)
-                        else -> EmptyState(if (state.searchKeyword.isNotBlank()) "未找到相关投稿" else "还没有投稿")
+            SpaceListPage(
+                listState = videosListState,
+                active = active,
+                contentTop = contentTop,
+                onHeaderDrag = onHeaderDrag,
+                onLoadMore = { if (active) viewModel.loadMore() },
+                showSkeleton = visibleVideos.isEmpty() && state.isVideosLoading,
+                resetKey = mid,
+                skeleton = { SpaceVideoListSkeleton(contentTop = contentTop) },
+            ) {
+                if (visibleVideos.isEmpty() && !state.isVideosLoading) {
+                    item(key = "videos-state") {
+                        if (state.videosError != null) {
+                            ErrorState(state.videosError.orEmpty(), onRetry = viewModel::retry)
+                        } else {
+                            EmptyState(if (state.searchKeyword.isNotBlank()) "未找到相关投稿" else "还没有投稿")
+                        }
                     }
                 }
-            }
             items(
                 count = visibleVideos.size,
                 key = { "v-${visibleVideos[it].bvid}" },
@@ -97,24 +102,29 @@ internal fun SpaceTabPage(
                 item(key = "videos-loading-more") { LoadingState() }
             }
         }
+        }
 
-        SpaceTab.SEASONS -> SpaceListPage(
-            listState = collectionsListState,
-            active = active,
-            contentTop = contentTop,
-            onHeaderDrag = onHeaderDrag,
-            onLoadMore = { if (active) viewModel.loadMore() },
-        ) {
+        SpaceTab.SEASONS -> {
             val list = state.filteredCollections
-            if (list.isEmpty()) {
-                item(key = "seasons-state") {
-                    when {
-                        state.isCollectionsLoading -> LoadingState()
-                        state.collectionsError != null -> ErrorState(state.collectionsError.orEmpty(), onRetry = viewModel::retry)
-                        else -> EmptyState(if (state.searchKeyword.isNotBlank()) "未找到相关合集" else "还没有创建合集")
+            SpaceListPage(
+                listState = collectionsListState,
+                active = active,
+                contentTop = contentTop,
+                onHeaderDrag = onHeaderDrag,
+                onLoadMore = { if (active) viewModel.loadMore() },
+                showSkeleton = state.collections.isEmpty() && state.isCollectionsLoading,
+                resetKey = mid,
+                skeleton = { SpaceVideoListSkeleton(contentTop = contentTop) },
+            ) {
+                if (list.isEmpty() && !state.isCollectionsLoading) {
+                    item(key = "seasons-state") {
+                        if (state.collectionsError != null) {
+                            ErrorState(state.collectionsError.orEmpty(), onRetry = viewModel::retry)
+                        } else {
+                            EmptyState(if (state.searchKeyword.isNotBlank()) "未找到相关合集" else "还没有创建合集")
+                        }
                     }
                 }
-            }
             items(
                 count = list.size,
                 key = { "c-${if (list[it].isSeason) "s" else "r"}-${list[it].id}" },
@@ -130,24 +140,28 @@ internal fun SpaceTabPage(
                 item(key = "seasons-loading-more") { LoadingState() }
             }
         }
+        }
 
         SpaceTab.DYNAMICS -> {
             val context = LocalPlatformContext.current
             val rowScrollState = remember(dynamicsListState) { dynamicsListState.asRowScrollState() }
+            val dynamicsList = state.filteredDynamics
             SpaceListPage(
                 listState = dynamicsListState,
                 active = active,
                 contentTop = contentTop,
                 onHeaderDrag = onHeaderDrag,
                 onLoadMore = { if (active) viewModel.loadMore() },
+                showSkeleton = state.dynamics.isEmpty() && state.isDynamicsLoading,
+                resetKey = mid,
+                skeleton = { SpaceDynamicsSkeleton(contentTop = contentTop) },
             ) {
-                val dynamicsList = state.filteredDynamics
-                if (dynamicsList.isEmpty()) {
+                if (dynamicsList.isEmpty() && !state.isDynamicsLoading) {
                     item(key = "dynamics-state") {
-                        when {
-                            state.isDynamicsLoading -> LoadingState()
-                            state.dynamicsError != null -> ErrorState(state.dynamicsError.orEmpty(), onRetry = viewModel::retry)
-                            else -> EmptyState(if (state.searchKeyword.isNotBlank()) "未找到相关动态" else "还没有动态")
+                        if (state.dynamicsError != null) {
+                            ErrorState(state.dynamicsError.orEmpty(), onRetry = viewModel::retry)
+                        } else {
+                            EmptyState(if (state.searchKeyword.isNotBlank()) "未找到相关动态" else "还没有动态")
                         }
                     }
                 }
@@ -233,6 +247,7 @@ internal fun SpaceTabPage(
         SpaceTab.OPUS -> SpaceOpusPage(
             gridState = opusGridState,
             active = active,
+            mid = mid,
             opusColumns = opusColumns,
             gridSpacing = gridSpacing,
             opusColWidthPx = opusColWidthPx,
@@ -247,23 +262,27 @@ internal fun SpaceTabPage(
             },
         )
 
-        SpaceTab.LIKES -> SpaceListPage(
-            listState = likesListState,
-            active = active,
-            contentTop = contentTop,
-            onHeaderDrag = onHeaderDrag,
-            onLoadMore = {},
-        ) {
+        SpaceTab.LIKES -> {
             val list = state.filteredLikedVideos
-            if (list.isEmpty()) {
-                item(key = "likes-state") {
-                    when {
-                        state.isLikesLoading -> LoadingState()
-                        state.likesError != null -> ErrorState(state.likesError.orEmpty(), onRetry = viewModel::retry)
-                        else -> EmptyState(if (state.searchKeyword.isNotBlank()) "未找到相关点赞视频" else "还没有最近点赞")
+            SpaceListPage(
+                listState = likesListState,
+                active = active,
+                contentTop = contentTop,
+                onHeaderDrag = onHeaderDrag,
+                onLoadMore = {},
+                showSkeleton = state.likedVideos.isEmpty() && state.isLikesLoading,
+                resetKey = mid,
+                skeleton = { SpaceVideoListSkeleton(contentTop = contentTop) },
+            ) {
+                if (list.isEmpty() && !state.isLikesLoading) {
+                    item(key = "likes-state") {
+                        if (state.likesError != null) {
+                            ErrorState(state.likesError.orEmpty(), onRetry = viewModel::retry)
+                        } else {
+                            EmptyState(if (state.searchKeyword.isNotBlank()) "未找到相关点赞视频" else "还没有最近点赞")
+                        }
                     }
                 }
-            }
             items(
                 count = list.size,
                 key = { "l-${list[it].bvid}" },
@@ -277,6 +296,7 @@ internal fun SpaceTabPage(
                 )
             }
         }
+        }
     }
 }
 
@@ -287,6 +307,9 @@ private fun SpaceListPage(
     contentTop: Dp,
     onHeaderDrag: (Float) -> Unit,
     onLoadMore: () -> Unit,
+    showSkeleton: Boolean = false,
+    resetKey: Any? = Unit,
+    skeleton: (@Composable () -> Unit)? = null,
     content: LazyListScope.() -> Unit,
 ) {
     BindScrollToTop(listState, enabled = active)
@@ -311,18 +334,40 @@ private fun SpaceListPage(
                 state = rememberDraggableState(onHeaderDrag),
             ),
     ) {
-        LazyColumn(
-            state = listState,
-            modifier = Modifier.fillMaxSize().scrollEndHaptic(),
-            contentPadding = PaddingValues(
-                start = 12.dp,
-                top = contentTop,
-                end = 12.dp,
-                bottom = 24.dp + navBottomPadding(),
-            ),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-            content = content,
-        )
+        if (skeleton != null) {
+            SkeletonRevealContainer(
+                showSkeleton = showSkeleton,
+                resetKey = resetKey,
+                modifier = Modifier.fillMaxSize(),
+                skeleton = skeleton,
+            ) {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxSize().scrollEndHaptic(),
+                    contentPadding = PaddingValues(
+                        start = 12.dp,
+                        top = contentTop,
+                        end = 12.dp,
+                        bottom = 24.dp + navBottomPadding(),
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    content = content,
+                )
+            }
+        } else {
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxSize().scrollEndHaptic(),
+                contentPadding = PaddingValues(
+                    start = 12.dp,
+                    top = contentTop,
+                    end = 12.dp,
+                    bottom = 24.dp + navBottomPadding(),
+                ),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                content = content,
+            )
+        }
     }
 }
 
@@ -330,6 +375,7 @@ private fun SpaceListPage(
 private fun SpaceOpusPage(
     gridState: LazyStaggeredGridState,
     active: Boolean,
+    mid: Long,
     opusColumns: Int,
     gridSpacing: Dp,
     opusColWidthPx: Int,
@@ -354,6 +400,7 @@ private fun SpaceOpusPage(
             }
     }
     val canScroll = gridState.canScrollForward || gridState.canScrollBackward
+    val list = state.filteredOpus
     Box(
         Modifier
             .fillMaxSize()
@@ -363,43 +410,55 @@ private fun SpaceOpusPage(
                 state = rememberDraggableState(onHeaderDrag),
             ),
     ) {
-        LazyVerticalStaggeredGrid(
-            columns = StaggeredGridCells.Fixed(opusColumns.coerceAtLeast(1)),
-            state = gridState,
-            modifier = Modifier.fillMaxSize().scrollEndHaptic(),
-            contentPadding = PaddingValues(
-                start = 12.dp,
-                top = contentTop,
-                end = 12.dp,
-                bottom = 24.dp + navBottomPadding(),
-            ),
-            horizontalArrangement = Arrangement.spacedBy(gridSpacing),
-            verticalItemSpacing = 8.dp,
+        SkeletonRevealContainer(
+            showSkeleton = state.opusItems.isEmpty() && state.isOpusLoading,
+            resetKey = mid,
+            modifier = Modifier.fillMaxSize(),
+            skeleton = {
+                SpaceOpusSkeleton(
+                    contentTop = contentTop,
+                    columns = opusColumns,
+                    gridSpacing = gridSpacing,
+                )
+            },
         ) {
-            val list = state.filteredOpus
-            if (list.isEmpty()) {
-                item(key = "opus-state", span = StaggeredGridItemSpan.FullLine) {
-                    when {
-                        state.isOpusLoading -> LoadingState()
-                        state.opusError != null -> ErrorState(state.opusError.orEmpty(), onRetry = onRetry)
-                        else -> EmptyState(if (state.searchKeyword.isNotBlank()) "未找到相关图文" else "还没有图文")
+            LazyVerticalStaggeredGrid(
+                columns = StaggeredGridCells.Fixed(opusColumns.coerceAtLeast(1)),
+                state = gridState,
+                modifier = Modifier.fillMaxSize().scrollEndHaptic(),
+                contentPadding = PaddingValues(
+                    start = 12.dp,
+                    top = contentTop,
+                    end = 12.dp,
+                    bottom = 24.dp + navBottomPadding(),
+                ),
+                horizontalArrangement = Arrangement.spacedBy(gridSpacing),
+                verticalItemSpacing = 8.dp,
+            ) {
+                if (list.isEmpty() && !state.isOpusLoading) {
+                    item(key = "opus-state", span = StaggeredGridItemSpan.FullLine) {
+                        if (state.opusError != null) {
+                            ErrorState(state.opusError.orEmpty(), onRetry = onRetry)
+                        } else {
+                            EmptyState(if (state.searchKeyword.isNotBlank()) "未找到相关图文" else "还没有图文")
+                        }
                     }
                 }
-            }
-            items(
-                count = list.size,
-                key = { "o-${list[it].opusId}" },
-                contentType = { "space-opus" },
-            ) { index ->
-                val opus = list[index]
-                SpaceOpusWaterfallCard(
-                    opus = opus,
-                    colWidthPx = opusColWidthPx,
-                    onClick = { onOpenOpus(opus.opusId) },
-                )
-            }
-            if (state.isOpusLoadingMore) {
-                item(key = "opus-loading-more", span = StaggeredGridItemSpan.FullLine) { LoadingState() }
+                items(
+                    count = list.size,
+                    key = { "o-${list[it].opusId}" },
+                    contentType = { "space-opus" },
+                ) { index ->
+                    val opus = list[index]
+                    SpaceOpusWaterfallCard(
+                        opus = opus,
+                        colWidthPx = opusColWidthPx,
+                        onClick = { onOpenOpus(opus.opusId) },
+                    )
+                }
+                if (state.isOpusLoadingMore) {
+                    item(key = "opus-loading-more", span = StaggeredGridItemSpan.FullLine) { LoadingState() }
+                }
             }
         }
     }

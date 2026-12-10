@@ -158,15 +158,24 @@ internal fun PagerPageVisibilityScope(
 }
 
 @Composable
-fun LoadingState(modifier: Modifier = Modifier) {
+fun LoadingState(
+    modifier: Modifier = Modifier,
+    verticalPadding: Dp = 48.dp,
+    compact: Boolean = false,
+) {
     val isTop = LocalRouteIsTop.current
     val isPageVisible = LocalPageVisible.current
-    Box(modifier.fillMaxWidth().padding(vertical = 48.dp), contentAlignment = Alignment.Center) {
+    val indicatorSize = if (compact) 22.dp else ProgressIndicatorDefaults.DefaultCircularProgressIndicatorSize
+    Box(modifier.fillMaxWidth().padding(vertical = verticalPadding), contentAlignment = Alignment.Center) {
         // 被上层路由或未滑入的相邻页签遮挡时卸载无限转圈动画，避免后台或预组合页持续唤醒帧时钟。
         if (isTop && isPageVisible) {
-            CircularProgressIndicator()
+            if (compact) {
+                CircularProgressIndicator(size = indicatorSize, strokeWidth = 2.4.dp)
+            } else {
+                CircularProgressIndicator()
+            }
         } else {
-            Spacer(Modifier.size(ProgressIndicatorDefaults.DefaultCircularProgressIndicatorSize))
+            Spacer(Modifier.size(indicatorSize))
         }
     }
 }

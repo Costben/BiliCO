@@ -18,6 +18,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import erl.bilico.di.AppContainer
+import erl.bilico.feature.comment.CommentSkeletonList
 import erl.bilico.feature.comment.CommentTab
 import erl.bilico.feature.comment.ReplyDetailOverlay
 import erl.bilico.feature.comment.ReplyThreadController
@@ -127,8 +128,8 @@ internal fun PgcDetailSection(
                 )
 
                 else -> {
-                    if (aid > 0L) {
-                        CompositionLocalProvider(LocalCommentSeek provides onSeekCommentMs) {
+                    when {
+                        aid > 0L -> CompositionLocalProvider(LocalCommentSeek provides onSeekCommentMs) {
                             CommentTab(
                                 container = container,
                                 oid = aid,
@@ -141,8 +142,15 @@ internal fun PgcDetailSection(
                                 modifier = Modifier.fillMaxSize(),
                             )
                         }
-                    } else {
-                        EmptyState(
+
+                        state.isLoading || (state.detail == null && state.error == null) -> CommentSkeletonList(
+                            topInset = contentTop,
+                            topGap = 0.dp,
+                            bottomInset = navBarBottom,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+
+                        else -> EmptyState(
                             text = "暂无评论",
                             modifier = Modifier
                                 .fillMaxSize()

@@ -75,6 +75,7 @@ import erl.bilico.ui.components.FullPageRefreshHoldMillis
 import erl.bilico.ui.components.FullPageRefreshTexts
 import erl.bilico.ui.components.LoadingState
 import erl.bilico.ui.components.RefreshDivider
+import erl.bilico.ui.components.SkeletonRevealContainer
 import erl.bilico.ui.components.navBottomPadding
 import erl.bilico.ui.pageContainerColor
 import erl.bilico.ui.topBarScrollPx
@@ -425,94 +426,114 @@ private fun DynamicContent(
                 )
             }
             val layoutDirection = LocalLayoutDirection.current
-            LazyVerticalStaggeredGrid(
-                columns = StaggeredGridCells.Fixed(columns),
-                state = listState,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .scrollEndHaptic()
-                    .graphicsLayer { alpha = listAlpha.value },
-                contentPadding = PaddingValues(
-                    start = horizontalPadding.calculateLeftPadding(layoutDirection),
-                    top = segmentTop + feedSegmentRowHeight(),
-                    end = horizontalPadding.calculateRightPadding(layoutDirection),
-                    bottom = 66.dp + navBottomPadding(),
-                ),
-                horizontalArrangement = Arrangement.spacedBy(gridSpacing),
-                verticalItemSpacing = 8.dp,
+            val startPad = horizontalPadding.calculateLeftPadding(layoutDirection)
+            val topPad = segmentTop + feedSegmentRowHeight()
+            val endPad = horizontalPadding.calculateRightPadding(layoutDirection)
+            val bottomPad = 66.dp + navBottomPadding()
+            SkeletonRevealContainer(
+                showSkeleton = state.isInitialLoading && shown.items.isEmpty(),
+                resetKey = "${state.filter.name}-$currentMid",
+                modifier = Modifier.fillMaxSize(),
+                skeleton = {
+                    DynamicFeedSkeleton(
+                        columns = columns,
+                        startPad = startPad,
+                        topPad = topPad,
+                        endPad = endPad,
+                        bottomPad = bottomPad,
+                        gridSpacing = gridSpacing,
+                        videoOnly = state.filter == DynamicFeedType.VIDEO,
+                    )
+                },
             ) {
-                if (shown.items.isEmpty()) {
-                    item(key = "state", span = StaggeredGridItemSpan.FullLine) {
-                        when {
-                            state.isInitialLoading -> LoadingState()
-                            state.error != null -> ErrorState(state.error.orEmpty()) {
-                                scope.launch { viewModel.refresh() }
+                LazyVerticalStaggeredGrid(
+                    columns = StaggeredGridCells.Fixed(columns),
+                    state = listState,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .scrollEndHaptic()
+                        .graphicsLayer { alpha = listAlpha.value },
+                    contentPadding = PaddingValues(
+                        start = startPad,
+                        top = topPad,
+                        end = endPad,
+                        bottom = bottomPad,
+                    ),
+                    horizontalArrangement = Arrangement.spacedBy(gridSpacing),
+                    verticalItemSpacing = 8.dp,
+                ) {
+                    if (shown.items.isEmpty() && !state.isInitialLoading) {
+                        item(key = "state", span = StaggeredGridItemSpan.FullLine) {
+                            if (state.error != null) {
+                                ErrorState(state.error.orEmpty()) {
+                                    scope.launch { viewModel.refresh() }
+                                }
+                            } else {
+                                EmptyState("暂时没有动态")
                             }
-
-                            else -> EmptyState("暂时没有动态")
                         }
                     }
-                }
-                val inserted = shown.inserted.coerceIn(0, shown.items.size)
-                val freshItems = shown.items.take(inserted).filter { blocks.shouldShowDynamic(it) }
-                val olderItems = shown.items.drop(inserted).filter { blocks.shouldShowDynamic(it) }
-                val card: @Composable (DynamicItemUi) -> Unit = { item ->
-                    androidx.compose.runtime.CompositionLocalProvider(
-                        LocalImageOriginRowKey provides item.id,
-                    ) {
-                        DynamicCard(
-                            item = item,
-                            onOpenUser = onOpenUser,
-                            onOpenVideo = onOpenVideo,
-                            onOpenImage = onOpenImage,
-                            onOpenDynamic = onOpenDynamic,
-                            onWatchLater = onWatchLater,
-                            onOpenLive = onOpenLive,
-                            currentMid = currentMid,
-                            onDelete = onDelete,
-                            onLike = onLike,
-                            onOpenHotReply = onOpenHotReply,
-                            rowScrollState = rowScrollState,
-                            rowKey = item.id,
-                        )
+                    val inserted = shown.inserted.coerceIn(0, shown.items.size)
+                    val freshItems = shown.items.take(inserted).filter { blocks.shouldShowDynamic(it) }
+                    val olderItems = shown.items.drop(inserted).filter { blocks.shouldShowDynamic(it) }
+                    val card: @Composable (DynamicItemUi) -> Unit = { item ->
+                        androidx.compose.runtime.CompositionLocalProvider(
+                            LocalImageOriginRowKey provides item.id,
+                        ) {
+                            DynamicCard(
+                                item = item,
+                                onOpenUser = onOpenUser,
+                                onOpenVideo = onOpenVideo,
+                                onOpenImage = onOpenImage,
+                                onOpenDynamic = onOpenDynamic,
+                                onWatchLater = onWatchLater,
+                                onOpenLive = onOpenLive,
+                                currentMid = currentMid,
+                                onDelete = onDelete,
+                                onLike = onLike,
+                                onOpenHotReply = onOpenHotReply,
+                                rowScrollState = rowScrollState,
+                                rowKey = item.id,
+                            )
+                        }
                     }
-                }
 
-                items(
-                    items = freshItems,
-                    key = { it.id },
-                    contentType = { "dynamic-card" },
-                ) { card(it) }
+                    items(
+                        items = freshItems,
+                        key = { it.id },
+                        contentType = { "dynamic-card" },
+                    ) { card(it) }
 
-                if (inserted in 1 until shown.items.size) {
-                    item(key = RefreshDividerKey, span = StaggeredGridItemSpan.FullLine) {
-                        RefreshDivider(
-                            onBackToTop = {
-                                viewModel.refresh()
-                                scope.launch { listState.animateScrollToItem(0) }
-                            },
-                        )
+                    if (inserted in 1 until shown.items.size) {
+                        item(key = RefreshDividerKey, span = StaggeredGridItemSpan.FullLine) {
+                            RefreshDivider(
+                                onBackToTop = {
+                                    viewModel.refresh()
+                                    scope.launch { listState.animateScrollToItem(0) }
+                                },
+                            )
+                        }
                     }
-                }
 
-                items(
-                    items = olderItems,
-                    key = { it.id },
-                    contentType = { "dynamic-card" },
-                ) { card(it) }
+                    items(
+                        items = olderItems,
+                        key = { it.id },
+                        contentType = { "dynamic-card" },
+                    ) { card(it) }
 
-                if (shown.items.isNotEmpty()) {
-                    item(key = "footer", span = StaggeredGridItemSpan.FullLine) {
-                        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                            if (state.isLoadingMore) {
-                                LoadingState()
-                            } else {
-                                Text(
-                                    text = "没有更多了",
-                                    color = COUITheme.colorScheme.onSurfaceSecondary,
-                                    fontSize = 12.sp,
-                                    modifier = Modifier.padding(vertical = 16.dp),
-                                )
+                    if (shown.items.isNotEmpty()) {
+                        item(key = "footer", span = StaggeredGridItemSpan.FullLine) {
+                            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                                if (state.isLoadingMore) {
+                                    LoadingState(verticalPadding = 16.dp, compact = true)
+                                } else {
+                                    Text(
+                                        text = "没有更多了",
+                                        color = COUITheme.colorScheme.onSurfaceSecondary,
+                                        fontSize = 12.sp,
+                                        modifier = Modifier.padding(vertical = 16.dp),
+                                    )
+                                }
                             }
                         }
                     }

@@ -13,7 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -40,12 +40,14 @@ import io.github.suqi8.coui.kmp.basic.Text
 import io.github.suqi8.coui.kmp.theme.COUITheme
 
 /** 正文/动态详情页下方直接衔接的评论区条目（与原内容共用同一个 LazyColumn）。 */
+private val InlineCommentSkeletonSpecs = CommentTabSkeletonSpecs.take(4)
+
 internal fun LazyListScope.inlineCommentSectionItems(
     commentCountHint: Long,
     hasCommentArea: Boolean,
     commentViewModel: CommentViewModel?,
     commentState: CommentUiState?,
-    enterSettled: Boolean,
+    revealState: InlineCommentRevealState,
     renderedComments: List<Comment>,
     commentAlpha: () -> Float,
     container: AppContainer,
@@ -83,34 +85,56 @@ internal fun LazyListScope.inlineCommentSectionItems(
         }
     }
 
+    val shimmerProgress = revealState.shimmerProgress
+    val shimmerColors = revealState.shimmerColors
     when {
-        commentViewModel == null || commentState == null || !enterSettled ||
-            (commentState.isLoading && renderedComments.isEmpty()) ->
+        revealState.showSkeleton -> if (shimmerProgress != null && shimmerColors != null) {
             items(
-                count = 4,
+                count = InlineCommentSkeletonSpecs.size,
                 key = { "comment-skeleton-$it" },
                 contentType = { "comment-skeleton" },
             ) { index ->
-                InlineCommentSkeletonCard(wideBody = index % 2 == 0)
+                CommentSkeletonCard(
+                    spec = InlineCommentSkeletonSpecs[index],
+                    shimmerProgress = shimmerProgress,
+                    shimmerColors = shimmerColors,
+                )
             }
+        }
 
         renderedComments.isEmpty() -> item(key = "comment-empty") {
-            if (commentState.error != null) {
-                ErrorState(
-                    commentState.error.orEmpty(),
-                    onRetry = commentViewModel::refresh,
-                )
-            } else {
-                EmptyState("还没有评论")
+            Box(Modifier.fillMaxWidth()) {
+                if (revealState.crossfading && shimmerProgress != null && shimmerColors != null) {
+                    CommentSkeletonFadeOutStack(
+                        specs = InlineCommentSkeletonSpecs,
+                        shimmerProgress = shimmerProgress,
+                        shimmerColors = shimmerColors,
+                        alphaProvider = { 1f - revealState.revealAlpha.value },
+                    )
+                }
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .graphicsLayer { alpha = revealState.revealAlpha.value.coerceIn(0f, 1f) },
+                ) {
+                    if (commentState?.error != null) {
+                        ErrorState(
+                            commentState.error.orEmpty(),
+                            onRetry = { commentViewModel?.refresh() },
+                        )
+                    } else {
+                        EmptyState("还没有评论")
+                    }
+                }
             }
         }
 
         else -> {
-            items(
+            itemsIndexed(
                 items = renderedComments,
-                key = { it.id },
-                contentType = { "inline-comment" },
-            ) { comment ->
+                key = { _, comment -> comment.id },
+                contentType = { _, _ -> "inline-comment" },
+            ) { index, comment ->
                 CompositionLocalProvider(LocalImageOriginRowKey provides comment.id) {
                     Card(
                         modifier = Modifier
@@ -120,41 +144,63 @@ internal fun LazyListScope.inlineCommentSectionItems(
                         insideMargin = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
                         onClick = { replyThread.open(comment) },
                     ) {
-                        BiliCommentItem(
-                            comment = comment,
-                            onLike = {
-                                if (!container.session.isLoggedIn()) {
-                                    commentViewModel.showMessage("请先登录")
-                                } else {
-                                    commentViewModel.toggleLike(comment)
-                                }
-                            },
-                            onDislike = {
-                                if (!container.session.isLoggedIn()) {
-                                    commentViewModel.showMessage("请先登录")
-                                } else {
-                                    commentViewModel.toggleDislike(comment)
-                                }
-                            },
-                            onReply = {
-                                if (!container.session.isLoggedIn()) {
-                                    commentViewModel.showMessage("请先登录")
-                                } else {
-                                    onReply(comment)
-                                }
-                            },
-                            onOpenReplies = { replyThread.open(it) },
-                            onOpenUser = { mid -> nav.push(Route.Space(mid)) },
-                            onOpenImage = onOpenImage,
-                            currentMid = currentMid,
-                            onDelete = { commentViewModel.deleteComment(comment) },
-                            onClick = { replyThread.open(comment) },
-                        )
+                        CommentRevealCrossfadeContainer(
+                            crossfading = revealState.crossfading,
+                            revealAlpha = { revealState.revealAlpha.value },
+                            skeletonSpec = InlineCommentSkeletonSpecs.getOrNull(index),
+                            shimmerProgress = shimmerProgress,
+                            shimmerColors = shimmerColors,
+                        ) {
+                            BiliCommentItem(
+                                comment = comment,
+                                onLike = {
+                                    if (!container.session.isLoggedIn()) {
+                                        commentViewModel?.showMessage("请先登录")
+                                    } else {
+                                        commentViewModel?.toggleLike(comment)
+                                    }
+                                },
+                                onDislike = {
+                                    if (!container.session.isLoggedIn()) {
+                                        commentViewModel?.showMessage("请先登录")
+                                    } else {
+                                        commentViewModel?.toggleDislike(comment)
+                                    }
+                                },
+                                onReply = {
+                                    if (!container.session.isLoggedIn()) {
+                                        commentViewModel?.showMessage("请先登录")
+                                    } else {
+                                        onReply(comment)
+                                    }
+                                },
+                                onOpenReplies = { replyThread.open(it) },
+                                onOpenUser = { mid -> nav.push(Route.Space(mid)) },
+                                onOpenImage = onOpenImage,
+                                currentMid = currentMid,
+                                onDelete = { commentViewModel?.deleteComment(comment) },
+                                onClick = { replyThread.open(comment) },
+                            )
+                        }
                     }
                 }
             }
+            if (revealState.crossfading &&
+                shimmerProgress != null &&
+                shimmerColors != null &&
+                renderedComments.size < InlineCommentSkeletonSpecs.size
+            ) {
+                item(key = "comment-skeleton-tail-fade") {
+                    CommentSkeletonFadeOutStack(
+                        specs = InlineCommentSkeletonSpecs.drop(renderedComments.size),
+                        shimmerProgress = shimmerProgress,
+                        shimmerColors = shimmerColors,
+                        alphaProvider = { 1f - revealState.revealAlpha.value },
+                    )
+                }
+            }
             when {
-                commentState.isLoadingMore -> item(key = "comment-more") {
+                commentState?.isLoadingMore == true -> item(key = "comment-more") {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -168,7 +214,7 @@ internal fun LazyListScope.inlineCommentSectionItems(
                     }
                 }
 
-                commentState.isEnd -> item(key = "comment-end") {
+                commentState?.isEnd == true -> item(key = "comment-end") {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -182,56 +228,6 @@ internal fun LazyListScope.inlineCommentSectionItems(
                             color = COUITheme.colorScheme.onSurfaceSecondary,
                         )
                     }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun InlineCommentSkeletonCard(wideBody: Boolean) {
-    val blockColor = COUITheme.colorScheme.surfaceContainerHigh
-    val subtleColor = COUITheme.colorScheme.surfaceContainer
-    val barShape = RoundedCornerShape(6.dp)
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 10.dp),
-        insideMargin = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(34.dp)
-                    .clip(CircleShape)
-                    .background(blockColor),
-            )
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Box(Modifier.width(92.dp).height(13.dp).clip(barShape).background(blockColor))
-                    Box(Modifier.width(42.dp).height(11.dp).clip(barShape).background(subtleColor))
-                }
-                Box(Modifier.fillMaxWidth(0.94f).height(13.dp).clip(barShape).background(blockColor))
-                Box(
-                    Modifier
-                        .fillMaxWidth(if (wideBody) 0.72f else 0.56f)
-                        .height(13.dp)
-                        .clip(barShape)
-                        .background(blockColor),
-                )
-                Spacer(Modifier.height(2.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-                    Box(Modifier.width(36.dp).height(10.dp).clip(barShape).background(subtleColor))
-                    Box(Modifier.width(36.dp).height(10.dp).clip(barShape).background(subtleColor))
                 }
             }
         }
