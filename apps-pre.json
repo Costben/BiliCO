@@ -14,6 +14,15 @@
       "screenshotURLs": [],
       "versions": [
         {
+          "version": "0.4.13-pre",
+          "buildVersion": "151",
+          "date": "2026-12-11T04:08:14Z",
+          "localizedDescription": "- 改为 iOS 全屏默认使用系统真横屏并支持平滑转场动画与详情外退回弹，同时在播放器设置中提供原地旋转切换项 (b395e15)\n- 新增可选播放器加载动画、全站列表骨架屏与推荐卡片连续展开缩回动画 (930367e)\n- 修复单栏推荐切换动态时骨架屏阶段标签栏上闪回落，并统一单行推荐与动态顶栏模糊效果 (da24211, dd30211)\n- 适配 Android 与 iOS 深色及色调模式应用图标，并新增 SideStore / AltStore 官方软件源支持 (91d8a10, c2a0afe)",
+          "downloadURL": "https://github.com/Costben/BiliCO/releases/download/v0.4.13-pre/BiliCO-ios-unsigned.ipa",
+          "size": 27071566,
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "0.4.12-pre",
           "buildVersion": "150",
           "date": "2026-12-10T06:36:23Z",
@@ -104,12 +113,12 @@
           "minOSVersion": "17.0"
         }
       ],
-      "version": "0.4.12-pre",
-      "buildVersion": "150",
-      "versionDate": "2026-12-10T06:36:23Z",
-      "versionDescription": "- 支持在 Android 浏览器中打开 B 站专栏、图文、动态、番剧、直播、UP 主主页及 b23 短链时直接选择 BiliCO 唤起阅读或播放 (756ea71)\n- 重构专栏阅读页排版，支持长按选择并复制正文，并将规整卡片排版的评论区直接衔接在正文下方同一滚动列表中 (dc6cfc4)\n- 优化 iOS 视频退场、最小化融合球与页面切换快照流畅度，减少退场首帧卡顿 (2353280)",
-      "downloadURL": "https://github.com/Costben/BiliCO/releases/download/v0.4.12-pre/BiliCO-ios-unsigned.ipa",
-      "size": 26759617
+      "version": "0.4.13-pre",
+      "buildVersion": "151",
+      "versionDate": "2026-12-11T04:08:14Z",
+      "versionDescription": "- 改为 iOS 全屏默认使用系统真横屏并支持平滑转场动画与详情外退回弹，同时在播放器设置中提供原地旋转切换项 (b395e15)\n- 新增可选播放器加载动画、全站列表骨架屏与推荐卡片连续展开缩回动画 (930367e)\n- 修复单栏推荐切换动态时骨架屏阶段标签栏上闪回落，并统一单行推荐与动态顶栏模糊效果 (da24211, dd30211)\n- 适配 Android 与 iOS 深色及色调模式应用图标，并新增 SideStore / AltStore 官方软件源支持 (91d8a10, c2a0afe)",
+      "downloadURL": "https://github.com/Costben/BiliCO/releases/download/v0.4.13-pre/BiliCO-ios-unsigned.ipa",
+      "size": 27071566
     }
   ],
   "news": []
