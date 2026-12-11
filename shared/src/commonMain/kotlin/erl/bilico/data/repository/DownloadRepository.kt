@@ -55,12 +55,22 @@ class DownloadRepository(
     private var workerJob: Job? = null
     private val taskJobs = SynchronizedMap<String, Job>()
 
+    @Volatile
+    private var initialized = false
+
     init {
-        val loaded = storage.loadIndex()
-        _tasks.value = loaded
-        _totalCachedBytes.value = storage.totalUsedBytes()
         danmakuRepository.localSegmentLoader = ::loadLocalDanmakuBytes
         subtitleRepository.localInfoLoader = ::loadLocalPlayerInfo
+        scope.launch(ioDispatcher) {
+            stateLock.withLock { ensureInitializedLocked() }
+            _totalCachedBytes.value = storage.totalUsedBytes()
+        }
+    }
+
+    private fun ensureInitializedLocked() {
+        if (initialized) return
+        initialized = true
+        _tasks.value = storage.loadIndex()
     }
 
     // ---------- 入队与控制 ----------
@@ -85,6 +95,7 @@ class DownloadRepository(
         val now = currentTimeMillis()
         var added = 0
         stateLock.withLock {
+            ensureInitializedLocked()
             val current = _tasks.value.toMutableList()
             targetParts.forEachIndexed { idx, part ->
                 if (part.cid <= 0L) return@forEachIndexed
@@ -137,6 +148,7 @@ class DownloadRepository(
         val now = currentTimeMillis()
         var added = 0
         stateLock.withLock {
+            ensureInitializedLocked()
             val current = _tasks.value.toMutableList()
             episodes.forEachIndexed { idx, ep ->
                 if (ep.cid <= 0L) return@forEachIndexed
@@ -182,6 +194,7 @@ class DownloadRepository(
     fun pause(taskId: String) {
         taskJobs.remove(taskId)?.cancel()
         stateLock.withLock {
+            ensureInitializedLocked()
             updateTaskLocked(taskId) { task ->
                 if (task.status == DownloadStatus.QUEUED || task.status == DownloadStatus.DOWNLOADING) {
                     task.copy(status = DownloadStatus.PAUSED, speedBytesPerSec = 0L)
@@ -195,6 +208,7 @@ class DownloadRepository(
     fun resume(taskId: String) {
         var resumed = false
         stateLock.withLock {
+            ensureInitializedLocked()
             updateTaskLocked(taskId) { task ->
                 if (task.status == DownloadStatus.PAUSED || task.status == DownloadStatus.FAILED) {
                     resumed = true
@@ -215,6 +229,7 @@ class DownloadRepository(
         taskJobs.toMap().values.forEach { it.cancel() }
         taskJobs.clear()
         stateLock.withLock {
+            ensureInitializedLocked()
             val updated = _tasks.value.map { task ->
                 if (task.isActive) {
                     task.copy(status = DownloadStatus.PAUSED, speedBytesPerSec = 0L)
@@ -229,6 +244,7 @@ class DownloadRepository(
     fun resumeAll() {
         var anyResumed = false
         stateLock.withLock {
+            ensureInitializedLocked()
             val updated = _tasks.value.map { task ->
                 if (task.status == DownloadStatus.PAUSED || task.status == DownloadStatus.FAILED) {
                     anyResumed = true
@@ -247,6 +263,7 @@ class DownloadRepository(
         val targets = taskIds.toSet()
         targets.forEach { taskJobs.remove(it)?.cancel() }
         stateLock.withLock {
+            ensureInitializedLocked()
             val remaining = _tasks.value.filterNot { it.id in targets }
             commitTasksLocked(remaining)
         }
@@ -539,6 +556,7 @@ class DownloadRepository(
         speedBytesPerSec: Long,
     ) {
         stateLock.withLock {
+            ensureInitializedLocked()
             val current = _tasks.value.toMutableList()
             val index = current.indexOfFirst { it.id == taskId }
             if (index < 0) return@withLock

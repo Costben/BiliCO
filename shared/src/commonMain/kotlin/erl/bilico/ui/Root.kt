@@ -73,6 +73,12 @@ import erl.bilico.platform.showToast
 import erl.bilico.platform.useEdgeSwipeBackOverlay
 import erl.bilico.player.LocalInPipMode
 import erl.bilico.player.PlaybackBridge
+import erl.bilico.player.buildConfiguredBiliPlayer
+import erl.bilico.player.platformSupportsMediaPrewarm
+import erl.bilico.player.prewarmMediaSubsystem
+import erl.bilico.player.prewarmPlaybackPlayer
+import erl.bilico.player.releaseStandbyPlaybackPlayers
+import erl.bilico.platform.ioDispatcher
 import erl.bilico.ui.components.LocalOpenBvid
 import erl.bilico.ui.components.LocalOpenTopic
 import erl.bilico.ui.components.LocalOpenUrl
@@ -90,6 +96,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import okio.Path.Companion.toPath
 
 private val BareBvid = Regex("BV[0-9A-Za-z]{10}")
@@ -419,8 +426,17 @@ fun BiliCoRoot(
 
             val gpuWarmup = rememberLayerPipelineWarmup(nav)
             LaunchedEffect(container) {
-                kotlinx.coroutines.delay(500L)
+                delay(500L)
                 erl.bilico.feature.message.MessageCache.preloadAsync(container.appContext)
+                if (platformSupportsMediaPrewarm) {
+                    withContext(ioDispatcher) { prewarmMediaSubsystem(context) }
+                    if (nav.stack.size == 1) {
+                        prewarmPlaybackPlayer("video") { buildConfiguredBiliPlayer(context) }
+                    }
+                }
+            }
+            DisposableEffect(Unit) {
+                onDispose { releaseStandbyPlaybackPlayers() }
             }
             val cornerPx = with(density) { screenCorner.toPx() }
             val warmupExitLayer = rememberGraphicsLayer()

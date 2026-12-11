@@ -121,7 +121,6 @@ fun Modifier.expandOrigin(origin: ExpandOrigin): Modifier {
             if (origin.recording) {
                 val key = origin.refreshKey
                 val rasterizeCard = platformUseRasterizedExitSnapshot || !platformUsesOffscreenExpandCompositing
-                origin.layer.setOffscreenCaching(!rasterizeCard)
                 if (capturedRefreshKey[0] != key) {
                     origin.layer.record { this@drawWithContent.drawContent() }
                     origin.rasterBitmap = if (rasterizeCard) {
@@ -129,8 +128,11 @@ fun Modifier.expandOrigin(origin: ExpandOrigin): Modifier {
                     } else {
                         null
                     }
+                    origin.layer.setOffscreenCaching(origin.rasterBitmap == null)
                     origin.rasterKey = key
                     capturedRefreshKey[0] = key
+                } else {
+                    origin.layer.setOffscreenCaching(origin.rasterBitmap == null)
                 }
                 if (!hidden) {
                     val bmp = origin.rasterBitmap

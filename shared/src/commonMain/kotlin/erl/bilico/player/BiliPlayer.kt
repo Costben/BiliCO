@@ -71,6 +71,7 @@ expect class BiliPlayer(context: PlatformContext) {
     )
 
     fun prepareForMediaSwitch()
+    fun prepareForPoolReuse()
     fun clearMediaItems()
     fun stop()
     fun play()
@@ -82,6 +83,10 @@ expect class BiliPlayer(context: PlatformContext) {
     fun captureCurrentFrame(): ImageBitmap?
     fun release()
 }
+
+internal expect val platformSupportsMediaPrewarm: Boolean
+
+internal expect fun prewarmMediaSubsystem(context: PlatformContext)
 
 @Composable
 expect fun BiliPlayerSurface(

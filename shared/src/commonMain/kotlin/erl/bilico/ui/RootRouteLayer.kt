@@ -74,7 +74,6 @@ import io.github.suqi8.coui.kmp.squircle.SquircleShape
 import io.github.suqi8.coui.kmp.utils.CardExpandBackdropStyle
 import io.github.suqi8.coui.kmp.utils.CardExpandTransitionDefaults
 import io.github.suqi8.coui.kmp.utils.PredictiveBackMotionDefaults
-import io.github.suqi8.coui.kmp.utils.cardExpandBackdrop
 import io.github.suqi8.coui.kmp.utils.predictiveBackBackgroundScrim
 
 @Composable
@@ -199,20 +198,12 @@ internal fun RouteLayer(
         }
         .then(
             if (BlurEffectsEnabled && backdropStyle != PredictiveBackBackdropStyle.DIM) {
-                if (platformUsesOffscreenExpandCompositing) {
-                    Modifier.cardExpandBackdrop(
-                        active = { routeBackdropActive && routeBackdropBlur },
-                        progress = { if (routeBackdropActive && routeBackdropBlur) routeBackdropProgress() else 0f },
-                        style = routeBackdropStyle,
-                    )
-                } else {
-                    Modifier.fastTransitionBackdrop(
-                        active = { routeBackdropActive && routeBackdropBlur },
-                        progress = { if (routeBackdropActive && routeBackdropBlur) routeBackdropProgress() else 0f },
-                        style = routeBackdropStyle,
-                        freezeKey = slideDriver?.belowFrozen == true,
-                    )
-                }
+                Modifier.fastTransitionBackdrop(
+                    active = { routeBackdropActive && routeBackdropBlur },
+                    progress = { if (routeBackdropActive && routeBackdropBlur) routeBackdropProgress() else 0f },
+                    style = routeBackdropStyle,
+                    freezeKey = slideDriver?.belowFrozen == true,
+                )
             } else {
                 Modifier
             },
@@ -418,7 +409,7 @@ private fun Modifier.fastTransitionBackdrop(
     val maxBlurRadiusPx = with(density) { style.maxBlurRadius.toPx() }
     val useBlur = style.blurEnabled && maxBlurRadiusPx > 0f
     val blurLayer = rememberGraphicsLayer()
-    val fixedDownscale = 0.15f
+    val fixedDownscale = if (platformUsesOffscreenExpandCompositing) 0.2f else 0.15f
     val fixedEffect = remember(maxBlurRadiusPx, useBlur) {
         if (useBlur) {
             val r = (maxBlurRadiusPx * fixedDownscale).coerceAtLeast(1f)
@@ -434,7 +425,10 @@ private fun Modifier.fastTransitionBackdrop(
             if (captureState.captured) {
                 captureState.captured = false
                 captureState.rasterBitmap = null
-                if (!blurLayer.isReleased) blurLayer.renderEffect = null
+                if (!blurLayer.isReleased) {
+                    blurLayer.setOffscreenCaching(false)
+                    blurLayer.renderEffect = null
+                }
             }
             drawContent()
             return@drawWithContent
@@ -465,13 +459,18 @@ private fun Modifier.fastTransitionBackdrop(
                 val sy = scaledH / size.height
                 blurLayer.setRectOutline(Offset.Zero, Size(scaledW.toFloat(), scaledH.toFloat()))
                 blurLayer.clip = true
+                blurLayer.setOffscreenCaching(platformUsesOffscreenExpandCompositing)
                 blurLayer.renderEffect = fixedEffect
                 blurLayer.record(size = IntSize(scaledW, scaledH)) {
                     withTransform({ scale(scaleX = sx, scaleY = sy, pivot = Offset.Zero) }) {
                         this@drawWithContent.drawContent()
                     }
                 }
-                captureState.rasterBitmap = rasterizeLayerToImageBitmap(blurLayer, scale = 1f)
+                captureState.rasterBitmap = if (platformUsesOffscreenExpandCompositing) {
+                    null
+                } else {
+                    rasterizeLayerToImageBitmap(blurLayer, scale = 1f)
+                }
                 captureState.captured = true
                 captureState.width = scaledW
                 captureState.height = scaledH

@@ -52,7 +52,7 @@ import erl.bilico.player.PlaybackBridge
 import erl.bilico.player.PlayerStates
 import erl.bilico.player.buildConfiguredBiliPlayer
 import erl.bilico.player.hasPlayIntent
-import erl.bilico.player.releasePlaybackPlayer
+import erl.bilico.player.parkPlaybackPlayer
 import erl.bilico.player.rememberPlaybackPlayer
 import erl.bilico.ui.LocalNavEntry
 import erl.bilico.ui.LocalRouteIsTop
@@ -107,11 +107,11 @@ fun VideoScreen(
     LaunchedEffect(stageReady) {
         if (stageReady) {
             if (!playerReady) {
-                withFrameNanos { }
+                repeat(2) { withFrameNanos { } }
                 playerReady = true
             }
             if (!blurSettled) {
-                withFrameNanos { }
+                repeat(2) { withFrameNanos { } }
                 blurSettled = true
             }
         } else {
@@ -125,7 +125,7 @@ fun VideoScreen(
             adjacentReady = false
             return@LaunchedEffect
         }
-        delay(320L)
+        delay(1200L)
         if (routeTransition == null || (!routeTransition.exiting() && routeTransition.progress() >= 0.999f)) {
             adjacentReady = true
         }
@@ -200,7 +200,7 @@ fun VideoScreen(
             val hasOtherVideo = nav.stack.any { it !== playbackEntry && it.route is Route.Video } ||
                 (nav.minimizedEntry != null && nav.minimizedEntry !== playbackEntry && nav.minimizedEntry?.route is Route.Video)
             if (!hasOtherVideo) {
-                releasePlaybackPlayer("video")
+                parkPlaybackPlayer("video")
             }
         }
         onDispose { }

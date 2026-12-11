@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
@@ -29,6 +30,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
 import erl.bilico.ui.LocalRouteIsTop
+import erl.bilico.ui.LocalRouteTransition
 import io.github.suqi8.coui.kmp.theme.COUITheme
 
 private const val SKELETON_SHIMMER_DURATION_MS = 1250
@@ -36,7 +38,13 @@ private const val SKELETON_REVEAL_DURATION_MS = 220
 
 @Composable
 internal fun rememberSkeletonShimmerProgress(): State<Float> {
-    val active = LocalRouteIsTop.current && LocalPageVisible.current
+    val routeTransition = LocalRouteTransition.current
+    val routeSettled by remember(routeTransition) {
+        derivedStateOf {
+            routeTransition == null || (!routeTransition.exiting() && routeTransition.progress() >= 0.999f)
+        }
+    }
+    val active = LocalRouteIsTop.current && LocalPageVisible.current && routeSettled
     if (!active) {
         return remember { mutableFloatStateOf(0f) }
     }

@@ -3,6 +3,7 @@ package erl.bilico.player
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color as AndroidColor
+import android.media.MediaCodecList
 import android.net.Uri
 import android.os.Build
 import android.view.Gravity
@@ -275,6 +276,26 @@ actual class BiliPlayer actual constructor(context: PlatformContext) {
         awaitingFreshMedia = true
         attachedTextureView?.let { exoPlayer.clearVideoTextureView(it) }
         clearFallbackFrame()
+    }
+
+    actual fun prepareForPoolReuse() {
+        awaitingFreshMedia = false
+        isLiveMedia = false
+        mediaGeneration++
+        activeMediaGeneration = -1L
+        attachedTextureView?.let { exoPlayer.clearVideoTextureView(it) }
+        clearFallbackFrame()
+        attachedTextureView = null
+        attachedAspectLayout = null
+        attachedFallbackView = null
+        attachedBlackCoverView = null
+        _videoSize = VideoDimensions()
+        pixelWidthHeightRatio = 1f
+        exoPlayer.playWhenReady = false
+        exoPlayer.stop()
+        exoPlayer.clearMediaItems()
+        exoPlayer.volume = 1f
+        exoPlayer.setPlaybackSpeed(1f)
     }
 
     actual fun clearMediaItems() {
@@ -636,4 +657,17 @@ actual fun BiliPlayerSurface(
         },
         modifier = modifier,
     )
+}
+
+internal actual val platformSupportsMediaPrewarm: Boolean = true
+
+@OptIn(UnstableApi::class)
+internal actual fun prewarmMediaSubsystem(context: PlatformContext) {
+    runCatching {
+        MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos
+        sharedMediaOkHttpClient.connectionPool
+        ExoPlayer.Builder::class.java
+        DefaultLoadControl::class.java
+        ProgressiveMediaSource::class.java
+    }
 }

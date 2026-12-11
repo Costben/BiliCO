@@ -383,6 +383,15 @@ actual class BiliPlayer actual constructor(context: PlatformContext) {
         suppressSurfaceUntilMediaReset = true
     }
 
+    actual fun prepareForPoolReuse() {
+        stop()
+        clearMediaItems()
+        desiredPlayWhenReady = false
+        desiredSpeed = 1f
+        desiredVolume = 1f
+        avPlayer.volume = 1f
+    }
+
     actual fun clearMediaItems() {
         suppressSurfaceUntilMediaReset = true
         desiredPlayWhenReady = false
@@ -610,3 +619,7 @@ actual class BiliPlayer actual constructor(context: PlatformContext) {
 
     private fun notifyError(msg: String) { logWarn(TAG, "error msg=$msg"); listeners.toList().forEach { it.onPlayerError(msg) } }
 }
+
+internal actual val platformSupportsMediaPrewarm: Boolean = false
+
+internal actual fun prewarmMediaSubsystem(context: PlatformContext) = Unit

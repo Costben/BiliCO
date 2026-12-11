@@ -25,8 +25,10 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
@@ -88,6 +90,10 @@ internal data class ExpandShape(
         val radius = radiusPx.coerceAtLeast(0f)
         if (width <= 0f || height <= 0f) return Outline.Rectangle(Rect.Zero)
         if (radius <= 0.5f) return Outline.Rectangle(Rect(0f, 0f, width, height))
+        if (platformUsesOffscreenExpandCompositing) {
+            val r = minOf(radius, minOf(width, height) * 0.5f)
+            return Outline.Rounded(RoundRect(0f, 0f, width, height, CornerRadius(r, r)))
+        }
         val path = Path().apply {
             addSquircleRect(
                 width = width,
@@ -306,10 +312,8 @@ internal fun ExpandLayer(
                 Modifier
                     .fillMaxSize()
                     .graphicsLayer {
-                        val needsOffscreenCrossfade = entry.expand && origin != null && bounds != null && (
-                            (!exiting && enterContentAlpha() < 0.999f) ||
-                                (exiting && entry.minimizingToOrb)
-                            )
+                        val needsOffscreenCrossfade = entry.expand && origin != null && bounds != null &&
+                            exiting && entry.minimizingToOrb
                         compositingStrategy = if (needsOffscreenCrossfade && !entry.hasSurfaceView) {
                             CompositingStrategy.Offscreen
                         } else {

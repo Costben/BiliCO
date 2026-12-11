@@ -278,30 +278,62 @@ fun rememberPlaybackPlayer(key: Any, factory: () -> BiliPlayer): BiliPlayer {
     return remember(holder, registryKey) { holder.obtain() }
 }
 
+fun prewarmPlaybackPlayer(key: Any, factory: () -> BiliPlayer) {
+    val registryKey = key.toString()
+    if (playerRegistry.containsKey(registryKey) || standbyPlayers.containsKey(registryKey)) return
+    standbyPlayers[registryKey] = factory()
+}
+
+fun parkPlaybackPlayer(key: Any) {
+    playerRegistry[key.toString()]?.park()
+}
+
 fun releasePlaybackPlayer(key: Any) {
-    playerRegistry.remove(key.toString())?.release()
+    val registryKey = key.toString()
+    standbyPlayers.remove(registryKey)?.release()
+    playerRegistry.remove(registryKey)?.release()
+}
+
+fun releaseStandbyPlaybackPlayers() {
+    val items = standbyPlayers.values.toList()
+    standbyPlayers.clear()
+    items.forEach { it.release() }
 }
 
 private val playerRegistry = HashMap<String, PlaybackPlayerHolder>()
+private val standbyPlayers = HashMap<String, BiliPlayer>()
 
 private class PlaybackPlayerHolder(
     private val registryKey: String,
     private val factory: () -> BiliPlayer,
 ) : ViewModel() {
-    private var active: BiliPlayer = factory()
+    private var active: BiliPlayer = standbyPlayers.remove(registryKey) ?: factory()
     private var released = false
+    private var parked = false
 
     fun obtain(): BiliPlayer {
         if (released) {
             released = false
-            active = factory()
+            parked = false
+            active = standbyPlayers.remove(registryKey) ?: factory()
+        } else if (parked) {
+            parked = false
         }
         return active
+    }
+
+    fun park() {
+        if (released || parked) return
+        parked = true
+        PlaybackBridge.detach(active)
+        PlaybackBridge.forgetRouteOwner(active)
+        active.prepareForPoolReuse()
     }
 
     fun release() {
         if (released) return
         released = true
+        parked = false
         PlaybackBridge.detach(active)
         PlaybackBridge.forgetRouteOwner(active)
         active.release()
@@ -309,6 +341,7 @@ private class PlaybackPlayerHolder(
 
     override fun onCleared() {
         release()
+        standbyPlayers.remove(registryKey)?.release()
         playerRegistry.remove(registryKey)
     }
 }

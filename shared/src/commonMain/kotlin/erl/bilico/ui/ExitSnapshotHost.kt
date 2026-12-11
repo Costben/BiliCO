@@ -104,7 +104,7 @@ internal fun ExitSnapshotHost(
                                     alpha = a,
                                 )
                             } else {
-                                exitLayer.setOffscreenCaching(false)
+                                exitLayer.setOffscreenCaching(true)
                                 exitLayer.alpha = a
                                 drawLayer(exitLayer)
                             }

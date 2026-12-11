@@ -34,27 +34,33 @@ actual class DlnaCastController actual constructor(
     actual val isSupported: Boolean = true
     private val appContext = context.androidContext.applicationContext
 
-    private val dlnaHttp = OkHttpClient.Builder()
-        .connectTimeout(5, TimeUnit.SECONDS)
-        .readTimeout(10, TimeUnit.SECONDS)
-        .writeTimeout(10, TimeUnit.SECONDS)
-        .followRedirects(true)
-        .build()
+    private val dlnaHttp by lazy {
+        OkHttpClient.Builder()
+            .connectTimeout(5, TimeUnit.SECONDS)
+            .readTimeout(10, TimeUnit.SECONDS)
+            .writeTimeout(10, TimeUnit.SECONDS)
+            .followRedirects(true)
+            .build()
+    }
 
-    private val mediaHttp = OkHttpClient.Builder()
-        .connectTimeout(10, TimeUnit.SECONDS)
-        .readTimeout(30, TimeUnit.SECONDS)
-        .writeTimeout(15, TimeUnit.SECONDS)
-        .followRedirects(true)
-        .followSslRedirects(true)
-        .build()
+    private val mediaHttp by lazy {
+        OkHttpClient.Builder()
+            .connectTimeout(10, TimeUnit.SECONDS)
+            .readTimeout(30, TimeUnit.SECONDS)
+            .writeTimeout(15, TimeUnit.SECONDS)
+            .followRedirects(true)
+            .followSslRedirects(true)
+            .build()
+    }
 
-    private val discovery = DlnaDiscovery(appContext, dlnaHttp)
-    private val soap = DlnaSoapClient(
-        http = dlnaHttp,
-        socketFactoryProvider = { DlnaDiscovery.findLanNetwork(appContext)?.socketFactory },
-    )
-    private val proxy = CastProxyServer(mediaHttp)
+    private val discovery by lazy { DlnaDiscovery(appContext, dlnaHttp) }
+    private val soap by lazy {
+        DlnaSoapClient(
+            http = dlnaHttp,
+            socketFactoryProvider = { DlnaDiscovery.findLanNetwork(appContext)?.socketFactory },
+        )
+    }
+    private val proxy by lazy { CastProxyServer(mediaHttp) }
 
     private val _state = MutableStateFlow(CastUiState())
     actual val state: StateFlow<CastUiState> = _state.asStateFlow()

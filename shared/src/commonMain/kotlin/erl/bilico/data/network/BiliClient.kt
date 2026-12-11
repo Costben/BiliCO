@@ -110,29 +110,33 @@ class BiliClient(
         install(biliCookieAndHeaderPlugin)
     }
 
-    val redirectHttp: HttpClient = HttpClient {
-        followRedirects = true
-        install(HttpTimeout) {
-            connectTimeoutMillis = 10_000
-            requestTimeoutMillis = 15_000
+    val redirectHttp: HttpClient by lazy {
+        HttpClient {
+            followRedirects = true
+            install(HttpTimeout) {
+                connectTimeoutMillis = 10_000
+                requestTimeoutMillis = 15_000
+            }
+            install(biliCookieAndHeaderPlugin)
         }
-        install(biliCookieAndHeaderPlugin)
     }
 
-    private val passportHttp: HttpClient = HttpClient {
-        followRedirects = false
-        install(ContentNegotiation) { json(biliJson) }
-        install(HttpTimeout) {
-            connectTimeoutMillis = 10_000
-            requestTimeoutMillis = 20_000
+    private val passportHttp: HttpClient by lazy {
+        HttpClient {
+            followRedirects = false
+            install(ContentNegotiation) { json(biliJson) }
+            install(HttpTimeout) {
+                connectTimeoutMillis = 10_000
+                requestTimeoutMillis = 20_000
+            }
+            install(biliCookieAndHeaderPlugin)
+            install(passportAllowlistPlugin)
         }
-        install(biliCookieAndHeaderPlugin)
-        install(passportAllowlistPlugin)
     }
 
     val api: BiliApi = BiliApiImpl(http)
 
-    val passportApi: PassportApi = PassportApiImpl(passportHttp)
+    val passportApi: PassportApi by lazy { PassportApiImpl(passportHttp) }
 
     val wbi = WbiKeyManager(context, api = { api })
     val buvid = BuvidManager(cookies = cookieStore, api = { api })
