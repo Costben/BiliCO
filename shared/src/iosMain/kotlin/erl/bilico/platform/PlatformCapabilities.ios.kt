@@ -7,6 +7,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import erl.bilico.player.IosFullscreenTransitionBridge
 import platform.UIKit.UIDevice
 import platform.UIKit.UIUserInterfaceIdiomPad
 
@@ -17,6 +18,10 @@ actual val platformNeedsSurfaceViewGuard: Boolean = false
 actual val platformUsesOffscreenExpandCompositing: Boolean = false
 
 actual val platformSupportsInPlaceFullscreenOption: Boolean = true
+
+actual fun syncPlatformIosFullscreenSmoothTransition(enabled: Boolean) {
+    IosFullscreenTransitionBridge.useCustomTransition = enabled
+}
 
 actual val platformUseRasterizedExitSnapshot: Boolean = false
 

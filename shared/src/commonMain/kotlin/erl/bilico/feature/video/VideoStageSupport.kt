@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import erl.bilico.data.settings.IosFullscreenMode
 import erl.bilico.di.LocalAppContainer
 import erl.bilico.platform.PlatformContext
 import erl.bilico.platform.PlatformOrientation
@@ -53,6 +54,7 @@ import erl.bilico.platform.platformRotatesFullscreenInPlace
 import erl.bilico.platform.platformSupportsInPlaceFullscreenOption
 import erl.bilico.platform.predictUnspecifiedExitBehavior
 import erl.bilico.platform.setScreenOrientation
+import erl.bilico.platform.syncPlatformIosFullscreenSmoothTransition
 import erl.bilico.platform.useEdgeSwipeBackOverlay
 import erl.bilico.platform.useNativeFullscreenRotation
 import erl.bilico.player.BiliPlayer
@@ -186,12 +188,23 @@ internal fun rememberFullscreenRotationPolicy(): FullscreenRotationPolicy {
             nativeRotation = useNativeFullscreenRotation,
         )
     }
-    val iosInPlace = LocalAppContainer.current?.settings?.iosInPlaceFullscreen
-        ?.collectAsStateWithLifecycle()?.value ?: false
-    return FullscreenRotationPolicy(
-        rotateInPlace = iosInPlace,
-        nativeRotation = !iosInPlace,
-    )
+    val mode = LocalAppContainer.current?.settings?.iosFullscreenMode
+        ?.collectAsStateWithLifecycle()?.value ?: IosFullscreenMode.SMOOTH_SYSTEM
+    LaunchedEffect(mode) {
+        syncPlatformIosFullscreenSmoothTransition(mode == IosFullscreenMode.SMOOTH_SYSTEM)
+    }
+    return when (mode) {
+        IosFullscreenMode.IN_PLACE -> FullscreenRotationPolicy(
+            rotateInPlace = true,
+            nativeRotation = false,
+        )
+        IosFullscreenMode.SMOOTH_SYSTEM,
+        IosFullscreenMode.DIRECT_SYSTEM,
+        -> FullscreenRotationPolicy(
+            rotateInPlace = false,
+            nativeRotation = true,
+        )
+    }
 }
 
 @Composable

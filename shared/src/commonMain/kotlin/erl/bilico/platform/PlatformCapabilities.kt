@@ -12,8 +12,11 @@ expect val platformNeedsSurfaceViewGuard: Boolean
 /** Android 展开转场使用离屏合成减少 GPU 管线现编掉帧；iOS Metal 直接渲染避免每帧离屏纹理开销。 */
 expect val platformUsesOffscreenExpandCompositing: Boolean
 
-/** C5: 是否允许用户在设置里把全屏切回“应用内原地旋转”（仅 iOS 提供，默认关闭以使用系统真横屏）。 */
+/** C5: 是否允许用户在设置里切换全屏横屏方式（仅 iOS 提供）。 */
 expect val platformSupportsInPlaceFullscreenOption: Boolean
+
+/** 将 iOS 端「系统真横屏」是否启用平滑缩放转场同步到原生控制器。 */
+expect fun syncPlatformIosFullscreenSmoothTransition(enabled: Boolean)
 
 expect val platformUseRasterizedExitSnapshot: Boolean
 

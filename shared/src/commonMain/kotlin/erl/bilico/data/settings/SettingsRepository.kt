@@ -21,7 +21,9 @@ import erl.bilico.data.settings.SettingsKeys.KEY_AUTO_CHECK_UPDATE
 import erl.bilico.data.settings.SettingsKeys.KEY_AUTO_PIP
 import erl.bilico.data.settings.SettingsKeys.KEY_AUTO_PLAY_NEXT
 import erl.bilico.data.settings.SettingsKeys.KEY_AUTO_ROTATE_MODE
+import erl.bilico.data.settings.SettingsKeys.KEY_IOS_FULLSCREEN_MODE
 import erl.bilico.data.settings.SettingsKeys.KEY_IOS_IN_PLACE_FULLSCREEN
+import erl.bilico.platform.syncPlatformIosFullscreenSmoothTransition
 import erl.bilico.data.settings.SettingsKeys.KEY_BACKGROUND_PLAY
 import erl.bilico.data.settings.SettingsKeys.KEY_BLUR_EFFECTS_ENABLED
 import erl.bilico.data.settings.SettingsKeys.KEY_CDN
@@ -361,7 +363,10 @@ class SettingsRepository(
     private val _autoRotateMode = MutableStateFlow(1)
     val autoRotateMode: StateFlow<Int> = _autoRotateMode.asStateFlow()
 
-    /** C5: iOS 全屏是否使用应用内原地旋转（默认关闭，即使用系统真横屏）。 */
+    /** C5: iOS 全屏横屏方式（仅 iOS 生效：平滑缩放 / 直接旋转 / 应用内无缝旋转）。 */
+    private val _iosFullscreenMode = MutableStateFlow(IosFullscreenMode.SMOOTH_SYSTEM)
+    val iosFullscreenMode: StateFlow<IosFullscreenMode> = _iosFullscreenMode.asStateFlow()
+
     private val _iosInPlaceFullscreen = MutableStateFlow(false)
     val iosInPlaceFullscreen: StateFlow<Boolean> = _iosInPlaceFullscreen.asStateFlow()
 
@@ -523,7 +528,12 @@ class SettingsRepository(
         _speedLocked.value = prefs[KEY_SPEED_LOCKED] ?: false
         _lockedSpeed.value = (prefs[KEY_LOCKED_SPEED] ?: 1f).coerceIn(0.25f, 4f)
         _autoRotateMode.value = prefs[KEY_AUTO_ROTATE_MODE] ?: 1
-        _iosInPlaceFullscreen.value = prefs[KEY_IOS_IN_PLACE_FULLSCREEN] ?: false
+        val legacyInPlace = prefs[KEY_IOS_IN_PLACE_FULLSCREEN] ?: false
+        val iosMode = prefs[KEY_IOS_FULLSCREEN_MODE]?.let(IosFullscreenMode::fromId)
+            ?: if (legacyInPlace) IosFullscreenMode.IN_PLACE else IosFullscreenMode.SMOOTH_SYSTEM
+        _iosFullscreenMode.value = iosMode
+        _iosInPlaceFullscreen.value = iosMode == IosFullscreenMode.IN_PLACE
+        syncPlatformIosFullscreenSmoothTransition(iosMode == IosFullscreenMode.SMOOTH_SYSTEM)
         _gestureVolumeBrightness.value = prefs[KEY_GESTURE_VOL_BRIGHT] ?: true
         _fullscreenGestureHint.value = prefs[KEY_FS_GESTURE_HINT] ?: true
         _playerConicLight.value = prefs[KEY_PLAYER_CONIC_LIGHT] ?: true
@@ -589,9 +599,20 @@ class SettingsRepository(
         scope.launch { context.biliDataStore.edit { it[KEY_AUTO_ROTATE_MODE] = _autoRotateMode.value } }
     }
 
+    fun setIosFullscreenMode(mode: IosFullscreenMode) {
+        _iosFullscreenMode.value = mode
+        _iosInPlaceFullscreen.value = mode == IosFullscreenMode.IN_PLACE
+        syncPlatformIosFullscreenSmoothTransition(mode == IosFullscreenMode.SMOOTH_SYSTEM)
+        scope.launch {
+            context.biliDataStore.edit {
+                it[KEY_IOS_FULLSCREEN_MODE] = mode.id
+                it[KEY_IOS_IN_PLACE_FULLSCREEN] = (mode == IosFullscreenMode.IN_PLACE)
+            }
+        }
+    }
+
     fun setIosInPlaceFullscreen(enabled: Boolean) {
-        _iosInPlaceFullscreen.value = enabled
-        scope.launch { context.biliDataStore.edit { it[KEY_IOS_IN_PLACE_FULLSCREEN] = enabled } }
+        setIosFullscreenMode(if (enabled) IosFullscreenMode.IN_PLACE else IosFullscreenMode.SMOOTH_SYSTEM)
     }
 
     fun setGestureVolumeBrightness(enabled: Boolean) {

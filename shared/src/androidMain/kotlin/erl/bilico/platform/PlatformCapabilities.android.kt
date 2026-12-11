@@ -25,6 +25,8 @@ actual val platformUsesOffscreenExpandCompositing: Boolean = true
 
 actual val platformSupportsInPlaceFullscreenOption: Boolean = false
 
+actual fun syncPlatformIosFullscreenSmoothTransition(enabled: Boolean) = Unit
+
 actual val platformUseRasterizedExitSnapshot: Boolean = true
 
 actual val platformNeedsBackdropHoleFill: Boolean = false

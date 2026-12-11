@@ -592,13 +592,31 @@ final class BiliCoRootViewController: UIViewController {
 
         if let windowScene = view.window?.windowScene {
             let currentOrientation = windowScene.effectiveGeometry.interfaceOrientation
-            let canPresentCustomLandscape = UIDevice.current.userInterfaceIdiom != .pad
+            let canPresentCustomLandscape = IosFullscreenTransitionBridge.shared.useCustomTransition
+                && UIDevice.current.userInterfaceIdiom != .pad
                 && !currentOrientation.isLandscape
                 && isSingleLandscapeMask(nextMask)
                 && IosFullscreenTransitionBridge.shared.activePlayerView() != nil
                 && presentedViewController == nil
             if canPresentCustomLandscape {
                 enterLandscapeFullscreen(targetMask: nextMask, fromOrientation: currentOrientation)
+                return
+            }
+
+            if UIDevice.current.userInterfaceIdiom != .pad
+                && currentOrientation.isLandscape
+                && !isSingleLandscapeMask(nextMask)
+                && nextMask != .portrait
+                && !UIDevice.current.orientation.isLandscape {
+                orientationMask = .portrait
+                setNeedsUpdateOfSupportedInterfaceOrientations()
+                windowScene.requestGeometryUpdate(.iOS(interfaceOrientations: .portrait))
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+                    guard let self, self.landscapeVC == nil, !self.isTransitioning,
+                          self.orientationMask == .portrait else { return }
+                    self.orientationMask = nextMask
+                    self.setNeedsUpdateOfSupportedInterfaceOrientations()
+                }
                 return
             }
         }

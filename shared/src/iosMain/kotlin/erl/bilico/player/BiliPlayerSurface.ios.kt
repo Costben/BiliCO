@@ -88,6 +88,7 @@ import platform.UIKit.UIView
 @OptIn(ExperimentalForeignApi::class)
 object IosFullscreenTransitionBridge {
     private var activeContainer: PlayerContainerView? = null
+    var useCustomTransition: Boolean = true
 
     internal fun register(view: PlayerContainerView) {
         activeContainer = view
