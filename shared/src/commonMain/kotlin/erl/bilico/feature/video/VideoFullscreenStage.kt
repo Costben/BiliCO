@@ -398,6 +398,63 @@ internal fun VideoFullscreenStage(
             },
         )
     }
+    val subtitleCompensation = remember {
+        StageSubtitleCompensation(
+            inStageProvider = { inStage || currentLandscapeForLayer },
+            activeProvider = {
+                when {
+                    currentLandscapeForLayer && currentAllowLandscape -> true
+                    currentLandscapeForLayer ->
+                        currentFullscreen || currentHoldSplitForPortrait || progress.value > 0.0005f || currentNativeRotation
+                    currentNativeRotation && !currentPortraitStage -> false
+                    (!currentSurfaceViewPlayer || frameHolder.frozen) &&
+                        (currentFullscreen || progress.value > 0.0005f) -> true
+                    else -> false
+                }
+            },
+            progressProvider = {
+                when {
+                    currentLandscapeForLayer && currentAllowLandscape -> {
+                        if (currentHoldSplitForPortrait) 1f else landscapeExpand.value.coerceIn(0f, 1f)
+                    }
+                    currentLandscapeForLayer ->
+                        if (currentFullscreen || currentHoldSplitForPortrait || progress.value > 0.0005f || currentNativeRotation) 1f else 0f
+                    currentNativeRotation && !currentPortraitStage -> if (currentFullscreen) 1f else 0f
+                    else -> progress.value.coerceIn(0f, 1f)
+                }
+            },
+            scaleProvider = {
+                val stageW = stageBox[0]
+                val stageH = stageBox[1]
+                if (stageW > 0 && stageH > 0) stageScale(Size(stageW.toFloat(), stageH.toFloat())) else null
+            },
+            trimYProvider = {
+                val stageW = stageBox[0]
+                val stageH = stageBox[1]
+                val s = if (stageW > 0 && stageH > 0) stageScale(Size(stageW.toFloat(), stageH.toFloat())) else null
+                when {
+                    s == null || currentLandscapeForLayer -> 0f
+                    currentPortraitStage -> {
+                        val h = stageH.toFloat()
+                        val slotH = slotMetrics[1]
+                        if (slotH <= 0f) {
+                            0f
+                        } else {
+                            val visibleLocalH = lerp((slotH / s).coerceAtMost(h), h, progress.value)
+                            ((h - visibleLocalH) * 0.5f).coerceAtLeast(0f)
+                        }
+                    }
+                    else -> {
+                        val portW = stageH.toFloat()
+                        val portH = stageW.toFloat()
+                        val videoH = slotMetrics[1].takeIf { it > 0f } ?: min(portW * 9f / 16f, portH * 0.7f)
+                        val visibleLocalH = lerp((videoH / s).coerceAtMost(portW), portW, progress.value)
+                        ((portW - visibleLocalH) * 0.5f).coerceAtLeast(0f)
+                    }
+                }
+            },
+        )
+    }
     val detailBottomShiftPx: () -> Float = remember(minSlotPx) {
         {
             if (!currentPortraitResizable || !currentFreezeDetailHeight || currentLandscapeForLayer) {
@@ -612,6 +669,7 @@ internal fun VideoFullscreenStage(
                         LocalStageRotateZ provides stageRotateZ,
                         LocalStageVideoScale provides stageVideoScale,
                         LocalStageDanmakuCompensation provides danmakuCompensation,
+                        LocalStageSubtitleCompensation provides subtitleCompensation,
                         LocalStageOpaquePlayer provides (!portraitStage || windowLandscape),
                         LocalStageVideoAspect provides aspect,
                         LocalStageFrozenVideo provides frameHolder.frozen,

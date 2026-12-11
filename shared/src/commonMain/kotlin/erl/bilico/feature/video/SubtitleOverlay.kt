@@ -1,10 +1,13 @@
 package erl.bilico.feature.video
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import io.github.suqi8.coui.kmp.squircle.SquircleShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -14,9 +17,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.util.lerp
+import kotlin.math.roundToInt
 import erl.bilico.data.model.PlayerAuxiliaryInfo
 import erl.bilico.data.model.SubtitleCue
 import erl.bilico.data.model.SubtitleTrack
@@ -135,35 +144,99 @@ internal fun SubtitleOverlay(
     positionMsProvider: (() -> Long)? = null,
 ) {
     if (cues.isEmpty()) return
+    val controlsAvoidAnim = remember { Animatable(if (controlsVisible) 1f else 0f) }
+    LaunchedEffect(controlsVisible) {
+        val target = if (controlsVisible) 1f else 0f
+        if (controlsAvoidAnim.targetValue != target) {
+            controlsAvoidAnim.animateTo(
+                targetValue = target,
+                animationSpec = tween(
+                    durationMillis = if (controlsVisible) 200 else 150,
+                    easing = ColorOSMoveEase,
+                ),
+            )
+        }
+    }
     val currentPosMs = positionMsProvider?.invoke() ?: positionMs
     val text = remember(cues, currentPosMs / 100) { findActiveSubtitleText(cues, currentPosMs) }
     if (text.isBlank()) return
 
-    val bottomPad = when {
-        inPip -> 6.dp
-        controlsVisible -> 84.dp
-        fullscreen -> 24.dp
-        else -> 12.dp
-    }
-    val fontSize = when {
-        inPip -> 11.sp
-        fullscreen -> 16.sp
-        else -> 13.sp
+    if (inPip) {
+        Box(
+            modifier = modifier.padding(start = 20.dp, end = 20.dp, bottom = 6.dp),
+            contentAlignment = Alignment.BottomCenter,
+        ) {
+            Text(
+                text = text,
+                modifier = Modifier
+                    .clip(SquircleShape(6.dp))
+                    .background(Color(0xBF000000))
+                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                fontSize = 11.sp,
+                lineHeight = 11.sp * 1.35f,
+                color = Color.White,
+                textAlign = TextAlign.Center,
+            )
+        }
+        return
     }
 
+    val density = LocalDensity.current
+    val comp = LocalStageSubtitleCompensation.current
+    val portraitIdle = !fullscreen && comp?.inStage() != true
     Box(
-        modifier = modifier
-            .padding(start = 20.dp, end = 20.dp, bottom = bottomPad),
+        modifier = modifier.padding(horizontal = 20.dp),
         contentAlignment = Alignment.BottomCenter,
     ) {
         Text(
             text = text,
             modifier = Modifier
+                .layout { measurable, constraints ->
+                    val portraitFactor = 13f / 16f
+                    val measureMaxW = if (portraitIdle && constraints.hasBoundedWidth) {
+                        (constraints.maxWidth / portraitFactor).roundToInt().coerceAtLeast(1)
+                    } else {
+                        constraints.maxWidth
+                    }
+                    val placeable = measurable.measure(
+                        constraints.copy(minWidth = 0, maxWidth = measureMaxW),
+                    )
+                    val reportedW = if (portraitIdle) {
+                        (placeable.width * portraitFactor)
+                            .roundToInt()
+                            .coerceIn(constraints.minWidth.coerceAtMost(constraints.maxWidth), constraints.maxWidth)
+                    } else {
+                        placeable.width
+                    }
+                    val placeX = (reportedW - placeable.width) / 2
+                    layout(reportedW, placeable.height) {
+                        val activeComp = comp?.takeIf { it.isActive() }
+                        val stageT = activeComp?.stageProgress() ?: if (fullscreen) 1f else 0f
+                        val s = activeComp?.currentScale()?.coerceAtLeast(0.01f) ?: 1f
+                        val trimY = activeComp?.bottomClipInsetPx() ?: 0f
+                        val baseRestDp = lerp(12f, 24f, stageT)
+                        val avoid = controlsAvoidAnim.value.coerceIn(0f, 1f)
+                        val targetScreenBottomDp = lerp(baseRestDp, 84f, avoid)
+                        val targetScreenBottomPx = with(density) { targetScreenBottomDp.dp.toPx() }
+                        val bottomOffsetPx = (trimY + targetScreenBottomPx / s).roundToInt()
+                        placeable.placeRelative(placeX, -bottomOffsetPx)
+                    }
+                }
+                .graphicsLayer {
+                    val activeComp = comp?.takeIf { it.isActive() }
+                    val stageT = activeComp?.stageProgress() ?: if (fullscreen) 1f else 0f
+                    val s = activeComp?.currentScale()?.coerceAtLeast(0.01f) ?: 1f
+                    val screenFactor = lerp(13f, 16f, stageT) / 16f
+                    val localScale = screenFactor / s
+                    transformOrigin = TransformOrigin(0.5f, 1f)
+                    scaleX = localScale
+                    scaleY = localScale
+                }
                 .clip(SquircleShape(6.dp))
                 .background(Color(0xBF000000))
                 .padding(horizontal = 10.dp, vertical = 4.dp),
-            fontSize = fontSize,
-            lineHeight = fontSize * 1.35f,
+            fontSize = 16.sp,
+            lineHeight = 16.sp * 1.35f,
             color = Color.White,
             textAlign = TextAlign.Center,
         )

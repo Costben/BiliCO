@@ -126,6 +126,23 @@ internal class StageDanmakuCompensation(
 
 internal val LocalStageDanmakuCompensation = staticCompositionLocalOf<StageDanmakuCompensation?> { null }
 
+@Stable
+internal class StageSubtitleCompensation(
+    private val inStageProvider: () -> Boolean,
+    private val activeProvider: () -> Boolean,
+    private val progressProvider: () -> Float,
+    private val scaleProvider: () -> Float?,
+    private val trimYProvider: () -> Float,
+) {
+    fun inStage(): Boolean = inStageProvider()
+    fun isActive(): Boolean = activeProvider()
+    fun stageProgress(): Float = progressProvider()
+    fun currentScale(): Float? = if (activeProvider()) scaleProvider() else null
+    fun bottomClipInsetPx(): Float = if (activeProvider()) trimYProvider() else 0f
+}
+
+internal val LocalStageSubtitleCompensation = staticCompositionLocalOf<StageSubtitleCompensation?> { null }
+
 internal val LocalStageOpaquePlayer = staticCompositionLocalOf { true }
 
 internal val LocalStageVideoAspect = compositionLocalOf { 0f }
@@ -356,7 +373,6 @@ internal fun StageOrientationTransitionEffect(
                 onSystemBarsVisible(false)
                 setScreenOrientation(context, targetOrientation)
             } else {
-                onHoldSplitForPortraitChange(false)
                 angle.snapTo(0f)
                 progress.snapTo(0f)
                 setScreenOrientation(context, nonFullscreenOrientation)
@@ -365,6 +381,7 @@ internal fun StageOrientationTransitionEffect(
                         snapshotFlow { windowLandscape() }.first { !it }
                     }
                 }
+                onHoldSplitForPortraitChange(false)
                 onSystemBarsVisible(true)
                 onSyncStatusBar()
             }
