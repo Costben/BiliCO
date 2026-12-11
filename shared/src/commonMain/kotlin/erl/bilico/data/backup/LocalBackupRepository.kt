@@ -182,6 +182,7 @@ internal class LocalBackupRepository(private val context: PlatformContext) {
             SettingsKeys.KEY_PREDICTIVE_BACK_FOLLOW.name,
             SettingsKeys.KEY_PREDICTIVE_BACK_BACKDROP_STYLE.name,
             SettingsKeys.KEY_AUTO_ROTATE_MODE.name,
+            SettingsKeys.KEY_IOS_IN_PLACE_FULLSCREEN.name,
             SettingsKeys.KEY_LONG_PRESS_SPEED.name,
             SettingsKeys.KEY_ADJUSTABLE_LONG_PRESS_SPEED.name,
             SettingsKeys.KEY_SWIPE_DOWN_LOCK_LONG_PRESS_SPEED.name,

@@ -11,6 +11,7 @@ import erl.bilico.data.settings.PlayerLoadingStyle
 import erl.bilico.data.settings.StatsOverlayPreferences
 import erl.bilico.di.LocalAppContainer
 import erl.bilico.feature.video.rememberDraftIntSliderState
+import erl.bilico.platform.platformSupportsInPlaceFullscreenOption
 import io.github.suqi8.coui.kmp.basic.DropdownEntry
 import io.github.suqi8.coui.kmp.basic.DropdownItem
 
@@ -23,6 +24,7 @@ internal fun playerSettingsSections(
     backgroundPlay: Boolean,
     autoPip: Boolean,
     autoRotateMode: Int,
+    iosInPlaceFullscreen: Boolean,
     longPressSpeed: Int,
     adjustableLongPressSpeed: Boolean,
     swipeDownLockLongPressSpeed: Boolean,
@@ -44,6 +46,7 @@ internal fun playerSettingsSections(
     onBackgroundPlayChange: (Boolean) -> Unit,
     onAutoPipChange: (Boolean) -> Unit,
     onAutoRotateModeChange: (Int) -> Unit,
+    onIosInPlaceFullscreenChange: (Boolean) -> Unit,
     onLongPressSpeedChange: (Int) -> Unit,
     onAdjustableLongPressSpeedChange: (Boolean) -> Unit,
     onSwipeDownLockLongPressSpeedChange: (Boolean) -> Unit,
@@ -200,6 +203,47 @@ internal fun playerSettingsSections(
                 modifier = Modifier.testTag("settings_auto_rotate"),
                 cardListPosition = pos,
                 onSelectedIndexChange = onAutoRotateModeChange,
+            )
+        },
+        SettingsEntry(
+            id = "ios_fullscreen_mode",
+            title = "全屏横屏方式",
+            summary = if (iosInPlaceFullscreen) {
+                "应用内无缝旋转（进出全屏平滑旋转，状态栏仍在侧边）"
+            } else {
+                "系统真横屏（状态栏与控制中心从物理顶部划出）"
+            },
+            keywords = "全屏 横屏 真横屏 假横屏 旋转 无缝 状态栏 控制中心 fullscreen rotation",
+            visible = platformSupportsInPlaceFullscreenOption,
+        ) { pos ->
+            val modeEntry = remember(iosInPlaceFullscreen) {
+                DropdownEntry(
+                    listOf(
+                        DropdownItem(
+                            text = "系统真横屏",
+                            summary = "状态栏与控制中心从物理顶部划出，使用系统转屏动画",
+                            selected = !iosInPlaceFullscreen,
+                            onClick = { onIosInPlaceFullscreenChange(false) },
+                        ),
+                        DropdownItem(
+                            text = "应用内无缝旋转",
+                            summary = "进出全屏与左右翻面平滑旋转，状态栏仍在侧边",
+                            selected = iosInPlaceFullscreen,
+                            onClick = { onIosInPlaceFullscreenChange(true) },
+                        ),
+                    ),
+                )
+            }
+            SettingsDropdownRow(
+                entry = modeEntry,
+                title = "全屏横屏方式",
+                summary = if (iosInPlaceFullscreen) {
+                    "应用内无缝旋转（状态栏仍在侧边）"
+                } else {
+                    "系统真横屏（状态栏从顶部划出）"
+                },
+                modifier = Modifier.testTag("settings_ios_fullscreen_mode"),
+                cardListPosition = pos,
             )
         },
         SettingsEntry(

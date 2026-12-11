@@ -86,7 +86,31 @@ import platform.UIKit.UIScreen
 import platform.UIKit.UIView
 
 @OptIn(ExperimentalForeignApi::class)
-private class PlayerContainerView(
+object IosFullscreenTransitionBridge {
+    private var activeContainer: PlayerContainerView? = null
+
+    internal fun register(view: PlayerContainerView) {
+        activeContainer = view
+    }
+
+    internal fun unregister(view: PlayerContainerView) {
+        if (activeContainer === view) {
+            activeContainer = null
+        }
+    }
+
+    fun activePlayerView(): UIView? = activeContainer
+
+    fun borrowPlayerLayer(): AVPlayerLayer? =
+        activeContainer?.borrowPlayerLayerForTransition()
+
+    fun restorePlayerLayer() {
+        activeContainer?.restorePlayerLayerAfterTransition()
+    }
+}
+
+@OptIn(ExperimentalForeignApi::class)
+internal class PlayerContainerView(
     private val playerLayer: AVPlayerLayer,
 ) : UIView(frame = CGRectZero.readValue()) {
     private var lastWidth = -1.0
@@ -112,6 +136,9 @@ private class PlayerContainerView(
      */
     private val backingLayer = CALayer()
 
+    private var layerBorrowedForTransition = false
+    private val noImplicitActions: Map<Any?, *>
+
     init {
         backgroundColor = UIColor.clearColor
         clipsToBounds = true
@@ -130,10 +157,36 @@ private class PlayerContainerView(
             "opacity" to noAction,
             "hidden" to noAction,
         )
+        noImplicitActions = actions
         playerLayer.actions = actions
         backingLayer.actions = actions
         layer.addSublayer(backingLayer)
         layer.addSublayer(playerLayer)
+    }
+
+    fun borrowPlayerLayerForTransition(): AVPlayerLayer {
+        if (!layerBorrowedForTransition) {
+            layerBorrowedForTransition = true
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            playerLayer.removeFromSuperlayer()
+            CATransaction.commit()
+        }
+        return playerLayer
+    }
+
+    fun restorePlayerLayerAfterTransition() {
+        if (!layerBorrowedForTransition) return
+        layerBorrowedForTransition = false
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        playerLayer.transform = CATransform3DIdentity.readValue()
+        playerLayer.actions = noImplicitActions
+        layer.addSublayer(playerLayer)
+        lastWidth = -1.0
+        setNeedsLayout()
+        layoutIfNeeded()
+        CATransaction.commit()
     }
 
     /** 写入舞台当前角度、缩放比与视频原尺寸；只在真的变化时才请求重新布局。 */
@@ -186,8 +239,10 @@ private class PlayerContainerView(
         if (rotateZ == 0.0 || naturalWidth <= 0.0 || naturalHeight <= 0.0) {
             backingLayer.transform = CATransform3DIdentity.readValue()
             backingLayer.frame = bounds
-            playerLayer.transform = CATransform3DIdentity.readValue()
-            playerLayer.frame = bounds
+            if (!layerBorrowedForTransition) {
+                playerLayer.transform = CATransform3DIdentity.readValue()
+                playerLayer.frame = bounds
+            }
         } else {
             val transform = CATransform3DMakeRotation(rotateZ * PI / 180.0, 0.0, 0.0, 1.0)
             val videoBounds = CGRectMake(0.0, 0.0, naturalWidth * stageScale, naturalHeight * stageScale)
@@ -195,9 +250,11 @@ private class PlayerContainerView(
             backingLayer.transform = transform
             backingLayer.bounds = videoBounds
             backingLayer.position = center
-            playerLayer.transform = transform
-            playerLayer.bounds = videoBounds
-            playerLayer.position = center
+            if (!layerBorrowedForTransition) {
+                playerLayer.transform = transform
+                playerLayer.bounds = videoBounds
+                playerLayer.position = center
+            }
         }
         CATransaction.commit()
     }
@@ -251,10 +308,23 @@ actual fun BiliPlayerSurface(
         val surfaceWidth = with(density) { surfaceSizePx.width.toDp().value.toDouble() }
         val surfaceHeight = with(density) { surfaceSizePx.height.toDp().value.toDouble() }
         val unmountNativeSurface = exitingOrPreviewing || player.suppressSurfaceUntilMediaReset
+        var containerView by remember(player) { mutableStateOf<PlayerContainerView?>(null) }
+        DisposableEffect(player, containerView, isTop, unmountNativeSurface) {
+            val view = containerView
+            if (view != null && isTop && !unmountNativeSurface) {
+                IosFullscreenTransitionBridge.register(view)
+            }
+            onDispose {
+                if (view != null) {
+                    IosFullscreenTransitionBridge.unregister(view)
+                    view.restorePlayerLayerAfterTransition()
+                }
+            }
+        }
         if (!unmountNativeSurface) {
             UIKitView(
                 factory = {
-                    PlayerContainerView(playerLayer).apply {
+                    PlayerContainerView(playerLayer).also { containerView = it }.apply {
                         playerLayer.videoGravity = when (resizeMode) {
                             VideoResizeMode.FIT -> AVLayerVideoGravityResizeAspect
                             VideoResizeMode.ZOOM -> AVLayerVideoGravityResizeAspectFill

@@ -60,6 +60,7 @@ internal object SettingsKeys {
     val KEY_PREDICTIVE_BACK_FOLLOW = booleanPreferencesKey("predictive_back_follow")
     val KEY_PREDICTIVE_BACK_BACKDROP_STYLE = intPreferencesKey("predictive_back_backdrop_style")
     val KEY_AUTO_ROTATE_MODE = intPreferencesKey("auto_rotate_mode")
+    val KEY_IOS_IN_PLACE_FULLSCREEN = booleanPreferencesKey("ios_in_place_fullscreen")
     val KEY_LONG_PRESS_SPEED = intPreferencesKey("long_press_speed")
     val KEY_ADJUSTABLE_LONG_PRESS_SPEED = booleanPreferencesKey("adjustable_long_press_speed")
     val KEY_SWIPE_DOWN_LOCK_LONG_PRESS_SPEED = booleanPreferencesKey("swipe_down_lock_long_press_speed")

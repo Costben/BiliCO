@@ -44,7 +44,6 @@ import erl.bilico.platform.LocalScreenConfig
 import erl.bilico.platform.PlatformContext
 import erl.bilico.platform.PlatformOrientation
 import erl.bilico.platform.currentWindowLandscapeOrientation
-import erl.bilico.platform.platformRotatesFullscreenInPlace
 import erl.bilico.platform.rememberDeviceOrientationSide
 import erl.bilico.platform.shareText
 import erl.bilico.platform.uptimeMillis
@@ -175,9 +174,10 @@ internal fun rememberPlayerFullscreenController(
     var fullscreen by rememberSaveable {
         mutableStateOf(windowLandscape && allowLandscape && landscapeAutoFullscreen)
     }
+    val rotatesInPlace = rememberFullscreenRotationPolicy().rotateInPlace
     val portraitStage = isPortraitVideoStage(
         videoAspect,
-        fullscreen && (windowLandscape || platformRotatesFullscreenInPlace),
+        fullscreen && (windowLandscape || rotatesInPlace),
     )
     val allowAutoLandscape = videoAspect >= 1f
     val autoFullscreenOnSensor = landscapeAutoFullscreen || !allowLandscape

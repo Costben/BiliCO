@@ -21,6 +21,7 @@ import erl.bilico.data.settings.SettingsKeys.KEY_AUTO_CHECK_UPDATE
 import erl.bilico.data.settings.SettingsKeys.KEY_AUTO_PIP
 import erl.bilico.data.settings.SettingsKeys.KEY_AUTO_PLAY_NEXT
 import erl.bilico.data.settings.SettingsKeys.KEY_AUTO_ROTATE_MODE
+import erl.bilico.data.settings.SettingsKeys.KEY_IOS_IN_PLACE_FULLSCREEN
 import erl.bilico.data.settings.SettingsKeys.KEY_BACKGROUND_PLAY
 import erl.bilico.data.settings.SettingsKeys.KEY_BLUR_EFFECTS_ENABLED
 import erl.bilico.data.settings.SettingsKeys.KEY_CDN
@@ -360,6 +361,10 @@ class SettingsRepository(
     private val _autoRotateMode = MutableStateFlow(1)
     val autoRotateMode: StateFlow<Int> = _autoRotateMode.asStateFlow()
 
+    /** C5: iOS 全屏是否使用应用内原地旋转（默认关闭，即使用系统真横屏）。 */
+    private val _iosInPlaceFullscreen = MutableStateFlow(false)
+    val iosInPlaceFullscreen: StateFlow<Boolean> = _iosInPlaceFullscreen.asStateFlow()
+
     private val _gestureVolumeBrightness = MutableStateFlow(true)
     val gestureVolumeBrightness: StateFlow<Boolean> = _gestureVolumeBrightness.asStateFlow()
 
@@ -518,6 +523,7 @@ class SettingsRepository(
         _speedLocked.value = prefs[KEY_SPEED_LOCKED] ?: false
         _lockedSpeed.value = (prefs[KEY_LOCKED_SPEED] ?: 1f).coerceIn(0.25f, 4f)
         _autoRotateMode.value = prefs[KEY_AUTO_ROTATE_MODE] ?: 1
+        _iosInPlaceFullscreen.value = prefs[KEY_IOS_IN_PLACE_FULLSCREEN] ?: false
         _gestureVolumeBrightness.value = prefs[KEY_GESTURE_VOL_BRIGHT] ?: true
         _fullscreenGestureHint.value = prefs[KEY_FS_GESTURE_HINT] ?: true
         _playerConicLight.value = prefs[KEY_PLAYER_CONIC_LIGHT] ?: true
@@ -581,6 +587,11 @@ class SettingsRepository(
     fun setAutoRotateMode(mode: Int) {
         _autoRotateMode.value = mode.coerceIn(0, 3)
         scope.launch { context.biliDataStore.edit { it[KEY_AUTO_ROTATE_MODE] = _autoRotateMode.value } }
+    }
+
+    fun setIosInPlaceFullscreen(enabled: Boolean) {
+        _iosInPlaceFullscreen.value = enabled
+        scope.launch { context.biliDataStore.edit { it[KEY_IOS_IN_PLACE_FULLSCREEN] = enabled } }
     }
 
     fun setGestureVolumeBrightness(enabled: Boolean) {

@@ -78,6 +78,7 @@ internal fun rememberSettingsHub(
     val adjustableLongPressSpeed by container.settings.adjustableLongPressSpeed.collectAsStateWithLifecycle()
     val swipeDownLockLongPressSpeed by container.settings.swipeDownLockLongPressSpeed.collectAsStateWithLifecycle()
     val autoRotateMode by container.settings.autoRotateMode.collectAsStateWithLifecycle()
+    val iosInPlaceFullscreen by container.settings.iosInPlaceFullscreen.collectAsStateWithLifecycle()
     val gestureVolBright by container.settings.gestureVolumeBrightness.collectAsStateWithLifecycle()
     val fullscreenGestureHint by container.settings.fullscreenGestureHint.collectAsStateWithLifecycle()
     val playerConicLight by container.settings.playerConicLight.collectAsStateWithLifecycle()
@@ -207,6 +208,7 @@ internal fun rememberSettingsHub(
                 backgroundPlay = backgroundPlay,
                 autoPip = autoPip,
                 autoRotateMode = autoRotateMode,
+                iosInPlaceFullscreen = iosInPlaceFullscreen,
                 longPressSpeed = longPressSpeed,
                 adjustableLongPressSpeed = adjustableLongPressSpeed,
                 swipeDownLockLongPressSpeed = swipeDownLockLongPressSpeed,
@@ -228,6 +230,7 @@ internal fun rememberSettingsHub(
                 onBackgroundPlayChange = container.settings::setBackgroundPlay,
                 onAutoPipChange = container.settings::setAutoPip,
                 onAutoRotateModeChange = container.settings::setAutoRotateMode,
+                onIosInPlaceFullscreenChange = container.settings::setIosInPlaceFullscreen,
                 onLongPressSpeedChange = container.settings::setLongPressSpeed,
                 onAdjustableLongPressSpeedChange = container.settings::setAdjustableLongPressSpeed,
                 onSwipeDownLockLongPressSpeedChange = container.settings::setSwipeDownLockLongPressSpeed,

@@ -48,8 +48,6 @@ import erl.bilico.di.LocalAppContainer
 import erl.bilico.platform.LocalPlatformContext
 import erl.bilico.platform.LocalScreenConfig
 import erl.bilico.platform.WideScreenMinWidthDp
-import erl.bilico.platform.platformRotatesFullscreenInPlace
-import erl.bilico.platform.useNativeFullscreenRotation
 import io.github.suqi8.coui.kmp.basic.ListDetailViewDefaults
 import io.github.suqi8.coui.kmp.squircle.SquircleDefaults
 import io.github.suqi8.coui.kmp.squircle.addSquircleRect
@@ -93,14 +91,18 @@ internal fun VideoFullscreenStage(
     val currentWindowLandscape by rememberUpdatedState(windowLandscape)
     val currentLandscapeSide by rememberUpdatedState(landscapeSide)
 
+    val rotationPolicy = rememberFullscreenRotationPolicy()
+    val rotatesInPlace = rotationPolicy.rotateInPlace
+    val nativeRotation = rotationPolicy.nativeRotation
+    val currentNativeRotation by rememberUpdatedState(nativeRotation)
     val aspect = if (videoAspect > 0f) videoAspect else DEFAULT_VIDEO_ASPECT
     // 原地旋转时窗口一直是竖屏，竖屏视频靠这里判断成竖屏舞台，否则会被当成横屏内容横过来。
     val portraitStage = isPortraitVideoStage(
         videoAspect,
-        (fullscreen && (windowLandscape || platformRotatesFullscreenInPlace)) || (!fullscreen && windowLandscape),
+        (fullscreen && (windowLandscape || rotatesInPlace)) || (!fullscreen && windowLandscape),
     )
     // 原地旋转的平台上视频层不是 Compose 绘制的（iOS UIKitView），不能当成 SurfaceView 冻结画面。
-    val stageSurfaceViewPlayer = surfaceViewPlayer && !platformRotatesFullscreenInPlace
+    val stageSurfaceViewPlayer = surfaceViewPlayer && !rotatesInPlace
     val currentPortraitStage by rememberUpdatedState(portraitStage)
     val currentAspect by rememberUpdatedState(aspect)
     val currentSurfaceViewPlayer by rememberUpdatedState(stageSurfaceViewPlayer)
@@ -181,6 +183,7 @@ internal fun VideoFullscreenStage(
         fullscreen = fullscreen,
         screenLocked = screenLocked,
         portraitStage = portraitStage,
+        rotatesInPlace = rotatesInPlace,
         angle = angle,
         context = context,
         onSyncLockedSide = { preferredSide = it },
@@ -193,6 +196,8 @@ internal fun VideoFullscreenStage(
         screenLocked = screenLocked,
         allowLandscape = allowLandscape,
         orientationSensorActive = orientationSensorActive,
+        rotatesInPlace = rotatesInPlace,
+        nativeRotation = nativeRotation,
         progress = progress,
         angle = angle,
         frameHolder = frameHolder,
@@ -213,6 +218,8 @@ internal fun VideoFullscreenStage(
         portraitStage = portraitStage,
         surfaceViewPlayer = stageSurfaceViewPlayer,
         screenLocked = screenLocked,
+        rotatesInPlace = rotatesInPlace,
+        nativeRotation = nativeRotation,
         progress = progress,
         angle = angle,
         reorient = reorient,
@@ -228,9 +235,9 @@ internal fun VideoFullscreenStage(
 
     val currentOnExitFullscreen by rememberUpdatedState(onExitFullscreen)
     val currentAllowLandscape by rememberUpdatedState(splitCapableAllowLandscape)
-    val inStage by remember(portraitStage, windowLandscape) {
+    val inStage by remember(portraitStage, windowLandscape, nativeRotation) {
         derivedStateOf {
-            if (useNativeFullscreenRotation && !portraitStage) {
+            if (nativeRotation && !portraitStage) {
                 currentFullscreen && windowLandscape
             } else {
                 currentFullscreen || progress.value > 0.0005f
@@ -323,7 +330,7 @@ internal fun VideoFullscreenStage(
                 size.height.roundToInt() == stageH
             when {
                 currentSurfaceViewPlayer && !frameHolder.frozen -> null
-                !measured || currentLandscapeForLayer || (useNativeFullscreenRotation && !currentPortraitStage) -> null
+                !measured || currentLandscapeForLayer || (currentNativeRotation && !currentPortraitStage) -> null
                 currentPortraitStage -> {
                     val portW = stageW.toFloat()
                     val slotW = fitContentWidth(currentAspect, portW, slotMetrics[1])
@@ -373,7 +380,7 @@ internal fun VideoFullscreenStage(
     val danmakuCompensation = remember {
         StageDanmakuCompensation(
             activeProvider = {
-                !useNativeFullscreenRotation &&
+                !currentNativeRotation &&
                     !currentPortraitStage &&
                     !currentLandscapeForLayer &&
                     (!currentSurfaceViewPlayer || frameHolder.frozen) &&

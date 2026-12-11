@@ -43,11 +43,14 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import erl.bilico.di.LocalAppContainer
 import erl.bilico.platform.PlatformContext
 import erl.bilico.platform.PlatformOrientation
 import erl.bilico.platform.UnspecifiedExitBehavior
 import erl.bilico.platform.currentWindowLandscapeOrientation
 import erl.bilico.platform.platformRotatesFullscreenInPlace
+import erl.bilico.platform.platformSupportsInPlaceFullscreenOption
 import erl.bilico.platform.predictUnspecifiedExitBehavior
 import erl.bilico.platform.setScreenOrientation
 import erl.bilico.platform.useEdgeSwipeBackOverlay
@@ -153,16 +156,38 @@ internal fun BoxScope.CollapsedBarSlot(
     if (visible) content()
 }
 
+internal data class FullscreenRotationPolicy(
+    val rotateInPlace: Boolean,
+    val nativeRotation: Boolean,
+)
+
+@Composable
+internal fun rememberFullscreenRotationPolicy(): FullscreenRotationPolicy {
+    if (!platformSupportsInPlaceFullscreenOption) {
+        return FullscreenRotationPolicy(
+            rotateInPlace = platformRotatesFullscreenInPlace,
+            nativeRotation = useNativeFullscreenRotation,
+        )
+    }
+    val iosInPlace = LocalAppContainer.current?.settings?.iosInPlaceFullscreen
+        ?.collectAsStateWithLifecycle()?.value ?: false
+    return FullscreenRotationPolicy(
+        rotateInPlace = iosInPlace,
+        nativeRotation = !iosInPlace,
+    )
+}
+
 @Composable
 internal fun StageScreenLockOrientationEffect(
     fullscreen: Boolean,
     screenLocked: Boolean,
     portraitStage: Boolean,
+    rotatesInPlace: Boolean,
     angle: Animatable<Float, AnimationVector1D>,
     context: PlatformContext,
     onSyncLockedSide: (Int) -> Unit,
 ) {
-    LaunchedEffect(fullscreen, screenLocked, context) {
+    LaunchedEffect(fullscreen, screenLocked, rotatesInPlace, context) {
         if (!fullscreen || !screenLocked) return@LaunchedEffect
         val lockedOrientation = if (portraitStage) {
             PlatformOrientation.Portrait
@@ -181,7 +206,7 @@ internal fun StageScreenLockOrientationEffect(
             }
             else -> Unit
         }
-        if (!platformRotatesFullscreenInPlace) {
+        if (!rotatesInPlace) {
             setScreenOrientation(context, lockedOrientation)
         }
     }
@@ -195,18 +220,29 @@ internal fun LandscapeFlipEffect(
     portraitStage: Boolean,
     surfaceViewPlayer: Boolean,
     screenLocked: Boolean,
+    rotatesInPlace: Boolean,
+    nativeRotation: Boolean,
     progress: Animatable<Float, AnimationVector1D>,
     angle: Animatable<Float, AnimationVector1D>,
     reorient: Animatable<Float, AnimationVector1D>,
     context: PlatformContext,
     frameHolder: StageFrameHolder,
 ) {
-    LaunchedEffect(landscapeSide, fullscreen, windowLandscape, portraitStage, surfaceViewPlayer, screenLocked) {
+    LaunchedEffect(
+        landscapeSide,
+        fullscreen,
+        windowLandscape,
+        portraitStage,
+        surfaceViewPlayer,
+        screenLocked,
+        rotatesInPlace,
+        nativeRotation,
+    ) {
         if (screenLocked) {
             reorient.snapTo(0f)
             return@LaunchedEffect
         }
-        if (platformRotatesFullscreenInPlace) {
+        if (rotatesInPlace) {
             // 竖屏窗口内原地旋转：把机身翻到另一侧时，画面跟着原路转 180°，不改窗口方向。
             if (portraitStage || !fullscreen || landscapeSide == 0 || progress.value < 0.999f) {
                 reorient.snapTo(0f)
@@ -231,7 +267,7 @@ internal fun LandscapeFlipEffect(
             reorient.snapTo(0f)
             return@LaunchedEffect
         }
-        if (useNativeFullscreenRotation) {
+        if (nativeRotation) {
             reorient.snapTo(0f)
             if (!portraitStage && fullscreen && landscapeSide != 0) {
                 val target = sideToDegrees(landscapeSide)
@@ -277,6 +313,8 @@ internal fun StageOrientationTransitionEffect(
     screenLocked: Boolean,
     allowLandscape: Boolean,
     orientationSensorActive: Boolean,
+    rotatesInPlace: Boolean,
+    nativeRotation: Boolean,
     progress: Animatable<Float, AnimationVector1D>,
     angle: Animatable<Float, AnimationVector1D>,
     frameHolder: StageFrameHolder,
@@ -295,10 +333,20 @@ internal fun StageOrientationTransitionEffect(
         PlatformOrientation.Portrait
     }
     val stagePortrait = fullscreen && portraitStage
-    LaunchedEffect(fullscreen, stagePortrait, screenLocked, allowLandscape, isWideScreen, context) {
+    LaunchedEffect(
+        fullscreen,
+        stagePortrait,
+        screenLocked,
+        allowLandscape,
+        isWideScreen,
+        rotatesInPlace,
+        nativeRotation,
+        context,
+    ) {
         if (fullscreen) onHoldSplitForPortraitChange(true)
         if (fullscreen && screenLocked) return@LaunchedEffect
-        if (useNativeFullscreenRotation && (!fullscreen || !stagePortrait)) {
+        val animatePortraitExit = !fullscreen && portraitStage && !windowLandscape() && progress.value > 0.001f
+        if (nativeRotation && !animatePortraitExit && (!fullscreen || !stagePortrait)) {
             if (fullscreen) {
                 val targetOrientation = currentWindowLandscapeOrientation(context)
                     ?.takeIf { windowLandscape() }
@@ -360,7 +408,7 @@ internal fun StageOrientationTransitionEffect(
                     1f,
                     tween(COLOROS_VIDEO_ROTATE_DURATION_MS, easing = ColorOSMoveEase),
                 )
-                if (!platformRotatesFullscreenInPlace) {
+                if (!rotatesInPlace) {
                     setScreenOrientation(context, degreesToLandscapeOrientation(angle.value))
                 }
             } else {
