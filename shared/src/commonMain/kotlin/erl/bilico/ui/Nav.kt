@@ -246,8 +246,9 @@ class NavState {
     fun releaseFrozenBelowOnTouch() {
         for (i in stack.lastIndex downTo 0) {
             val e = stack[i]
-            if (e.exiting && !e.minimizingToOrb && e.belowFrozen) {
+            if (e.exiting && e.belowFrozen) {
                 e.belowFrozen = false
+                e.belowFreezeReleasedByTouch = true
             }
         }
     }
@@ -269,13 +270,14 @@ class NavState {
         }
         val wasPreviewing = entry.previewing
         entry.previewing = false
+        entry.belowFreezeReleasedByTouch = false
         entry.exiting = true
         val needAlignBeforeFreeze = !minimize && entry.expand && !wasPreviewing && originNeedsBarAlignment(entry.origin)
         if (!minimize && entry.expand && !wasPreviewing && !needAlignBeforeFreeze) {
             entry.origin?.let { it.recording = true; it.refreshKey++ }
         }
         val freezeBelowOnExit = true
-        entry.belowFrozen = freezeBelowOnExit && !needAlignBeforeFreeze
+        entry.belowFrozen = freezeBelowOnExit && !needAlignBeforeFreeze && !entry.belowFreezeReleasedByTouch
         val scope = host
         if (scope == null) {
             entry.origin?.recording = false
@@ -321,10 +323,10 @@ class NavState {
                 else -> 2
             }
             if (freezeBelowOnExit && !wasPreviewing && !needAlignBeforeFreeze) {
-                entry.belowFrozen = true
+                if (!entry.belowFreezeReleasedByTouch) entry.belowFrozen = true
                 repeat(settleFrames) { withFrameNanos { } }
             } else if (freezeBelowOnExit && needAlignBeforeFreeze) {
-                entry.belowFrozen = true
+                if (!entry.belowFreezeReleasedByTouch) entry.belowFrozen = true
                 repeat(settleFrames) { withFrameNanos { } }
             } else if (!wasPreviewing) {
                 withFrameNanos { }
@@ -367,6 +369,7 @@ class NavState {
                     entry.transitionJob = null
                     entry.animating = false
                     entry.belowFrozen = false
+                    entry.belowFreezeReleasedByTouch = false
                     entry.origin?.recording = false
                     entry.orbOverrideOrigin?.recording = false
                 }
@@ -384,6 +387,7 @@ class NavState {
         entry.transitionJob?.cancel()
         entry.transitionJob = null
         entry.animating = false
+        entry.belowFreezeReleasedByTouch = false
         val targetOrb = if (shouldMinimizeOnPop(entry)) minimizeTargetOrigin(entry) else null
         if (targetOrb?.bounds != null) {
             entry.orbOverrideOrigin = targetOrb
@@ -414,6 +418,7 @@ class NavState {
         entry.previewing = false
         entry.minimizingToOrb = false
         entry.belowFrozen = false
+        entry.belowFreezeReleasedByTouch = false
         entry.origin?.recording = false
         entry.orbOverrideOrigin?.recording = false
         entry.orbOverrideOrigin = null
@@ -435,6 +440,7 @@ class NavState {
         entry.minimizingToOrb = false
         entry.exiting = false
         entry.previewing = false
+        entry.belowFreezeReleasedByTouch = false
         entry.belowFrozen = true
         stack.add(entry)
         val scope = host ?: return
@@ -490,6 +496,7 @@ class NavState {
         entry.exiting = false
         entry.previewing = false
         entry.minimizingToOrb = false
+        entry.belowFreezeReleasedByTouch = false
         entry.orbOverrideOrigin = null
         entry.progress.snapTo(0f)
         entry.fade.snapTo(0f)

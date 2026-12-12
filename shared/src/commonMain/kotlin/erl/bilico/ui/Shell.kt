@@ -308,7 +308,7 @@ fun MainShell(nav: NavState, container: AppContainer) {
     val context = LocalPlatformContext.current
     val freezeStaticForOrbMinimize =
         !erl.bilico.platform.platformUsesOffscreenExpandCompositing &&
-            nav.isMinimizingToOrb &&
+            nav.stack.any { (it.exiting || it.previewing) && it.minimizingToOrb && it.belowFrozen } &&
             !feedPanelCovering
     val orbFreezeScale = (2.25f / pageDensity.density).coerceIn(0.67f, 1f)
     Box(Modifier.fillMaxSize()) {

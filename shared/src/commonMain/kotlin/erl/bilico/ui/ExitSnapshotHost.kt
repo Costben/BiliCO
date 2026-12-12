@@ -3,6 +3,7 @@ package erl.bilico.ui
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -38,6 +39,7 @@ internal fun ExitSnapshotHost(
     allowPointerThroughWhenFrozen: Boolean = false,
     rasterizeScale: Float = if (platformUseRasterizedExitSnapshot) 1f else 0f,
     deferCaptureFrame: Boolean = false,
+    collapsedState: MutableState<Boolean>? = null,
     modifier: Modifier = Modifier.fillMaxSize(),
     content: @Composable () -> Unit,
 ) {
@@ -63,8 +65,12 @@ internal fun ExitSnapshotHost(
         }
     }
     val readyToCapture = active && (!deferCaptureFrame || captureArmed)
+    val isContentCollapsed = active && allowPointerThroughWhenFrozen && snapshotCaptured
     SideEffect {
         alphaChannel?.handlesAlpha = readyToCapture
+        if (collapsedState != null && collapsedState.value != isContentCollapsed) {
+            collapsedState.value = isContentCollapsed
+        }
     }
     Box(
         modifier
@@ -119,7 +125,7 @@ internal fun ExitSnapshotHost(
         Box(
             Modifier.layout { measurable, constraints ->
                 val placeable = measurable.measure(constraints)
-                if (active && allowPointerThroughWhenFrozen && snapshotCaptured) {
+                if (isContentCollapsed) {
                     layout(0, 0) {}
                 } else {
                     layout(placeable.width, placeable.height) { placeable.place(0, 0) }

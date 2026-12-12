@@ -8,8 +8,10 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -148,9 +150,45 @@ internal fun RouteLayer(
         }
     }
 
+    val freezePlaybackOnIosExit = !platformUsesOffscreenExpandCompositing && (entry.exiting || entry.previewing)
+    val bypassExitSnapshot = entry.hasSurfaceView || (entry.route.isPlayback() && !freezePlaybackOnIosExit)
+    val freezeSelf = !bypassExitSnapshot && (
+        (!entry.route.isPlayback() && entry.expand && entry.animating) ||
+            entry.exiting ||
+            entry.previewing
+        )
+    val freezeBelow = belowSlideDriver &&
+        !bypassExitSnapshot &&
+        slideDriver != null &&
+        slideDriver.belowFrozen &&
+        !(entry.route == Route.Main && slideDriver.minimizingToOrb)
+    val freezeSnapshot = freezeSelf || freezeBelow
+    // iOS 退场期间 BiliPlayerSurface 会立即卸载 UIKitView 改画静态帧，允许快照就绪后折叠内容子树让出触摸命中。
+    val hasPlatformView = entry.hasSurfaceView ||
+        (entry.route.isPlayback() && !freezePlaybackOnIosExit) ||
+        entry.route is Route.WebPage ||
+        entry.route is Route.WebLogin ||
+        entry.route is Route.WebProfileEdit
+    val allowPointerThroughWhenFrozen = entry.exiting && !entry.previewing && !hasPlatformView
+
+    // 退场动画期间只要内容子树仍处于放置状态（如 Android 播放页实时缩放或快照捕获前几帧），
+    // 把实际树压到栈顶页面 zIndex 之下并将视觉输出镜像回顶层，确保触摸直接落到下方目标页面不中断。
+    val frozenContentCollapsed = remember(entry) { mutableStateOf(false) }
+    val mirrorToOverlay = entry.exiting &&
+        !entry.previewing &&
+        !entry.hasSurfaceView &&
+        !frozenContentCollapsed.value &&
+        !isMinimized
+    val mirrorLayer = rememberGraphicsLayer()
+    val layerZIndex = when {
+        isMinimized -> -1f
+        mirrorToOverlay -> 0.5f + index * 0.01f
+        else -> 1f + index * 0.01f
+    }
+
     val layer = Modifier
         .fillMaxSize()
-        .zIndex(if (isMinimized) -1f else 1f + index * 0.01f)
+        .zIndex(layerZIndex)
         .then(
             if (isTop) {
                 Modifier
@@ -165,6 +203,19 @@ internal fun RouteLayer(
                         }
                     }
                     .pointerInput(Unit) { detectTapGestures { } }
+            } else {
+                Modifier
+            },
+        )
+        .then(
+            if (mirrorToOverlay) {
+                Modifier.drawWithContent {
+                    if (!mirrorLayer.isReleased) {
+                        mirrorLayer.record {
+                            this@drawWithContent.drawContent()
+                        }
+                    }
+                }
             } else {
                 Modifier
             },
@@ -239,26 +290,6 @@ internal fun RouteLayer(
         routeDispatcherOwner.navigationEventDispatcher.isEnabled = isTop
     }
 
-    val freezePlaybackOnIosExit = !platformUsesOffscreenExpandCompositing && (entry.exiting || entry.previewing)
-    val bypassExitSnapshot = entry.hasSurfaceView || (entry.route.isPlayback() && !freezePlaybackOnIosExit)
-    val freezeSelf = !bypassExitSnapshot && (
-        (!entry.route.isPlayback() && entry.expand && entry.animating) ||
-            entry.exiting ||
-            entry.previewing
-        )
-    val freezeBelow = belowSlideDriver &&
-        !bypassExitSnapshot &&
-        slideDriver != null &&
-        slideDriver.belowFrozen &&
-        !(entry.route == Route.Main && slideDriver.minimizingToOrb)
-    val freezeSnapshot = freezeSelf || freezeBelow
-    val hasPlatformView = entry.route.isPlayback() ||
-        entry.hasSurfaceView ||
-        entry.route is Route.WebPage ||
-        entry.route is Route.WebLogin ||
-        entry.route is Route.WebProfileEdit
-    val allowPointerThroughWhenFrozen = entry.exiting && !entry.previewing && !hasPlatformView
-
     // 3x iPhone 屏以 2.25x（约 345 PPI，高于视网膜阈值）采样静态快照，2x iPad 维持 1.0x 原生分辨率：
     // 外观与 3x 无可分辨差异，但像素量与纹理上传减半、模糊开销降为 42%。
     val iosRetinaSnapshotScale = (2.25f / LocalDensity.current.density).coerceIn(0.67f, 1f)
@@ -291,6 +322,7 @@ internal fun RouteLayer(
                         allowPointerThroughWhenFrozen = allowPointerThroughWhenFrozen,
                         rasterizeScale = exitRasterizeScale,
                         deferCaptureFrame = freezePlaybackOnIosExit && entry.route.isPlayback(),
+                        collapsedState = frozenContentCollapsed,
                     ) {
                         RouteContent(entry.route, nav, container)
                     }
@@ -301,10 +333,26 @@ internal fun RouteLayer(
                     hasSurfaceView = bypassExitSnapshot,
                     allowPointerThroughWhenFrozen = allowPointerThroughWhenFrozen,
                     rasterizeScale = exitRasterizeScale,
+                    collapsedState = frozenContentCollapsed,
                 ) {
                     RouteContent(entry.route, nav, container)
                 }
             }
+        }
+        if (mirrorToOverlay) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .zIndex(1f + index * 0.01f)
+                    .drawBehind {
+                        progress()
+                        entry.fade.value
+                        entry.offset.value
+                        if (!mirrorLayer.isReleased) {
+                            drawLayer(mirrorLayer)
+                        }
+                    },
+            )
         }
     }
 }
@@ -356,6 +404,7 @@ private fun RouteContent(route: Route, nav: NavState, container: AppContainer) {
         Route.Messages -> MessageScreen(container, nav)
         Route.BangumiFollow -> BangumiFollowScreen(container, nav)
         Route.Login -> LoginScreen(container, nav)
+        Route.AppLogin -> LoginScreen(container, nav, appOnly = true)
         Route.WebLogin -> WebLoginScreen(container, nav)
         Route.WebProfileEdit -> WebProfileEditScreen(container, nav)
         is Route.EmoteManager -> EmoteManagerScreen(container, nav, route.url)

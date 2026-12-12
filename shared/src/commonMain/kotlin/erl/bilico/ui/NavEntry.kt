@@ -34,6 +34,9 @@ class NavEntry(
     /** 底层页面已准备好冻结为单张静态 GPU 快照时为 true。 */
     var belowFrozen by mutableStateOf(false)
 
+    /** 退场期间用户已触碰底层页面并解除冻结，禁止后续 settle 帧再次把它冻回去。 */
+    var belowFreezeReleasedByTouch by mutableStateOf(false)
+
     /** 最小化或从融合球还原期间，临时接管展开/收起锚点，不覆盖卡片原始 origin。 */
     var orbOverrideOrigin by mutableStateOf<ExpandOrigin?>(null)
     var minimizingToOrb by mutableStateOf(false)
