@@ -131,6 +131,7 @@ fun MeScreen(
     onEditProfile: () -> Unit = {},
 ) {
     val account by container.session.account.collectAsStateWithLifecycle()
+    val appLoginAvailable by container.session.appLoginAvailable.collectAsStateWithLifecycle()
     val sessions by container.session.sessions.collectAsStateWithLifecycle()
     val unread by container.messages.unread.collectAsStateWithLifecycle()
     val downloadTasks by container.downloads.tasks.collectAsStateWithLifecycle()
@@ -496,6 +497,7 @@ fun MeScreen(
         AccountSwitchDialog(
             sessions = sessions,
             activeMid = current?.mid,
+            activeAppLoginAvailable = appLoginAvailable,
             onDismiss = { switchAccounts = false },
             onSwitch = { mid ->
                 switchAccounts = false

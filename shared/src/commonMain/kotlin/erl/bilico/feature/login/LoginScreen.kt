@@ -20,8 +20,10 @@ import erl.bilico.ui.components.SecondaryPage
 fun LoginScreen(
     container: AppContainer,
     nav: NavState,
+    appOnly: Boolean = false,
 ) {
     val account by container.session.account.collectAsStateWithLifecycle()
+    val appLoginAvailable by container.session.appLoginAvailable.collectAsStateWithLifecycle()
     val viewModel: LoginViewModel = viewModel {
         LoginViewModel(container.session)
     }
@@ -35,13 +37,20 @@ fun LoginScreen(
         val current = account ?: return@LaunchedEffect
         if (current.mid != entryMid) nav.pop()
     }
+    LaunchedEffect(appOnly, appLoginAvailable) {
+        if (appOnly && appLoginAvailable) {
+            container.settings.setFeedSource(0)
+            nav.pop()
+        }
+    }
 
-    SecondaryPage(title = "登录", onBack = nav::pop) {
+    SecondaryPage(title = if (appOnly) "APP 登录" else "登录", onBack = nav::pop) {
         item(key = "login") {
             LoginContent(
                 state = state,
                 onRefresh = viewModel::refreshQr,
                 onWebLogin = { nav.push(Route.WebLogin) },
+                appOnly = appOnly,
             )
         }
     }

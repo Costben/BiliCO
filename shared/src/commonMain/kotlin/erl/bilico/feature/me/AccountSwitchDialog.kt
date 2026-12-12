@@ -49,6 +49,7 @@ import io.github.suqi8.coui.kmp.theme.COUITheme
 internal fun AccountSwitchDialog(
     sessions: List<StoredSession>,
     activeMid: Long?,
+    activeAppLoginAvailable: Boolean = false,
     onDismiss: () -> Unit,
     onSwitch: (Long) -> Unit,
     onRemove: (Long) -> Unit,
@@ -83,6 +84,7 @@ internal fun AccountSwitchDialog(
                     AccountRow(
                         session = session,
                         active = session.mid == activeMid,
+                        appLoginAvailable = session.mid == activeMid && activeAppLoginAvailable,
                         onSwitch = {
                             pending = { onSwitch(session.mid) }
                             show = false
@@ -112,6 +114,7 @@ internal fun AccountSwitchDialog(
 private fun AccountRow(
     session: StoredSession,
     active: Boolean,
+    appLoginAvailable: Boolean,
     onSwitch: () -> Unit,
     onRemove: () -> Unit,
 ) {
@@ -139,7 +142,7 @@ private fun AccountRow(
                 maxLines = 1,
             )
             Text(
-                text = "UID ${session.mid}",
+                text = if (appLoginAvailable) "APP 登录 · UID ${session.mid}" else "网页登录 · UID ${session.mid}",
                 fontSize = 12.sp,
                 color = scheme.onSurfaceSecondary,
                 maxLines = 1,

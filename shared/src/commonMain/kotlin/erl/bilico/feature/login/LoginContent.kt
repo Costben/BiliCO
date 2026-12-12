@@ -29,6 +29,7 @@ fun LoginContent(
     state: LoginUiState,
     onRefresh: () -> Unit,
     onWebLogin: () -> Unit = {},
+    appOnly: Boolean = false,
 ) {
     Column(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp),
@@ -81,11 +82,13 @@ fun LoginContent(
                         Button(onClick = onRefresh) { Text("刷新二维码") }
                         Spacer(Modifier.width(12.dp))
                     }
-                    Button(
-                        onClick = onWebLogin,
-                        modifier = Modifier.testTag("btn_web_login"),
-                    ) {
-                        Text("网页登录")
+                    if (!appOnly) {
+                        Button(
+                            onClick = onWebLogin,
+                            modifier = Modifier.testTag("btn_web_login"),
+                        ) {
+                            Text("网页登录")
+                        }
                     }
                 }
 
@@ -101,7 +104,8 @@ fun LoginContent(
         Spacer(Modifier.height(20.dp))
 
         Text(
-            text = "支持 App 扫码与网页登录（短信验证码 / 密码），登录后默认 1080P",
+            text = if (appOnly) "请使用哔哩哔哩 App 扫码，完成后可使用 App 端推荐" else
+                "支持 App 扫码与网页登录（短信验证码 / 密码），登录后默认 1080P",
             style = COUITheme.textStyles.footnote2,
             color = COUITheme.colorScheme.onSurfaceVariantSummary,
             textAlign = TextAlign.Center,

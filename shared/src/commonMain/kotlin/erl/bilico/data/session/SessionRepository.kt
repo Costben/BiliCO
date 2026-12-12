@@ -50,6 +50,10 @@ class SessionRepository(
     private val _account = MutableStateFlow<Account?>(null)
     val account: StateFlow<Account?> = _account.asStateFlow()
 
+    /** 当前账号是否拥有 APP 登录凭据，可用于区分 APP 登录与网页登录。 */
+    private val _appLoginAvailable = MutableStateFlow(false)
+    val appLoginAvailable: StateFlow<Boolean> = _appLoginAvailable.asStateFlow()
+
     private val _sessions = MutableStateFlow<List<StoredSession>>(emptyList())
     val sessions: StateFlow<List<StoredSession>> = _sessions.asStateFlow()
 
@@ -158,9 +162,11 @@ class SessionRepository(
         val sessData = cookieMap["SESSDATA"]?.trim().orEmpty()
         require(sessData.isNotEmpty()) { "未检测到登录凭证（SESSDATA）" }
         cookies.putAll(cookieMap)
+        _appLoginAvailable.value = false
         buvid.ensure()
         val account = refreshProfile() ?: error("读取账号信息失败，请重试")
         upsertCurrentSession(account)
+        _appLoginAvailable.value = readTokens().first?.isNotBlank() == true
         account
     }
 
@@ -287,6 +293,7 @@ class SessionRepository(
             it[KEY_REFRESH_TOKEN] = refreshToken
             it[KEY_ACCESS_TOKEN_MID] = ownerMid
         }
+        _appLoginAvailable.value = accessToken.isNotBlank()
     }
 
     suspend fun clearTokens() {
@@ -295,6 +302,7 @@ class SessionRepository(
             it.remove(KEY_REFRESH_TOKEN)
             it.remove(KEY_ACCESS_TOKEN_MID)
         }
+        _appLoginAvailable.value = false
     }
 
     suspend fun readTokens(): Pair<String?, String?> {
@@ -369,11 +377,13 @@ class SessionRepository(
         recoverMissingAuthCookies(cachedAccount?.mid ?: 0L)
         if (!isLoggedIn()) {
             _account.value = null
+            _appLoginAvailable.value = false
             if (cachedAccount != null) {
                 context.biliDataStore.edit { it.remove(KEY_ACCOUNT) }
             }
             return
         }
+        _appLoginAvailable.value = readTokens().first?.isNotBlank() == true
         if (cachedAccount != null) {
             _account.value = cachedAccount
         }
@@ -438,6 +448,7 @@ class SessionRepository(
             it.remove(KEY_ACCESS_TOKEN_MID)
         }
         _account.value = null
+        _appLoginAvailable.value = false
     }
 
     private companion object {

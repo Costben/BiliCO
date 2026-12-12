@@ -256,10 +256,10 @@ class SettingsRepository(
     private val _lineSwitchHint = MutableStateFlow(true)
     val lineSwitchHint: StateFlow<Boolean> = _lineSwitchHint.asStateFlow()
 
-    /** 首页推荐流来源：0 App 端推荐，1 网页端推荐。 */
+    /** 首页推荐流来源：0 App 端推荐，1 网页端推荐。新安装默认使用网页端账号推荐。 */
     // 同步读出：推荐页启动就按它取缓存，异步 restore 晚到再改值会把刚摆出的缓存清掉重拉。
     private val _feedSource = MutableStateFlow(
-        KeyValueStore(context, "bilico").getInt(KEY_FEED_SOURCE.name, 0).coerceIn(0, 1),
+        KeyValueStore(context, "bilico").getInt(KEY_FEED_SOURCE.name, 1).coerceIn(0, 1),
     )
     val feedSource: StateFlow<Int> = _feedSource.asStateFlow()
 
@@ -476,7 +476,7 @@ class SettingsRepository(
         _defaultQuality.value = DefaultQuality.fromId(prefs[KEY_QUALITY] ?: DefaultQuality.P1080.id).id
         _cdnOption.value = CdnOption.fromId(prefs[KEY_CDN]).id
         _lineSwitchHint.value = prefs[KEY_LINE_SWITCH_HINT] ?: true
-        _feedSource.value = (prefs[KEY_FEED_SOURCE] ?: 0).coerceIn(0, 1)
+        _feedSource.value = (prefs[KEY_FEED_SOURCE] ?: 1).coerceIn(0, 1)
         _searchHistory.value = prefs[KEY_SEARCH_HISTORY]
             ?.split('\u0001')
             ?.filter { it.isNotBlank() }

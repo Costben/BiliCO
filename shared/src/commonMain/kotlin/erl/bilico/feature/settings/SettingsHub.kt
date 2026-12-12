@@ -336,7 +336,20 @@ internal fun rememberSettingsHub(
                             summary = "切换首页推荐为 App 端或网页端；云端黑名单与「我不想看」偏好按当前账号同步",
                             modifier = Modifier.testTag("settings_feed_source"),
                             cardListPosition = pos,
-                            onSelectedIndexChange = container.settings::setFeedSource,
+                            onSelectedIndexChange = { selected ->
+                                if (selected != 0) {
+                                    container.settings.setFeedSource(selected)
+                                } else {
+                                    scope.launch {
+                                        val accessKey = container.session.readTokens().first
+                                        if (accessKey.isNullOrBlank()) {
+                                            nav.push(Route.AppLogin)
+                                        } else {
+                                            container.settings.setFeedSource(0)
+                                        }
+                                    }
+                                }
+                            },
                         )
                     },
                     SettingsEntry(

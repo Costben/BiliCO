@@ -71,7 +71,10 @@ class FeedRepository(
                 video.bvid !in excludeBvids && blockSnapshot.shouldShowFeedVideo(video)
             }
             val targetCount = count?.coerceIn(1, FeedPreferences.MAX_REFRESH_COUNT)
-            if (settings.feedSource.value == 1) {
+            val accessKey = session.readTokens().first
+            // 网页扫码登录只提供 Cookie，App 推荐接口需要 access_key 才能绑定到同一账号。
+            // 没有 access_key 时继续请求 App 接口会得到匿名推荐，和网页端兴趣完全脱节。
+            if (settings.feedSource.value == 1 || accessKey.isNullOrBlank()) {
                 return@runCatching fetchWebRecommend(page, targetCount, shouldInclude)
             }
             val appItems = runCatching { fetchAppRecommend(page, targetCount, shouldInclude) }.getOrNull().orEmpty()

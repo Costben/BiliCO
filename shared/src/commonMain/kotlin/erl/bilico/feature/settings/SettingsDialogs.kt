@@ -16,6 +16,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -191,6 +192,7 @@ internal fun SettingsDialogsHost(
     onDismissSwitchAccounts: () -> Unit,
     onDismissLogout: () -> Unit,
 ) {
+    val appLoginAvailable by container.session.appLoginAvailable.collectAsStateWithLifecycle()
     if (pickAccentColor) {
         AccentColorPickerDialog(
             darkMode = darkMode,
@@ -257,6 +259,7 @@ internal fun SettingsDialogsHost(
         AccountSwitchDialog(
             sessions = sessions,
             activeMid = account?.mid,
+            activeAppLoginAvailable = appLoginAvailable,
             onDismiss = onDismissSwitchAccounts,
             onSwitch = { mid ->
                 onDismissSwitchAccounts()
