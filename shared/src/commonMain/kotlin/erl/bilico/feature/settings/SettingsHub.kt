@@ -13,6 +13,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.SingletonImageLoader
 import erl.bilico.data.util.Formatters
+import erl.bilico.data.settings.SuperResolutionMode
 import erl.bilico.di.AppContainer
 import erl.bilico.platform.LocalPlatformContext
 import erl.bilico.platform.currentAppVersionName
@@ -56,6 +57,7 @@ internal fun rememberSettingsHub(
     val scope = rememberCoroutineScope()
 
     val darkMode by container.settings.darkMode.collectAsStateWithLifecycle()
+    val pureBlackMode by container.settings.pureBlackMode.collectAsStateWithLifecycle()
     val blurEffectsEnabled by container.settings.blurEffectsEnabled.collectAsStateWithLifecycle()
     val allowLandscape by container.settings.allowLandscape.collectAsStateWithLifecycle()
     val landscapeAutoFullscreen by container.settings.landscapeAutoFullscreen.collectAsStateWithLifecycle()
@@ -80,6 +82,8 @@ internal fun rememberSettingsHub(
     val autoRotateMode by container.settings.autoRotateMode.collectAsStateWithLifecycle()
     val iosFullscreenMode by container.settings.iosFullscreenMode.collectAsStateWithLifecycle()
     val gestureVolBright by container.settings.gestureVolumeBrightness.collectAsStateWithLifecycle()
+    val gestureStep by container.settings.gestureStep.collectAsStateWithLifecycle()
+    val superResolution by container.settings.superResolution.collectAsStateWithLifecycle()
     val fullscreenGestureHint by container.settings.fullscreenGestureHint.collectAsStateWithLifecycle()
     val playerConicLight by container.settings.playerConicLight.collectAsStateWithLifecycle()
     val playerLoadingStyle by container.settings.playerLoadingStyle.collectAsStateWithLifecycle()
@@ -149,6 +153,7 @@ internal fun rememberSettingsHub(
         addAll(
             displaySettingsSections(
                 darkMode = darkMode,
+                pureBlackMode = pureBlackMode,
                 blurEffectsEnabled = blurEffectsEnabled,
                 allowLandscape = allowLandscape,
                 landscapeAutoFullscreen = landscapeAutoFullscreen,
@@ -175,6 +180,7 @@ internal fun rememberSettingsHub(
                 predictiveBackFollow = predictiveBackFollow,
                 predictiveBackBackdropStyle = predictiveBackBackdropStyle,
                 onDarkModeChange = container.settings::setDarkMode,
+                onPureBlackModeChange = container.settings::setPureBlackMode,
                 onBlurEffectsEnabledChange = container.settings::setBlurEffectsEnabled,
                 onOpenWideScreenSettings = { nav.push(Route.WideScreenSettings) },
                 onPickAccentColor = { pickAccentColor = true },
@@ -213,6 +219,9 @@ internal fun rememberSettingsHub(
                 adjustableLongPressSpeed = adjustableLongPressSpeed,
                 swipeDownLockLongPressSpeed = swipeDownLockLongPressSpeed,
                 gestureVolBright = gestureVolBright,
+                gestureStep = gestureStep,
+                superResolutionEnabled = superResolution.enabled,
+                superResolutionMode = superResolution.mode,
                 fullscreenGestureHint = fullscreenGestureHint,
                 gestureHaptic = gestureHaptic,
                 playerConicLight = playerConicLight,
@@ -235,6 +244,14 @@ internal fun rememberSettingsHub(
                 onAdjustableLongPressSpeedChange = container.settings::setAdjustableLongPressSpeed,
                 onSwipeDownLockLongPressSpeedChange = container.settings::setSwipeDownLockLongPressSpeed,
                 onGestureVolBrightChange = container.settings::setGestureVolumeBrightness,
+                onGestureStepCustomChange = container.settings::setGestureStepCustom,
+                onGestureSeekModeChange = container.settings::setGestureSeekMode,
+                onGestureSeekSecondsChange = container.settings::setGestureSeekSeconds,
+                onGestureSeekPercentChange = container.settings::setGestureSeekPercent,
+                onGestureVolumePercentChange = container.settings::setGestureVolumePercent,
+                onGestureBrightnessPercentChange = container.settings::setGestureBrightnessPercent,
+                onSuperResolutionEnabledChange = container.settings::setSuperResolutionEnabled,
+                onSuperResolutionModeChange = container.settings::setSuperResolutionMode,
                 onFullscreenGestureHintChange = container.settings::setFullscreenGestureHint,
                 onGestureHapticChange = container.settings::setGestureHaptic,
                 onOpenTopBarSettings = { showTopBarSettings = true },

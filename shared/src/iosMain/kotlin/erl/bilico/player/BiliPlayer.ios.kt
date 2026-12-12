@@ -464,6 +464,9 @@ actual class BiliPlayer actual constructor(context: PlatformContext) {
         }
     }
 
+    actual fun setSuperResolutionMode(mode: Int) {
+    }
+
     actual fun addListener(listener: BiliPlayerListener) { if (!listeners.contains(listener)) listeners.add(listener) }
     actual fun removeListener(listener: BiliPlayerListener) { listeners.remove(listener) }
     actual fun captureCurrentFrame(): ImageBitmap? =

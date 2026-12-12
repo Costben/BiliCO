@@ -102,19 +102,24 @@ class MainActivity : ComponentActivity() {
             val accentHyperlink by container.settings.accentHyperlink.collectAsStateWithLifecycle()
             val meIconColorMode by container.settings.meIconColorMode.collectAsStateWithLifecycle()
             val blurEffectsEnabled by container.settings.blurEffectsEnabled.collectAsStateWithLifecycle()
+            val pureBlackMode by container.settings.pureBlackMode.collectAsStateWithLifecycle()
             BiliCoTheme(
                 darkMode = darkMode,
                 accentColor = accentColor,
                 accentHyperlink = accentHyperlink,
                 meIconColorMode = meIconColorMode,
                 blurEffectsEnabled = blurEffectsEnabled,
+                pureBlackMode = pureBlackMode,
             ) {
                 val dark = isDarkTheme(darkMode)
-                DisposableEffect(dark) {
+                DisposableEffect(dark, pureBlackMode) {
                     window.setBackgroundDrawable(
                         ColorDrawable(
-                            if (dark) Color.rgb(0x30, 0x30, 0x30)
-                            else Color.rgb(0xF0, 0xF1, 0xF2),
+                            when {
+                                !dark -> Color.rgb(0xF0, 0xF1, 0xF2)
+                                pureBlackMode -> Color.BLACK
+                                else -> Color.rgb(0x30, 0x30, 0x30)
+                            },
                         ),
                     )
                     enableEdgeToEdge(

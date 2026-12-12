@@ -98,6 +98,19 @@ internal val BrightnessIcon: ImageVector by lazy {
 internal val VolumeIcon: ImageVector
     get() = COUIIcons.Line.VolumeOn
 
+internal val SuperResolutionIcon: ImageVector by lazy {
+    unifiedStrokeIcon(
+        name = "SuperResolution",
+        paths = listOf(
+            "M4.5,4.5H10.5V6H6V10.5H4.5Z",
+            "M13.5,4.5H19.5V10.5H18V6H13.5Z",
+            "M4.5,13.5H6V18H10.5V19.5H4.5Z",
+            "M18,13.5H19.5V19.5H13.5V18H18Z",
+            "M8,12H16",
+        ),
+    )
+}
+
 internal val BellOutlineIcon: ImageVector by lazy {
     unifiedStrokeIcon(
         name = "BellOutline",

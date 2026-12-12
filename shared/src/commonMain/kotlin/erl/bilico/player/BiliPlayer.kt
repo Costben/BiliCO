@@ -78,6 +78,7 @@ expect class BiliPlayer(context: PlatformContext) {
     fun pause()
     fun seekTo(positionMs: Long)
     fun setPlaybackSpeed(speed: Float)
+    fun setSuperResolutionMode(mode: Int)
     fun addListener(listener: BiliPlayerListener)
     fun removeListener(listener: BiliPlayerListener)
     fun captureCurrentFrame(): ImageBitmap?

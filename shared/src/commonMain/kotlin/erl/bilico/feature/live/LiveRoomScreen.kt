@@ -28,6 +28,7 @@ import erl.bilico.data.model.DanmakuItem
 import erl.bilico.data.model.DanmakuType
 import erl.bilico.data.model.EmoteImage
 import erl.bilico.data.model.LiveCandidate
+import erl.bilico.data.settings.GestureStepSettings
 import erl.bilico.di.AppContainer
 import erl.bilico.feature.video.DanmakuActionCallbacks
 import erl.bilico.feature.video.DanmakuOverlay
@@ -104,6 +105,7 @@ fun LiveRoomScreen(
     val gestureHaptic by container.settings.gestureHaptic.collectAsStateWithLifecycle()
     val autoRotateMode by container.settings.autoRotateMode.collectAsStateWithLifecycle()
     val gestureVolBright by container.settings.gestureVolumeBrightness.collectAsStateWithLifecycle()
+    val gestureStep by container.settings.gestureStep.collectAsStateWithLifecycle()
     val fullscreenGestureHint by container.settings.fullscreenGestureHint.collectAsStateWithLifecycle()
     val inPipMode = LocalInPipMode.current
 
@@ -452,6 +454,7 @@ fun LiveRoomScreen(
                 hapticEnabled = gestureHaptic,
                 volumeBrightnessEnabled = gestureVolBright,
                 fullscreenHintEnabled = fullscreenGestureHint,
+                stepSettings = gestureStep,
                 qualities = state.playback?.qualities.orEmpty(),
                 activeQuality = state.activeQuality,
                 onSelectQuality = viewModel::selectQuality,

@@ -50,6 +50,12 @@ import erl.bilico.data.settings.SettingsKeys.KEY_FOLDABLE_MODE
 import erl.bilico.data.settings.SettingsKeys.KEY_FS_GESTURE_HINT
 import erl.bilico.data.settings.SettingsKeys.KEY_GESTURE_HAPTIC
 import erl.bilico.data.settings.SettingsKeys.KEY_GESTURE_VOL_BRIGHT
+import erl.bilico.data.settings.SettingsKeys.KEY_GESTURE_BRIGHTNESS_PERCENT
+import erl.bilico.data.settings.SettingsKeys.KEY_GESTURE_SEEK_MODE
+import erl.bilico.data.settings.SettingsKeys.KEY_GESTURE_SEEK_PERCENT
+import erl.bilico.data.settings.SettingsKeys.KEY_GESTURE_SEEK_SECONDS
+import erl.bilico.data.settings.SettingsKeys.KEY_GESTURE_STEP_CUSTOM
+import erl.bilico.data.settings.SettingsKeys.KEY_GESTURE_VOLUME_PERCENT
 import erl.bilico.data.settings.SettingsKeys.KEY_IN_APP_BACKGROUND_PLAY
 import erl.bilico.data.settings.SettingsKeys.KEY_IN_APP_UPDATE
 import erl.bilico.data.settings.SettingsKeys.KEY_LANDSCAPE_AUTO_FULLSCREEN
@@ -63,7 +69,10 @@ import erl.bilico.data.settings.SettingsKeys.KEY_PLAYER_CONIC_LIGHT
 import erl.bilico.data.settings.SettingsKeys.KEY_PLAYER_LOADING_STYLE
 import erl.bilico.data.settings.SettingsKeys.KEY_PREDICTIVE_BACK_FOLLOW
 import erl.bilico.data.settings.SettingsKeys.KEY_PREDICTIVE_BACK_BACKDROP_STYLE
+import erl.bilico.data.settings.SettingsKeys.KEY_PURE_BLACK_MODE
 import erl.bilico.data.settings.SettingsKeys.KEY_QUALITY
+import erl.bilico.data.settings.SettingsKeys.KEY_SUPER_RESOLUTION_ENABLED
+import erl.bilico.data.settings.SettingsKeys.KEY_SUPER_RESOLUTION_MODE
 import erl.bilico.data.settings.SettingsKeys.KEY_RETURN_BOUNCE
 import erl.bilico.data.settings.SettingsKeys.KEY_RELATED_VIDEO_CARD_FRAME
 import erl.bilico.data.settings.SettingsKeys.KEY_SEARCH_HISTORY
@@ -169,6 +178,12 @@ class SettingsRepository(
     private val _darkMode = MutableStateFlow(0)
     val darkMode: StateFlow<Int> = _darkMode.asStateFlow()
 
+    /** 深色模式下是否把页面背景换成纯黑；卡片、胶囊与弹窗等其余元素保持原样。 */
+    private val _pureBlackMode = MutableStateFlow(
+        KeyValueStore(context, "bilico").getBoolean(KEY_PURE_BLACK_MODE.name, false),
+    )
+    val pureBlackMode: StateFlow<Boolean> = _pureBlackMode.asStateFlow()
+
     /** 是否开启全局高阶材质（模糊与透明）；关闭后统一退化为纯色实心以降低性能开销与功耗。 */
     private val _blurEffectsEnabled = MutableStateFlow(
         KeyValueStore(context, "bilico").let { kv ->
@@ -248,6 +263,9 @@ class SettingsRepository(
 
     private val _defaultQuality = MutableStateFlow(DefaultQuality.P1080.id)
     val defaultQuality: StateFlow<Int> = _defaultQuality.asStateFlow()
+
+    private val _superResolution = MutableStateFlow(SuperResolutionSettings())
+    val superResolution: StateFlow<SuperResolutionSettings> = _superResolution.asStateFlow()
 
     private val _cdnOption = MutableStateFlow(CdnOption.Auto.id)
     val cdnOption: StateFlow<String> = _cdnOption.asStateFlow()
@@ -373,6 +391,9 @@ class SettingsRepository(
     private val _gestureVolumeBrightness = MutableStateFlow(true)
     val gestureVolumeBrightness: StateFlow<Boolean> = _gestureVolumeBrightness.asStateFlow()
 
+    private val _gestureStep = MutableStateFlow(GestureStepSettings.Defaults)
+    val gestureStep: StateFlow<GestureStepSettings> = _gestureStep.asStateFlow()
+
     private val _fullscreenGestureHint = MutableStateFlow(true)
     val fullscreenGestureHint: StateFlow<Boolean> = _fullscreenGestureHint.asStateFlow()
 
@@ -439,6 +460,7 @@ class SettingsRepository(
     suspend fun loadFromStore() {
         val prefs = context.biliDataStore.data.first()
         _darkMode.value = prefs[KEY_DARK_MODE] ?: 0
+        _pureBlackMode.value = prefs[KEY_PURE_BLACK_MODE] ?: false
         val blurEnabledValue = prefs[KEY_BLUR_EFFECTS_ENABLED] ?: true
         _blurEffectsEnabled.value = blurEnabledValue
         val allowLandscapeValue = prefs[KEY_ALLOW_LANDSCAPE] ?: false
@@ -474,6 +496,10 @@ class SettingsRepository(
         _accentHyperlink.value = prefs[KEY_ACCENT_HYPERLINK] ?: false
         _meIconColorMode.value = (prefs[KEY_ME_ICON_COLOR_MODE] ?: 0).coerceIn(0, 2)
         _defaultQuality.value = DefaultQuality.fromId(prefs[KEY_QUALITY] ?: DefaultQuality.P1080.id).id
+        _superResolution.value = SuperResolutionSettings(
+            enabled = prefs[KEY_SUPER_RESOLUTION_ENABLED] ?: false,
+            mode = SuperResolutionMode.fromId(prefs[KEY_SUPER_RESOLUTION_MODE] ?: SuperResolutionMode.EFFICIENCY.id),
+        )
         _cdnOption.value = CdnOption.fromId(prefs[KEY_CDN]).id
         _lineSwitchHint.value = prefs[KEY_LINE_SWITCH_HINT] ?: true
         _feedSource.value = (prefs[KEY_FEED_SOURCE] ?: 1).coerceIn(0, 1)
@@ -535,6 +561,18 @@ class SettingsRepository(
         _iosInPlaceFullscreen.value = iosMode == IosFullscreenMode.IN_PLACE
         syncPlatformIosFullscreenSmoothTransition(iosMode == IosFullscreenMode.SMOOTH_SYSTEM)
         _gestureVolumeBrightness.value = prefs[KEY_GESTURE_VOL_BRIGHT] ?: true
+        _gestureStep.value = GestureStepSettings(
+            custom = prefs[KEY_GESTURE_STEP_CUSTOM] ?: false,
+            seekMode = GestureSeekMode.fromId(prefs[KEY_GESTURE_SEEK_MODE] ?: 0),
+            seekSeconds = (prefs[KEY_GESTURE_SEEK_SECONDS] ?: GestureStepSettings.DEFAULT_SEEK_SECONDS)
+                .coerceIn(GestureStepSettings.MIN_SEEK_SECONDS, GestureStepSettings.MAX_SEEK_SECONDS),
+            seekPercent = (prefs[KEY_GESTURE_SEEK_PERCENT] ?: GestureStepSettings.DEFAULT_SEEK_PERCENT)
+                .coerceIn(GestureStepSettings.MIN_PERCENT, GestureStepSettings.MAX_PERCENT),
+            volumePercent = (prefs[KEY_GESTURE_VOLUME_PERCENT] ?: GestureStepSettings.DEFAULT_VOLUME_PERCENT)
+                .coerceIn(GestureStepSettings.MIN_PERCENT, GestureStepSettings.MAX_PERCENT),
+            brightnessPercent = (prefs[KEY_GESTURE_BRIGHTNESS_PERCENT] ?: GestureStepSettings.DEFAULT_BRIGHTNESS_PERCENT)
+                .coerceIn(GestureStepSettings.MIN_PERCENT, GestureStepSettings.MAX_PERCENT),
+        )
         _fullscreenGestureHint.value = prefs[KEY_FS_GESTURE_HINT] ?: true
         _playerConicLight.value = prefs[KEY_PLAYER_CONIC_LIGHT] ?: true
         _playerLoadingStyle.value = PlayerLoadingStyle.fromId(
@@ -618,6 +656,40 @@ class SettingsRepository(
     fun setGestureVolumeBrightness(enabled: Boolean) {
         _gestureVolumeBrightness.value = enabled
         scope.launch { context.biliDataStore.edit { it[KEY_GESTURE_VOL_BRIGHT] = enabled } }
+    }
+
+    fun setGestureStepCustom(enabled: Boolean) {
+        _gestureStep.value = _gestureStep.value.copy(custom = enabled)
+        scope.launch { context.biliDataStore.edit { it[KEY_GESTURE_STEP_CUSTOM] = enabled } }
+    }
+
+    fun setGestureSeekMode(mode: GestureSeekMode) {
+        _gestureStep.value = _gestureStep.value.copy(seekMode = mode)
+        scope.launch { context.biliDataStore.edit { it[KEY_GESTURE_SEEK_MODE] = mode.id } }
+    }
+
+    fun setGestureSeekSeconds(seconds: Int) {
+        val value = seconds.coerceIn(GestureStepSettings.MIN_SEEK_SECONDS, GestureStepSettings.MAX_SEEK_SECONDS)
+        _gestureStep.value = _gestureStep.value.copy(seekSeconds = value)
+        scope.launch { context.biliDataStore.edit { it[KEY_GESTURE_SEEK_SECONDS] = value } }
+    }
+
+    fun setGestureSeekPercent(percent: Int) {
+        val value = percent.coerceIn(GestureStepSettings.MIN_PERCENT, GestureStepSettings.MAX_PERCENT)
+        _gestureStep.value = _gestureStep.value.copy(seekPercent = value)
+        scope.launch { context.biliDataStore.edit { it[KEY_GESTURE_SEEK_PERCENT] = value } }
+    }
+
+    fun setGestureVolumePercent(percent: Int) {
+        val value = percent.coerceIn(GestureStepSettings.MIN_PERCENT, GestureStepSettings.MAX_PERCENT)
+        _gestureStep.value = _gestureStep.value.copy(volumePercent = value)
+        scope.launch { context.biliDataStore.edit { it[KEY_GESTURE_VOLUME_PERCENT] = value } }
+    }
+
+    fun setGestureBrightnessPercent(percent: Int) {
+        val value = percent.coerceIn(GestureStepSettings.MIN_PERCENT, GestureStepSettings.MAX_PERCENT)
+        _gestureStep.value = _gestureStep.value.copy(brightnessPercent = value)
+        scope.launch { context.biliDataStore.edit { it[KEY_GESTURE_BRIGHTNESS_PERCENT] = value } }
     }
 
     fun setFullscreenGestureHint(enabled: Boolean) {
@@ -937,6 +1009,12 @@ class SettingsRepository(
         scope.launch { context.biliDataStore.edit { it[KEY_DARK_MODE] = _darkMode.value } }
     }
 
+    fun setPureBlackMode(enabled: Boolean) {
+        if (enabled == _pureBlackMode.value) return
+        _pureBlackMode.value = enabled
+        scope.launch { context.biliDataStore.edit { it[KEY_PURE_BLACK_MODE] = enabled } }
+    }
+
     fun setBlurEffectsEnabled(enabled: Boolean) {
         if (enabled == _blurEffectsEnabled.value) return
         _blurEffectsEnabled.value = enabled
@@ -1021,6 +1099,27 @@ class SettingsRepository(
         val resolved = DefaultQuality.fromId(quality).id
         _defaultQuality.value = resolved
         scope.launch { context.biliDataStore.edit { it[KEY_QUALITY] = resolved } }
+    }
+
+    fun setSuperResolutionEnabled(enabled: Boolean) {
+        val current = _superResolution.value
+        val nextMode = if (enabled && current.mode == SuperResolutionMode.OFF) {
+            SuperResolutionMode.EFFICIENCY
+        } else {
+            current.mode
+        }
+        _superResolution.value = current.copy(enabled = enabled, mode = nextMode)
+        scope.launch {
+            context.biliDataStore.edit {
+                it[KEY_SUPER_RESOLUTION_ENABLED] = enabled
+                it[KEY_SUPER_RESOLUTION_MODE] = nextMode.id
+            }
+        }
+    }
+
+    fun setSuperResolutionMode(mode: SuperResolutionMode) {
+        _superResolution.value = _superResolution.value.copy(mode = mode)
+        scope.launch { context.biliDataStore.edit { it[KEY_SUPER_RESOLUTION_MODE] = mode.id } }
     }
 
     fun setCdnOption(id: String) {

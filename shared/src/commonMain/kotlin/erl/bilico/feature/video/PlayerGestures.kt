@@ -43,6 +43,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import erl.bilico.data.model.VideoChapter
+import erl.bilico.data.settings.GestureSeekMode
+import erl.bilico.data.settings.GestureStepSettings
 import erl.bilico.platform.LocalScreenConfig
 import erl.bilico.ui.components.FullscreenExitIcon
 import erl.bilico.ui.components.FullscreenIcon
@@ -87,6 +89,7 @@ internal fun PlayerGestureLayer(
     hapticEnabled: Boolean,
     volumeBrightnessEnabled: Boolean,
     fullscreenHintEnabled: Boolean,
+    stepSettings: GestureStepSettings = GestureStepSettings.Defaults,
     onTap: (Offset) -> Unit,
     onDoubleTap: () -> Unit,
     onSeek: (Long) -> Unit,
@@ -114,6 +117,7 @@ internal fun PlayerGestureLayer(
     val currentFullscreen by rememberUpdatedState(fullscreen)
     val currentHapticEnabled by rememberUpdatedState(hapticEnabled)
     val currentVolBrightEnabled by rememberUpdatedState(volumeBrightnessEnabled)
+    val currentStep by rememberUpdatedState(stepSettings.effective)
     val currentHintEnabled by rememberUpdatedState(fullscreenHintEnabled)
     val currentOnTap by rememberUpdatedState(onTap)
     val currentOnDoubleTap by rememberUpdatedState(onDoubleTap)
@@ -346,13 +350,17 @@ internal fun PlayerGestureLayer(
                             change.consume()
                             when (activeMode) {
                                 DragMode.SEEK -> {
-                                    val spanMs = minOf(currentDuration, 180_000L).coerceAtLeast(15_000L)
+                                    val spanMs = when (currentStep.seekMode) {
+                                        GestureSeekMode.SECONDS -> currentStep.seekSeconds * 1000L
+                                        GestureSeekMode.PERCENT ->
+                                            (currentDuration * currentStep.seekPercent / 100.0).toLong()
+                                    }
                                     val offsetMs = (((totalDx - baseDx) / width) * spanMs).toLong()
                                     seekPreviewMs = (seekBaseMs + offsetMs).coerceIn(0L, currentDuration)
                                 }
 
                                 DragMode.BRIGHTNESS -> {
-                                    val next = (startBrightness - (totalDy - baseDy) / (height * 0.75f))
+                                    val next = (startBrightness - (totalDy - baseDy) / (height * currentStep.brightnessPercent / 100f))
                                         .coerceIn(0.02f, 1f)
                                     levelFraction = next
                                     writeScreenBrightness(next)
@@ -364,7 +372,7 @@ internal fun PlayerGestureLayer(
                                 }
 
                                 DragMode.VOLUME -> {
-                                    val next = (startVolume - (totalDy - baseDy) / (height * 0.75f))
+                                    val next = (startVolume - (totalDy - baseDy) / (height * currentStep.volumePercent / 100f))
                                         .coerceIn(0f, 1f)
                                     levelFraction = next
                                     currentOnVolumeChange(next)

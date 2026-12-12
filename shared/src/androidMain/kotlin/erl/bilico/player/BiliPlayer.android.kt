@@ -39,6 +39,7 @@ import androidx.media3.exoplayer.SeekParameters
 import androidx.media3.exoplayer.hls.HlsMediaSource
 import androidx.media3.exoplayer.source.MergingMediaSource
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
+import androidx.media3.effect.Anime4KEffect
 import androidx.media3.ui.AspectRatioFrameLayout
 import erl.bilico.platform.PlatformContext
 import okhttp3.OkHttpClient
@@ -94,6 +95,10 @@ actual class BiliPlayer actual constructor(context: PlatformContext) {
     private var activeMediaGeneration: Long = -1L
 
     private var isLiveMedia: Boolean = false
+    private var superResolutionMode: Int = 0
+
+    /** 视频特效管线（PlaybackVideoGraphWrapper）是否已经装进当前 ExoPlayer；装上后画面尺寸等回调走特效管线，所以只在真正开超分时才装。 */
+    private var effectsPipelineInstalled: Boolean = false
 
     val exoPlayer: ExoPlayer = ExoPlayer.Builder(appContext)
         .setLoadControl(
@@ -267,6 +272,7 @@ actual class BiliPlayer actual constructor(context: PlatformContext) {
         attachedTextureView?.let { exoPlayer.setVideoTextureView(it) }
         awaitingFreshMedia = false
         exoPlayer.playWhenReady = playWhenReady
+        if (!isLive && superResolutionMode > 0) installSuperResolutionEffect()
         exoPlayer.prepare()
     }
 
@@ -296,6 +302,8 @@ actual class BiliPlayer actual constructor(context: PlatformContext) {
         exoPlayer.clearMediaItems()
         exoPlayer.volume = 1f
         exoPlayer.setPlaybackSpeed(1f)
+        superResolutionMode = 0
+        clearSuperResolutionEffect()
     }
 
     actual fun clearMediaItems() {
@@ -335,6 +343,34 @@ actual class BiliPlayer actual constructor(context: PlatformContext) {
         exoPlayer.setPlaybackSpeed(speed.coerceIn(0.25f, 4f))
     }
 
+    actual fun setSuperResolutionMode(mode: Int) {
+        val next = mode.coerceIn(0, 2)
+        if (next == superResolutionMode) return
+        superResolutionMode = next
+        if (isLiveMedia) return
+        if (next > 0) {
+            val needsRestart = !effectsPipelineInstalled && exoPlayer.mediaItemCount > 0
+            installSuperResolutionEffect()
+            // 特效管线只能在渲染器启用时建立：首次开超分时重新 prepare 一次，位置与播放状态保持不变。
+            if (needsRestart) {
+                exoPlayer.stop()
+                exoPlayer.prepare()
+            }
+        } else if (effectsPipelineInstalled) {
+            exoPlayer.setVideoEffects(emptyList())
+        }
+    }
+
+    private fun installSuperResolutionEffect() {
+        effectsPipelineInstalled = true
+        exoPlayer.setVideoEffects(listOf(Anime4KEffect(quality = superResolutionMode >= 2)))
+    }
+
+    private fun clearSuperResolutionEffect() {
+        if (!effectsPipelineInstalled) return
+        exoPlayer.setVideoEffects(emptyList())
+    }
+
     actual fun addListener(listener: BiliPlayerListener) {
         listeners.addIfAbsent(listener)
     }
@@ -364,6 +400,7 @@ actual class BiliPlayer actual constructor(context: PlatformContext) {
         attachedBlackCoverView = null
         exoPlayer.removeListener(internalListener)
         listeners.clear()
+        clearSuperResolutionEffect()
         exoPlayer.release()
     }
 

@@ -6,12 +6,14 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import erl.bilico.data.model.VideoEpisode
+import erl.bilico.data.settings.GestureStepSettings
 import erl.bilico.data.settings.PlayerLoadingStyle
 import erl.bilico.di.AppContainer
 import erl.bilico.platform.LocalPlatformContext
@@ -93,6 +95,8 @@ internal fun BoxScope.VideoPlayerSlot(
     val adjustableLongPressSpeed by container.settings.adjustableLongPressSpeed.collectAsStateWithLifecycle()
     val swipeDownLockLongPressSpeed by container.settings.swipeDownLockLongPressSpeed.collectAsStateWithLifecycle()
     val gestureVolBright by container.settings.gestureVolumeBrightness.collectAsStateWithLifecycle()
+    val gestureStep by container.settings.gestureStep.collectAsStateWithLifecycle()
+    val superResolution by container.settings.superResolution.collectAsStateWithLifecycle()
     val fullscreenGestureHint by container.settings.fullscreenGestureHint.collectAsStateWithLifecycle()
     val playerConicLight by container.settings.playerConicLight.collectAsStateWithLifecycle()
     val sponsorBlockEnabled by container.settings.sponsorBlockEnabled.collectAsStateWithLifecycle()
@@ -115,6 +119,10 @@ internal fun BoxScope.VideoPlayerSlot(
         bvid = if (state.offlineMode) "" else bvid,
         cid = state.selectedCid,
     )
+
+    LaunchedEffect(player, superResolution.activeMode) {
+        player.setSuperResolutionMode(superResolution.activeMode.id)
+    }
 
     VideoPlayer(
         player = player,
@@ -140,6 +148,7 @@ internal fun BoxScope.VideoPlayerSlot(
         hapticEnabled = gestureHaptic,
         volumeBrightnessEnabled = gestureVolBright,
         fullscreenHintEnabled = fullscreenGestureHint,
+        stepSettings = gestureStep,
         conicLightEnabled = playerConicLight,
         qualities = state.source?.qualities.orEmpty(),
         activeQuality = state.activeQuality,

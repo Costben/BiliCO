@@ -17,12 +17,14 @@ fun BiliCoApp(context: PlatformContext = PlatformContext()) {
     val accentHyperlink by container.settings.accentHyperlink.collectAsStateWithLifecycle()
     val meIconColorMode by container.settings.meIconColorMode.collectAsStateWithLifecycle()
     val blurEffectsEnabled by container.settings.blurEffectsEnabled.collectAsStateWithLifecycle()
+    val pureBlackMode by container.settings.pureBlackMode.collectAsStateWithLifecycle()
     BiliCoTheme(
         darkMode = darkMode,
         accentColor = accentColor,
         accentHyperlink = accentHyperlink,
         meIconColorMode = meIconColorMode,
         blurEffectsEnabled = blurEffectsEnabled,
+        pureBlackMode = pureBlackMode,
     ) {
         BiliCoRoot(container = container)
     }

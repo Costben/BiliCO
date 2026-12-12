@@ -21,6 +21,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import erl.bilico.data.model.PlaybackEndMode
 import erl.bilico.data.model.isHdr
+import erl.bilico.data.settings.GestureStepSettings
 import erl.bilico.di.AppContainer
 import erl.bilico.feature.comment.ReplyThreadController
 import erl.bilico.feature.download.PgcDownloadDialog
@@ -107,6 +108,7 @@ fun PgcScreen(
     val swipeDownLockLongPressSpeed by container.settings.swipeDownLockLongPressSpeed.collectAsStateWithLifecycle()
     val autoRotateMode by container.settings.autoRotateMode.collectAsStateWithLifecycle()
     val gestureVolBright by container.settings.gestureVolumeBrightness.collectAsStateWithLifecycle()
+    val gestureStep by container.settings.gestureStep.collectAsStateWithLifecycle()
     val fullscreenGestureHint by container.settings.fullscreenGestureHint.collectAsStateWithLifecycle()
     val playerConicLight by container.settings.playerConicLight.collectAsStateWithLifecycle()
     val speedLocked by container.settings.speedLocked.collectAsStateWithLifecycle()
@@ -436,6 +438,7 @@ fun PgcScreen(
                 hapticEnabled = gestureHaptic,
                 volumeBrightnessEnabled = gestureVolBright,
                 fullscreenHintEnabled = fullscreenGestureHint,
+                stepSettings = gestureStep,
                 conicLightEnabled = playerConicLight,
                 qualities = state.source?.qualities.orEmpty(),
                 activeQuality = state.activeQuality,

@@ -63,6 +63,7 @@ import erl.bilico.ui.components.MenuSubmitSponsorIcon
 import erl.bilico.ui.components.MenuSwitchLineIcon
 import erl.bilico.ui.components.MenuTopBarSettingsIcon
 import erl.bilico.ui.components.PlayerScrim
+import erl.bilico.ui.components.SuperResolutionIcon
 import erl.bilico.ui.components.TopBarMoreIcon
 import erl.bilico.ui.components.menuIcon
 import io.github.suqi8.coui.kmp.basic.DropdownDefaults
@@ -520,13 +521,16 @@ internal fun PlayerBottomMenuControl(
     }
 }
 
-internal enum class PlayerPopupMenu { NONE, MORE, EPISODES, SPEED, QUALITY, SUBTITLE }
+internal enum class PlayerPopupMenu { NONE, MORE, EPISODES, SPEED, QUALITY, SUBTITLE, SUPER_RESOLUTION }
 
 @Composable
 internal fun RowScope.PlayerBottomTrailingControls(
     subtitleLabel: String?,
     speed: Float,
     qualityLabel: String?,
+    superResolutionEnabled: Boolean = false,
+    superResolutionActive: Boolean = false,
+    superResolutionModeLabel: String = "关闭",
     fullscreen: Boolean,
     liveMode: Boolean = false,
     onSelectLine: (() -> Unit)? = null,
@@ -540,12 +544,14 @@ internal fun RowScope.PlayerBottomTrailingControls(
     episodesMenuItems: List<CouiMenuItem>,
     speedMenuItems: List<CouiMenuItem>,
     qualityMenuItems: List<CouiMenuItem>,
+    superResolutionMenuItems: List<CouiMenuItem> = emptyList(),
     subtitleMenuItems: List<CouiMenuItem>,
     stageCoords: () -> LayoutCoordinates?,
     onEpisodesEndChange: (Dp) -> Unit,
     onSubtitleEndChange: (Dp) -> Unit,
     onSpeedEndChange: (Dp) -> Unit,
     onQualityEndChange: (Dp) -> Unit,
+    onSuperResolutionEndChange: (Dp) -> Unit = {},
     onToggleFullscreen: () -> Unit,
 ) {
     val labelPaddingH = if (fullscreen) 8.dp else 4.dp
@@ -620,6 +626,39 @@ internal fun RowScope.PlayerBottomTrailingControls(
         modifier = Modifier.padding(start = wideGap),
         horizontalPadding = labelPaddingH,
     )
+    if (superResolutionEnabled) {
+        val density = LocalDensity.current
+        Box(
+            modifier = Modifier.onGloballyPositioned { coords ->
+                val stage = stageCoords() ?: return@onGloballyPositioned
+                if (stage.isAttached && coords.isAttached) {
+                    val box = stage.localBoundingBoxOf(coords)
+                    onSuperResolutionEndChange(with(density) { (stage.size.width - box.right).coerceAtLeast(0f).toDp() })
+                }
+            },
+        ) {
+            PlayerIconButton(
+                icon = SuperResolutionIcon,
+                label = "视频超分 $superResolutionModeLabel",
+                onClick = { onOpenMenu(PlayerPopupMenu.SUPER_RESOLUTION) },
+                tint = if (activeMenu == PlayerPopupMenu.SUPER_RESOLUTION || superResolutionActive) {
+                    COUITheme.colorScheme.primary
+                } else {
+                    Color.White
+                },
+                buttonSize = if (fullscreen) 40.dp else 36.dp,
+                iconPadding = if (fullscreen) 9.dp else 7.dp,
+            )
+            if (!fullscreen) {
+                CouiPopupMenu(
+                    show = activeMenu == PlayerPopupMenu.SUPER_RESOLUTION,
+                    onDismiss = onDismissMenu,
+                    items = superResolutionMenuItems,
+                    alignment = PopupPositionProvider.Align.End,
+                )
+            }
+        }
+    }
     PlayerIconButton(
         icon = if (fullscreen) FullscreenExitIcon else FullscreenIcon,
         label = if (fullscreen) "退出全屏" else "全屏",
@@ -662,10 +701,12 @@ internal fun PlayerStagePopupMenus(
     speedMenuItems: List<CouiMenuItem>,
     qualityMenuItems: List<CouiMenuItem>,
     subtitleMenuItems: List<CouiMenuItem>,
+    superResolutionMenuItems: List<CouiMenuItem> = emptyList(),
     episodesEndMargin: Dp,
     speedEndMargin: Dp,
     qualityEndMargin: Dp,
     subtitleEndMargin: Dp,
+    superResolutionEndMargin: Dp = 64.dp,
     speedLocked: Boolean,
     onToggleSpeedLock: () -> Unit,
 ) {
@@ -704,7 +745,8 @@ internal fun PlayerStagePopupMenus(
         val bottomMenuShown = activeMenu == PlayerPopupMenu.EPISODES ||
             activeMenu == PlayerPopupMenu.SPEED ||
             activeMenu == PlayerPopupMenu.QUALITY ||
-            activeMenu == PlayerPopupMenu.SUBTITLE
+            activeMenu == PlayerPopupMenu.SUBTITLE ||
+            activeMenu == PlayerPopupMenu.SUPER_RESOLUTION
         val shownMenu = if (bottomMenuShown) activeMenu else lastBottomMenu
         CouiStagePopupMenu(
             show = bottomMenuShown,
@@ -713,6 +755,7 @@ internal fun PlayerStagePopupMenus(
                 PlayerPopupMenu.EPISODES -> episodesMenuItems
                 PlayerPopupMenu.SPEED -> speedMenuItems
                 PlayerPopupMenu.QUALITY -> qualityMenuItems
+                PlayerPopupMenu.SUPER_RESOLUTION -> superResolutionMenuItems
                 else -> subtitleMenuItems
             },
             alignment = Alignment.BottomEnd,
@@ -722,6 +765,7 @@ internal fun PlayerStagePopupMenus(
                 PlayerPopupMenu.EPISODES -> episodesEndMargin
                 PlayerPopupMenu.SPEED -> speedEndMargin
                 PlayerPopupMenu.QUALITY -> qualityEndMargin
+                PlayerPopupMenu.SUPER_RESOLUTION -> superResolutionEndMargin
                 else -> subtitleEndMargin
             },
             headerContent = if (shownMenu == PlayerPopupMenu.SPEED) {

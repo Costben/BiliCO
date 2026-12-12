@@ -7,9 +7,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import erl.bilico.data.repository.CdnOption
 import erl.bilico.data.settings.AutoNextPreferences
 import erl.bilico.data.settings.DefaultQuality
+import erl.bilico.data.settings.GestureSeekMode
+import erl.bilico.data.settings.GestureStepSettings
 import erl.bilico.data.settings.IosFullscreenMode
 import erl.bilico.data.settings.PlayerLoadingStyle
 import erl.bilico.data.settings.StatsOverlayPreferences
+import erl.bilico.data.settings.SuperResolutionMode
 import erl.bilico.di.LocalAppContainer
 import erl.bilico.feature.video.rememberDraftIntSliderState
 import erl.bilico.platform.platformSupportsInPlaceFullscreenOption
@@ -30,6 +33,9 @@ internal fun playerSettingsSections(
     adjustableLongPressSpeed: Boolean,
     swipeDownLockLongPressSpeed: Boolean,
     gestureVolBright: Boolean,
+    gestureStep: GestureStepSettings,
+    superResolutionEnabled: Boolean,
+    superResolutionMode: SuperResolutionMode,
     fullscreenGestureHint: Boolean,
     gestureHaptic: Boolean,
     playerConicLight: Boolean,
@@ -52,6 +58,14 @@ internal fun playerSettingsSections(
     onAdjustableLongPressSpeedChange: (Boolean) -> Unit,
     onSwipeDownLockLongPressSpeedChange: (Boolean) -> Unit,
     onGestureVolBrightChange: (Boolean) -> Unit,
+    onGestureStepCustomChange: (Boolean) -> Unit,
+    onGestureSeekModeChange: (GestureSeekMode) -> Unit,
+    onGestureSeekSecondsChange: (Int) -> Unit,
+    onGestureSeekPercentChange: (Int) -> Unit,
+    onGestureVolumePercentChange: (Int) -> Unit,
+    onGestureBrightnessPercentChange: (Int) -> Unit,
+    onSuperResolutionEnabledChange: (Boolean) -> Unit,
+    onSuperResolutionModeChange: (SuperResolutionMode) -> Unit,
     onFullscreenGestureHintChange: (Boolean) -> Unit,
     onGestureHapticChange: (Boolean) -> Unit,
     onOpenTopBarSettings: () -> Unit,
@@ -98,6 +112,47 @@ internal fun playerSettingsSections(
                 title = "默认清晰度",
                 summary = qualitySummary.ifEmpty { null },
                 modifier = Modifier.testTag("settings_quality"),
+                cardListPosition = pos,
+            )
+        },
+        SettingsEntry(
+            id = "super_resolution",
+            title = "视频超分",
+            summary = if (superResolutionEnabled) superResolutionMode.label else "关闭",
+            keywords = "超分 Anime4K 锐化 画质 视频",
+        ) { pos ->
+            SettingsSwitchRow(
+                checked = superResolutionEnabled,
+                onCheckedChange = onSuperResolutionEnabledChange,
+                title = "视频超分",
+                summary = "在播放器底栏显示超分按钮并增强低清视频细节",
+                modifier = Modifier.testTag("settings_super_resolution"),
+                cardListPosition = pos,
+            )
+        },
+        SettingsEntry(
+            id = "super_resolution_mode",
+            title = "超分档位",
+            summary = superResolutionMode.label,
+            keywords = "超分 效率 画质 档位",
+            visible = superResolutionEnabled,
+        ) { pos ->
+            val modeEntry = remember(superResolutionMode) {
+                DropdownEntry(
+                    SuperResolutionMode.entries.filter { it != SuperResolutionMode.OFF }.map { option ->
+                        DropdownItem(
+                            text = option.label,
+                            selected = option == superResolutionMode,
+                            onClick = { onSuperResolutionModeChange(option) },
+                        )
+                    },
+                )
+            }
+            SettingsDropdownRow(
+                entry = modeEntry,
+                title = "超分档位",
+                summary = superResolutionMode.label,
+                modifier = Modifier.testTag("settings_super_resolution_mode"),
                 cardListPosition = pos,
             )
         },
@@ -276,6 +331,157 @@ internal fun playerSettingsSections(
                 onCheckedChange = onGestureVolBrightChange,
                 title = "手势调节亮度与音量",
                 modifier = Modifier.testTag("settings_gesture_vol_bright"),
+                cardListPosition = pos,
+            )
+        },
+        SettingsEntry(
+            id = "gesture_step_custom",
+            title = "自定义步进",
+            summary = if (gestureStep.custom) "已自定义横滑、音量与亮度的手势步进" else "关闭时使用默认步进",
+            keywords = "自定义 步进 灵敏度 横滑 音量 亮度 手势",
+            visible = gestureVolBright,
+        ) { pos ->
+            SettingsSwitchRow(
+                checked = gestureStep.custom,
+                onCheckedChange = onGestureStepCustomChange,
+                title = "自定义步进",
+                summary = if (gestureStep.custom) "已自定义横滑、音量与亮度的手势步进" else "关闭时使用默认步进",
+                modifier = Modifier.testTag("settings_gesture_step_custom"),
+                cardListPosition = pos,
+            )
+        },
+        SettingsEntry(
+            id = "gesture_seek_mode",
+            title = "横滑快进/快退方式",
+            summary = gestureStep.seekMode.label,
+            keywords = "横滑 滑动 快进 快退 进度 步进 秒数 百分比",
+            visible = gestureVolBright && gestureStep.custom,
+        ) { pos ->
+            val seekModeEntry = remember(gestureStep.seekMode) {
+                DropdownEntry(
+                    GestureSeekMode.entries.map { option ->
+                        DropdownItem(
+                            text = option.label,
+                            selected = option == gestureStep.seekMode,
+                            onClick = { onGestureSeekModeChange(option) },
+                        )
+                    },
+                )
+            }
+            SettingsDropdownRow(
+                entry = seekModeEntry,
+                title = "横滑快进/快退方式",
+                summary = gestureStep.seekMode.label,
+                modifier = Modifier.testTag("settings_gesture_seek_mode"),
+                cardListPosition = pos,
+            )
+        },
+        SettingsEntry(
+            id = "gesture_seek_seconds",
+            title = "横滑全宽快进时长",
+            summary = "从播放器一端滑到另一端快进/快退的时长",
+            keywords = "横滑 秒数 时长 快进 快退 步进",
+            visible = gestureVolBright && gestureStep.custom && gestureStep.seekMode == GestureSeekMode.SECONDS,
+        ) { pos ->
+            val sliderState = rememberDraftIntSliderState(
+                gestureStep.seekSeconds.coerceIn(
+                    GestureStepSettings.MIN_SEEK_SECONDS,
+                    GestureStepSettings.MAX_SEEK_SECONDS,
+                ),
+            )
+            SettingsSliderRow(
+                value = sliderState.draftValue,
+                onValueChange = { sliderState.draftValue = it },
+                onValueChangeFinished = { sliderState.commit(onGestureSeekSecondsChange) },
+                title = "横滑全宽快进时长",
+                summary = "从播放器一端滑到另一端快进/快退的时长",
+                valueText = "${sliderState.roundedInt} 秒",
+                valueRange = GestureStepSettings.MIN_SEEK_SECONDS.toFloat()..
+                    GestureStepSettings.MAX_SEEK_SECONDS.toFloat(),
+                steps = GestureStepSettings.MAX_SEEK_SECONDS -
+                    GestureStepSettings.MIN_SEEK_SECONDS - 1,
+                modifier = Modifier.testTag("settings_gesture_seek_seconds"),
+                cardListPosition = pos,
+            )
+        },
+        SettingsEntry(
+            id = "gesture_seek_percent",
+            title = "横滑全宽快进比例",
+            summary = "从播放器一端滑到另一端快进/快退总时长的比例",
+            keywords = "横滑 百分比 比例 时长 快进 快退 步进",
+            visible = gestureVolBright && gestureStep.custom && gestureStep.seekMode == GestureSeekMode.PERCENT,
+        ) { pos ->
+            val sliderState = rememberDraftIntSliderState(
+                gestureStep.seekPercent.coerceIn(
+                    GestureStepSettings.MIN_PERCENT,
+                    GestureStepSettings.MAX_PERCENT,
+                ),
+            )
+            SettingsSliderRow(
+                value = sliderState.draftValue,
+                onValueChange = { sliderState.draftValue = it },
+                onValueChangeFinished = { sliderState.commit(onGestureSeekPercentChange) },
+                title = "横滑全宽快进比例",
+                summary = "从播放器一端滑到另一端快进/快退总时长的比例",
+                valueText = "${sliderState.roundedInt}%",
+                valueRange = GestureStepSettings.MIN_PERCENT.toFloat()..
+                    GestureStepSettings.MAX_PERCENT.toFloat(),
+                steps = GestureStepSettings.MAX_PERCENT - GestureStepSettings.MIN_PERCENT - 1,
+                modifier = Modifier.testTag("settings_gesture_seek_percent"),
+                cardListPosition = pos,
+            )
+        },
+        SettingsEntry(
+            id = "gesture_volume_percent",
+            title = "音量步进",
+            summary = "竖滑多少比例的屏幕高度走完 0 到 100% 音量",
+            keywords = "音量 声音 竖滑 步进 灵敏度 百分比",
+            visible = gestureVolBright && gestureStep.custom,
+        ) { pos ->
+            val sliderState = rememberDraftIntSliderState(
+                gestureStep.volumePercent.coerceIn(
+                    GestureStepSettings.MIN_PERCENT,
+                    GestureStepSettings.MAX_PERCENT,
+                ),
+            )
+            SettingsSliderRow(
+                value = sliderState.draftValue,
+                onValueChange = { sliderState.draftValue = it },
+                onValueChangeFinished = { sliderState.commit(onGestureVolumePercentChange) },
+                title = "音量步进",
+                summary = "竖滑多少比例的屏幕高度走完 0 到 100% 音量",
+                valueText = "${sliderState.roundedInt}%",
+                valueRange = GestureStepSettings.MIN_PERCENT.toFloat()..
+                    GestureStepSettings.MAX_PERCENT.toFloat(),
+                steps = GestureStepSettings.MAX_PERCENT - GestureStepSettings.MIN_PERCENT - 1,
+                modifier = Modifier.testTag("settings_gesture_volume_percent"),
+                cardListPosition = pos,
+            )
+        },
+        SettingsEntry(
+            id = "gesture_brightness_percent",
+            title = "亮度步进",
+            summary = "竖滑多少比例的屏幕高度走完 0 到 100% 亮度",
+            keywords = "亮度 屏幕 竖滑 步进 灵敏度 百分比",
+            visible = gestureVolBright && gestureStep.custom,
+        ) { pos ->
+            val sliderState = rememberDraftIntSliderState(
+                gestureStep.brightnessPercent.coerceIn(
+                    GestureStepSettings.MIN_PERCENT,
+                    GestureStepSettings.MAX_PERCENT,
+                ),
+            )
+            SettingsSliderRow(
+                value = sliderState.draftValue,
+                onValueChange = { sliderState.draftValue = it },
+                onValueChangeFinished = { sliderState.commit(onGestureBrightnessPercentChange) },
+                title = "亮度步进",
+                summary = "竖滑多少比例的屏幕高度走完 0 到 100% 亮度",
+                valueText = "${sliderState.roundedInt}%",
+                valueRange = GestureStepSettings.MIN_PERCENT.toFloat()..
+                    GestureStepSettings.MAX_PERCENT.toFloat(),
+                steps = GestureStepSettings.MAX_PERCENT - GestureStepSettings.MIN_PERCENT - 1,
+                modifier = Modifier.testTag("settings_gesture_brightness_percent"),
                 cardListPosition = pos,
             )
         },

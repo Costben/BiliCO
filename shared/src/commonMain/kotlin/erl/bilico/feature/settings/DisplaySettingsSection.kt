@@ -21,6 +21,7 @@ import io.github.suqi8.coui.kmp.theme.COUITheme
 /** 设置页「显示」分组条目，包含主题配色、信息流排版与页面返回动效。 */
 internal fun displaySettingsSections(
     darkMode: Int,
+    pureBlackMode: Boolean,
     blurEffectsEnabled: Boolean,
     allowLandscape: Boolean,
     landscapeAutoFullscreen: Boolean,
@@ -47,6 +48,7 @@ internal fun displaySettingsSections(
     predictiveBackFollow: Boolean,
     predictiveBackBackdropStyle: PredictiveBackBackdropStyle,
     onDarkModeChange: (Int) -> Unit,
+    onPureBlackModeChange: (Boolean) -> Unit,
     onBlurEffectsEnabledChange: (Boolean) -> Unit,
     onOpenWideScreenSettings: () -> Unit,
     onPickAccentColor: () -> Unit,
@@ -89,6 +91,21 @@ internal fun displaySettingsSections(
                 modifier = Modifier.testTag("settings_dark"),
                 cardListPosition = pos,
                 onSelectedIndexChange = onDarkModeChange,
+            )
+        },
+        SettingsEntry(
+            id = "pure_black",
+            title = "纯黑模式",
+            summary = "深色模式下把页面背景换成纯黑，不使用灰色；卡片、胶囊与弹窗等其他元素保持不变",
+            keywords = "黑屏 纯黑 黑色 背景 OLED 省电 深色 夜间 pure black amoled",
+        ) { pos ->
+            SettingsSwitchRow(
+                checked = pureBlackMode,
+                onCheckedChange = onPureBlackModeChange,
+                title = "纯黑模式",
+                summary = "深色模式下把页面背景换成纯黑，不使用灰色；卡片、胶囊与弹窗等其他元素保持不变",
+                modifier = Modifier.testTag("settings_pure_black"),
+                cardListPosition = pos,
             )
         },
         SettingsEntry(

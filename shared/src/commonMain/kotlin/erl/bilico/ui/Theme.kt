@@ -66,6 +66,9 @@ private val LocalAccentColor = compositionLocalOf { 0 }
 private val LocalAccentHyperlink = compositionLocalOf { false }
 private val LocalMeIconColorMode = compositionLocalOf { MeIconModeColorful }
 
+/** 深色模式下是否把页面背景换成纯黑；默认关闭，保持 COUI 的 `#303030` 页面底色。 */
+internal val LocalPureBlackMode = compositionLocalOf { false }
+
 private val DefaultHyperlinkLightColor = Color(0xFF1367B1)
 private val DefaultHyperlinkDarkColor = Color(0xFF5CA8FF)
 
@@ -169,6 +172,7 @@ fun BiliCoTheme(
     accentHyperlink: Boolean = LocalAccentHyperlink.current,
     meIconColorMode: Int = LocalMeIconColorMode.current,
     blurEffectsEnabled: Boolean = LocalBlurEffectsEnabled.current,
+    pureBlackMode: Boolean = LocalPureBlackMode.current,
     content: @Composable () -> Unit,
 ) {
     val isHueCycle = accentColor == AccentHueCycle
@@ -202,6 +206,7 @@ fun BiliCoTheme(
         LocalAccentHyperlink provides accentHyperlink,
         LocalMeIconColorMode provides meIconColorMode,
         LocalBlurEffectsEnabled provides blurEffectsEnabled,
+        LocalPureBlackMode provides pureBlackMode,
         // 全局模糊开关：双行顶栏、分段胶囊与玻璃浮层都读它，
         // 关掉时统一退化成实色，而不是各画各的渐变。
         LocalBlurEnabled provides blurEffectsEnabled,
