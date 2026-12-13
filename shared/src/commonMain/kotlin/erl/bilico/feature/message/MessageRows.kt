@@ -43,17 +43,14 @@ import erl.bilico.ui.components.BellOutlineIcon
 import erl.bilico.ui.components.EmptyState
 import erl.bilico.ui.components.ErrorState
 import erl.bilico.ui.components.LoadingState
+import erl.bilico.ui.components.SkeletonRevealContainer
 import erl.bilico.ui.components.navBottomPadding
 import io.github.suqi8.coui.kmp.basic.Card
 import io.github.suqi8.coui.kmp.basic.CardDefaults
 import io.github.suqi8.coui.kmp.basic.BindScrollToTop
 import io.github.suqi8.coui.kmp.basic.Icon
-import io.github.suqi8.coui.kmp.basic.SearchResultContainer
-import io.github.suqi8.coui.kmp.basic.SearchResultContainerDefaults
-import io.github.suqi8.coui.kmp.basic.SearchResultsRiseTrigger
 import io.github.suqi8.coui.kmp.basic.Text
 import io.github.suqi8.coui.kmp.basic.TextButton
-import io.github.suqi8.coui.kmp.basic.rememberSearchResultsTransitionState
 import io.github.suqi8.coui.kmp.squircle.SquircleShape
 import io.github.suqi8.coui.kmp.theme.COUITheme
 import io.github.suqi8.coui.kmp.utils.scrollEndHaptic
@@ -184,6 +181,7 @@ internal fun MessageRow(
 internal fun SessionList(
     state: MessageUiState,
     loggedIn: Boolean,
+    accountMid: Long,
     contentTop: Dp,
     viewModel: MessageViewModel,
     nav: NavState,
@@ -192,15 +190,11 @@ internal fun SessionList(
     BindScrollToTop(listState)
     val itemCount by rememberUpdatedState(state.sessions.size)
     KeepTopOnInsert(listState, state.sessions.firstOrNull()?.talkerId)
-    val transitionSpec = SearchResultContainerDefaults.transitionSpec(
-        riseTrigger = SearchResultsRiseTrigger.OnlyAfterLoading,
-    )
-    val transitionState = rememberSearchResultsTransitionState(
-        showingResults = true,
-        loading = loggedIn && state.isSessionsLoading,
-        queryKey = state.sessionsLoaded,
-        spec = transitionSpec,
-    )
+    // C10: 私信列表仅在无缓存且首次拉取等待期间展示骨架图。
+    val showSkeleton = loggedIn &&
+        state.sessions.isEmpty() &&
+        state.sessionsError == null &&
+        (state.isSessionsLoading || (state.cacheRestored && !state.sessionsLoaded))
 
     LaunchedEffect(listState) {
         snapshotFlow { listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1 }
@@ -212,11 +206,11 @@ internal fun SessionList(
             }
     }
 
-    SearchResultContainer(
-        state = transitionState,
+    SkeletonRevealContainer(
+        showSkeleton = showSkeleton,
+        resetKey = "SESSION-$accountMid",
         modifier = Modifier.fillMaxSize(),
-        loadingTopPadding = contentTop,
-        loadingContent = { LoadingState() },
+        skeleton = { SessionListSkeleton(contentTop = contentTop) },
     ) {
         LazyColumn(
             state = listState,
@@ -238,8 +232,6 @@ internal fun SessionList(
                 }
                 return@LazyColumn
             }
-
-            if (!resultsVisible) return@LazyColumn
 
             when {
                 state.sessionsError != null -> item(key = "state") {

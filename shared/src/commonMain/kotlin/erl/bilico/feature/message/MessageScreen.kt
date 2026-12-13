@@ -57,6 +57,7 @@ import erl.bilico.ui.components.EmptyState
 import erl.bilico.ui.components.ErrorState
 import erl.bilico.ui.components.LoadingState
 import erl.bilico.ui.components.MailOutlineIcon
+import erl.bilico.ui.components.SkeletonRevealContainer
 import erl.bilico.ui.components.navBottomPadding
 import erl.bilico.ui.layerBackdropIf
 import erl.bilico.ui.pageContainerColor
@@ -71,16 +72,12 @@ import io.github.suqi8.coui.kmp.basic.Icon
 import io.github.suqi8.coui.kmp.basic.LocalEdgeToEdge
 import io.github.suqi8.coui.kmp.basic.LocalPlatformAppBarMaterialEnabled
 import io.github.suqi8.coui.kmp.basic.LocalTransitionFastGlass
-import io.github.suqi8.coui.kmp.basic.SearchResultContainer
-import io.github.suqi8.coui.kmp.basic.SearchResultContainerDefaults
-import io.github.suqi8.coui.kmp.basic.SearchResultsRiseTrigger
 import io.github.suqi8.coui.kmp.basic.ScrollToTopPage
 import io.github.suqi8.coui.kmp.basic.Text
 import io.github.suqi8.coui.kmp.basic.TextButton
 import io.github.suqi8.coui.kmp.basic.TwoRowTitleBarRow
 import io.github.suqi8.coui.kmp.basic.TwoRowTopAppBar
 import io.github.suqi8.coui.kmp.basic.TwoRowTopAppBarDefaults
-import io.github.suqi8.coui.kmp.basic.rememberSearchResultsTransitionState
 import io.github.suqi8.coui.kmp.blur.LocalBackdrop
 import io.github.suqi8.coui.kmp.blur.rememberLayerBackdrop
 import io.github.suqi8.coui.kmp.icon.COUIIcons
@@ -194,6 +191,7 @@ fun MessageScreen(
                     SessionList(
                         state = state,
                         loggedIn = account != null,
+                        accountMid = account?.mid ?: 0L,
                         contentTop = headerHeight + 8.dp,
                         viewModel = viewModel,
                         nav = nav,
@@ -203,7 +201,9 @@ fun MessageScreen(
                     MessageList(
                         kind = kind,
                         state = state.of(kind),
+                        cacheRestored = state.cacheRestored,
                         loggedIn = account != null,
+                        accountMid = account?.mid ?: 0L,
                         contentTop = headerHeight + 8.dp,
                         viewModel = viewModel,
                         nav = nav,
@@ -345,7 +345,9 @@ private val HEADER_HEIGHT_FALLBACK = 116.dp
 private fun MessageList(
     kind: MessageKind,
     state: MessageKindState,
+    cacheRestored: Boolean,
     loggedIn: Boolean,
+    accountMid: Long,
     contentTop: Dp,
     viewModel: MessageViewModel,
     nav: NavState,
@@ -355,15 +357,11 @@ private fun MessageList(
     BindScrollToTop(listState)
     val itemCount by rememberUpdatedState(state.items.size)
     KeepTopOnInsert(listState, state.items.firstOrNull()?.key)
-    val transitionSpec = SearchResultContainerDefaults.transitionSpec(
-        riseTrigger = SearchResultsRiseTrigger.OnlyAfterLoading,
-    )
-    val transitionState = rememberSearchResultsTransitionState(
-        showingResults = true,
-        loading = loggedIn && state.isLoading,
-        queryKey = state.loaded,
-        spec = transitionSpec,
-    )
+    // C10: 仅在无缓存可展示且正在等待加载时显示骨架图，有缓存直接渲染内容。
+    val showSkeleton = loggedIn &&
+        state.items.isEmpty() &&
+        state.error == null &&
+        (state.isLoading || (cacheRestored && !state.loaded))
 
     LaunchedEffect(kind, listState) {
         snapshotFlow { listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1 }
@@ -375,11 +373,11 @@ private fun MessageList(
             }
     }
 
-    SearchResultContainer(
-        state = transitionState,
+    SkeletonRevealContainer(
+        showSkeleton = showSkeleton,
+        resetKey = "${kind.name}-$accountMid",
         modifier = Modifier.fillMaxSize(),
-        loadingTopPadding = contentTop,
-        loadingContent = { LoadingState() },
+        skeleton = { MessageListSkeleton(contentTop = contentTop) },
     ) {
         LazyColumn(
             state = listState,
@@ -401,8 +399,6 @@ private fun MessageList(
                 }
                 return@LazyColumn
             }
-
-            if (!resultsVisible) return@LazyColumn
 
             when {
                 state.error != null -> item(key = "state") {

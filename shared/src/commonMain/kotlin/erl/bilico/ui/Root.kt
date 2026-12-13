@@ -426,8 +426,9 @@ fun BiliCoRoot(
 
             val gpuWarmup = rememberLayerPipelineWarmup(nav)
             LaunchedEffect(container) {
-                delay(500L)
+                // C10: 启动时立即在后台预读通知缓存，避免用户早早点进消息页时才开始读盘。
                 erl.bilico.feature.message.MessageCache.preloadAsync(container.appContext)
+                delay(500L)
                 if (platformSupportsMediaPrewarm) {
                     withContext(ioDispatcher) { prewarmMediaSubsystem(context) }
                     if (nav.stack.size == 1) {

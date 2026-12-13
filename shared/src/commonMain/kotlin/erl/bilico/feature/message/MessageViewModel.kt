@@ -13,6 +13,7 @@ import erl.bilico.data.repository.MessageRepository
 import erl.bilico.data.session.SessionRepository
 import erl.bilico.platform.PlatformContext
 import erl.bilico.ui.Route
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -47,6 +48,8 @@ data class MessageUiState(
     val sessionsError: String? = null,
     val isSessionsRefreshing: Boolean = false,
     val freshSessionIds: List<Long> = emptyList(),
+    /** C10: 缓存读盘/还原是否已完成，决定首次空列表是否显示骨架屏。 */
+    val cacheRestored: Boolean = false,
 ) {
     fun of(kind: MessageKind): MessageKindState = kinds[kind] ?: MessageKindState()
 }
@@ -72,6 +75,8 @@ class MessageViewModel(
     private val refreshed = mutableSetOf<MessageKind>()
     private var resolvingJump = false
     private var returned = false
+    private var restoredMid: Long = -1L
+    private val cacheReady = CompletableDeferred<Unit>()
 
     /** 已经播过入场动画的条目，翻到别的分类再回来不重播。 */
     val playedFreshKeys = mutableSetOf<Any>()
@@ -86,27 +91,82 @@ class MessageViewModel(
         }
         if (MessageCache.isAttached()) {
             restoreCacheFromMemory()
+            cacheReady.complete(Unit)
             ensureLoaded(initialKind)
         } else {
             viewModelScope.launch {
                 MessageCache.attachAsync(context)
                 restoreCacheFromMemory()
+                cacheReady.complete(Unit)
                 ensureLoaded(initialKind)
             }
         }
     }
 
     private fun restoreCacheFromMemory() {
-        if (!session.isLoggedIn()) return
+        if (!session.isLoggedIn()) {
+            restoredMid = -1L
+            cursors.clear()
+            refreshed.clear()
+            _state.update { MessageUiState(unread = it.unread, cacheRestored = true) }
+            return
+        }
+        val currentMid = mid
+        val switchedAccount = restoredMid != currentMid
+        if (switchedAccount) {
+            cursors.clear()
+            refreshed.clear()
+            playedFreshKeys.clear()
+        }
+        restoredMid = currentMid
         val restored = MESSAGE_KINDS.mapNotNull { kind ->
-            val snap = MessageCache.kind(mid, kind) ?: return@mapNotNull null
+            val snap = MessageCache.kind(currentMid, kind) ?: return@mapNotNull null
             cursors[kind] = snap.cursor
             kind to MessageKindState(items = snap.items, isEnd = snap.isEnd, loaded = true)
         }.toMap()
-        val s = MessageCache.sessions(mid)
+        val s = MessageCache.sessions(currentMid)
         _state.update { st ->
-            if (s == null) return@update st.copy(kinds = st.kinds + restored)
-            st.copy(kinds = st.kinds + restored, sessions = s.sessions, sessionsLoaded = true, sessionsEndTs = s.endTs, isSessionsEnd = s.isEnd)
+            val baseKinds = if (switchedAccount) restored else st.kinds + restored
+            if (s == null) {
+                if (switchedAccount) {
+                    MessageUiState(kinds = baseKinds, unread = st.unread, cacheRestored = true)
+                } else {
+                    st.copy(kinds = baseKinds, cacheRestored = true)
+                }
+            } else {
+                st.copy(
+                    kinds = baseKinds,
+                    sessions = s.sessions,
+                    isSessionsLoading = false,
+                    sessionsLoaded = true,
+                    sessionsEndTs = s.endTs,
+                    isSessionsEnd = s.isEnd,
+                    sessionsError = null,
+                    cacheRestored = true,
+                )
+            }
+        }
+    }
+
+    /** 若页面存活期间登录状态或账号变化，先同步该账号的缓存状态再继续拉取。 */
+    private fun syncAccountIfChanged() {
+        val currentMid = if (session.isLoggedIn()) mid else -1L
+        if (currentMid != restoredMid) {
+            restoreCacheFromMemory()
+        }
+    }
+
+    private fun runAfterCacheReady(action: () -> Unit) {
+        if (cacheReady.isCompleted) {
+            syncAccountIfChanged()
+            action()
+            return
+        }
+        // C10: UI 首帧 LaunchedEffect 可能早于异步读盘结束，等待缓存就绪后再决定是否显示加载状态。
+        viewModelScope.launch {
+            cacheReady.await()
+            syncAccountIfChanged()
+            action()
         }
     }
 
@@ -114,15 +174,19 @@ class MessageViewModel(
     fun refreshOnReturn(currentKind: MessageKind) {
         viewModelScope.launch { repository.refreshUnread(force = true) }
         if (!returned) return run { returned = true }
-        refreshed.clear()
-        ensureLoaded(currentKind)
+        runAfterCacheReady {
+            refreshed.clear()
+            ensureLoadedReady(currentKind)
+        }
     }
 
     /** 顶栏刷新按钮：有内容时静默拉新，加载失败时重来。 */
     fun manualRefresh(kind: MessageKind) {
-        refreshed -= kind
-        val st = _state.value
-        if (if (kind == MessageKind.SESSION) st.sessionsError != null else st.of(kind).error != null) reload(kind) else ensureLoaded(kind)
+        runAfterCacheReady {
+            refreshed -= kind
+            val st = _state.value
+            if (if (kind == MessageKind.SESSION) st.sessionsError != null else st.of(kind).error != null) reloadReady(kind) else ensureLoadedReady(kind)
+        }
     }
 
     /** 点击回复、@、点赞通知条目后跳转到对应的视频、动态、专栏或用户主页。 */
@@ -188,6 +252,10 @@ class MessageViewModel(
 
     /** 第一次滑到某一类时拉它的第一页。 */
     fun ensureLoaded(kind: MessageKind) {
+        runAfterCacheReady { ensureLoadedReady(kind) }
+    }
+
+    private fun ensureLoadedReady(kind: MessageKind) {
         if (loading.contains(kind)) return
         if (kind == MessageKind.SESSION) {
             val cur = _state.value
@@ -243,6 +311,10 @@ class MessageViewModel(
 
     /** 失败重试：丢掉这一类的游标和已有内容重来。 */
     fun reload(kind: MessageKind) {
+        runAfterCacheReady { reloadReady(kind) }
+    }
+
+    private fun reloadReady(kind: MessageKind) {
         if (loading.contains(kind)) return
         if (kind == MessageKind.SESSION) {
             loadSessions(firstPage = true)
@@ -252,6 +324,7 @@ class MessageViewModel(
     }
 
     fun loadMore(kind: MessageKind) {
+        if (!cacheReady.isCompleted) return
         if (kind == MessageKind.SESSION) {
             val cur = _state.value
             if (loading.contains(kind) || cur.isSessionsEnd || cur.sessions.isEmpty()) return
@@ -325,7 +398,7 @@ class MessageViewModel(
         if (!loading.add(kind)) return
         if (!session.isLoggedIn()) {
             loading -= kind
-            _state.update { it.copy(sessions = emptyList(), isSessionsLoading = false, sessionsLoaded = true) }
+            _state.update { it.copy(sessions = emptyList(), isSessionsLoading = false, sessionsLoaded = false) }
             return
         }
         if (firstPage) {
