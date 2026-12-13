@@ -51,10 +51,12 @@ import erl.bilico.ui.Route
 import erl.bilico.ui.components.BackIconButton
 import erl.bilico.ui.components.AtSignIcon
 import erl.bilico.ui.components.BellOutlineIcon
+import erl.bilico.ui.components.BiliFullPagePullToRefresh
 import erl.bilico.ui.components.CouiMenuItem
 import erl.bilico.ui.components.CouiPopupMenu
 import erl.bilico.ui.components.EmptyState
 import erl.bilico.ui.components.ErrorState
+import erl.bilico.ui.components.FullPageRefreshTexts
 import erl.bilico.ui.components.LoadingState
 import erl.bilico.ui.components.MailOutlineIcon
 import erl.bilico.ui.components.SkeletonRevealContainer
@@ -68,6 +70,7 @@ import io.github.suqi8.coui.kmp.basic.BindScrollToTop
 import io.github.suqi8.coui.kmp.basic.ChipTabData
 import io.github.suqi8.coui.kmp.basic.ChipTabDefaults
 import io.github.suqi8.coui.kmp.basic.ChipTabGroup
+import io.github.suqi8.coui.kmp.basic.FullPageRefreshState
 import io.github.suqi8.coui.kmp.basic.Icon
 import io.github.suqi8.coui.kmp.basic.LocalEdgeToEdge
 import io.github.suqi8.coui.kmp.basic.LocalPlatformAppBarMaterialEnabled
@@ -78,6 +81,8 @@ import io.github.suqi8.coui.kmp.basic.TextButton
 import io.github.suqi8.coui.kmp.basic.TwoRowTitleBarRow
 import io.github.suqi8.coui.kmp.basic.TwoRowTopAppBar
 import io.github.suqi8.coui.kmp.basic.TwoRowTopAppBarDefaults
+import io.github.suqi8.coui.kmp.basic.fullPagePullToRefreshColors
+import io.github.suqi8.coui.kmp.basic.rememberFullPagePullToRefreshState
 import io.github.suqi8.coui.kmp.blur.LocalBackdrop
 import io.github.suqi8.coui.kmp.blur.rememberLayerBackdrop
 import io.github.suqi8.coui.kmp.icon.COUIIcons
@@ -104,6 +109,7 @@ fun MessageScreen(
     }
     val pagerState = rememberPagerState(initialPage = initialPageIndex) { MESSAGE_TABS.size }
     val tabListStates = List(MESSAGE_TABS.size) { rememberLazyListState() }
+    val tabPullStates = List(MESSAGE_TABS.size) { rememberFullPagePullToRefreshState() }
     val scope = rememberCoroutineScope()
     val pageColor = pageContainerColor()
     val layerBackdrop = rememberLayerBackdrop()
@@ -150,11 +156,16 @@ fun MessageScreen(
     }
 
     val settledKind = MESSAGE_TABS[pagerState.settledPage].kind
+    val activePullState = tabPullStates[pagerState.settledPage]
     val refreshing = if (settledKind == MessageKind.SESSION) {
         state.isSessionsRefreshing || state.isSessionsLoading
     } else {
         state.of(settledKind).let { it.isRefreshing || it.isLoading }
     }
+    // 下拉刷新正在转圈时，不再让右上角刷新按钮同时旋转。
+    val pullSpinnerActive = activePullState.refreshState == FullPageRefreshState.Refreshing ||
+        activePullState.refreshState == FullPageRefreshState.RefreshComplete ||
+        (refreshing && activePullState.pullProgress > 0f)
 
     val density = LocalDensity.current
     // 顶栏加分类栏的总高度；列表从它下面起排，静止时第一条不会被分类栏压住。
@@ -187,29 +198,58 @@ fun MessageScreen(
             ScrollToTopPage(active = index == pagerState.settledPage) {
                 val kind = MESSAGE_TABS[index].kind
                 val tabListState = tabListStates[index]
-                if (kind == MessageKind.SESSION) {
-                    SessionList(
-                        state = state,
-                        loggedIn = account != null,
-                        accountMid = account?.mid ?: 0L,
-                        contentTop = headerHeight + 8.dp,
-                        viewModel = viewModel,
-                        nav = nav,
-                        listState = tabListState,
+                val tabPullState = tabPullStates[index]
+                val tabPullRefreshing = if (kind == MessageKind.SESSION) {
+                    state.isSessionsPullRefreshing
+                } else {
+                    state.of(kind).isPullRefreshing
+                }
+                val pageBody: @Composable () -> Unit = {
+                    if (kind == MessageKind.SESSION) {
+                        SessionList(
+                            state = state,
+                            loggedIn = account != null,
+                            accountMid = account?.mid ?: 0L,
+                            contentTop = headerHeight + 8.dp,
+                            viewModel = viewModel,
+                            nav = nav,
+                            listState = tabListState,
+                        )
+                    } else {
+                        MessageList(
+                            kind = kind,
+                            state = state.of(kind),
+                            cacheRestored = state.cacheRestored,
+                            loggedIn = account != null,
+                            accountMid = account?.mid ?: 0L,
+                            contentTop = headerHeight + 8.dp,
+                            viewModel = viewModel,
+                            nav = nav,
+                            onNotice = { notice = it },
+                            listState = tabListState,
+                        )
+                    }
+                }
+                if (account != null) {
+                    BiliFullPagePullToRefresh(
+                        isRefreshing = tabPullRefreshing,
+                        onRefreshWithBarrier = { minSpin, postBarrier, barrier ->
+                            viewModel.pullRefresh(
+                                kind = kind,
+                                minimumSpinMillis = minSpin,
+                                minAfterBarrierMillis = postBarrier,
+                                waitBeforeCommit = barrier,
+                            )
+                        },
+                        modifier = Modifier.fillMaxSize(),
+                        state = tabPullState,
+                        contentPadding = PaddingValues(top = headerHeight),
+                        colors = fullPagePullToRefreshColors(backgroundColor = pageColor),
+                        refreshTexts = FullPageRefreshTexts,
+                        content = pageBody,
                     )
                 } else {
-                    MessageList(
-                        kind = kind,
-                        state = state.of(kind),
-                        cacheRestored = state.cacheRestored,
-                        loggedIn = account != null,
-                        accountMid = account?.mid ?: 0L,
-                        contentTop = headerHeight + 8.dp,
-                        viewModel = viewModel,
-                        nav = nav,
-                        onNotice = { notice = it },
-                        listState = tabListState,
-                    )
+                    pageBody()
                 }
             }
         }
@@ -320,7 +360,7 @@ fun MessageScreen(
                         navigationIcon = { BackIconButton(onClick = nav::pop) },
                         actions = {
                             SpinningRefreshButton(
-                                spinning = refreshing && isTop,
+                                spinning = refreshing && isTop && !pullSpinnerActive,
                                 onClick = { viewModel.manualRefresh(settledKind) },
                             )
                         },
