@@ -1,19 +1,21 @@
 package erl.bilico.feature.dynamic
 
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -21,13 +23,14 @@ import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
-import erl.bilico.ui.components.COUISmoothCapsuleShape
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -38,6 +41,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size as ComposeSize
 import androidx.compose.ui.graphics.Brush
@@ -45,11 +49,16 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.lerp as colorLerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -66,35 +75,50 @@ import erl.bilico.platform.PlatformPredictiveBackHandler
 import erl.bilico.platform.saveImageBytesToPhotos
 import erl.bilico.platform.showToast
 import erl.bilico.platform.useEdgeSwipeBackOverlay
+import erl.bilico.ui.BlurEffectsEnabled
 import erl.bilico.ui.ExpandEasing
 import erl.bilico.ui.ImageViewerHost
 import erl.bilico.ui.ImageViewerSession
 import erl.bilico.ui.ImageZoomMillis
 import erl.bilico.ui.LocalImageOrigins
 import erl.bilico.ui.LocalImageViewerHost
+import io.github.suqi8.coui.kmp.basic.BottomFloatingToolbarDefaults
+import io.github.suqi8.coui.kmp.basic.CapsuleOutlineShape
+import io.github.suqi8.coui.kmp.basic.HighlightedIconButton
+import io.github.suqi8.coui.kmp.basic.HighlightedIconButtonDefaults
+import io.github.suqi8.coui.kmp.basic.Icon
+import io.github.suqi8.coui.kmp.basic.MetaBallParticle
+import io.github.suqi8.coui.kmp.basic.MetaBallSurface
+import io.github.suqi8.coui.kmp.basic.SpotLightDefaults
+import io.github.suqi8.coui.kmp.basic.Text
+import io.github.suqi8.coui.kmp.basic.couiTouchMotion
+import io.github.suqi8.coui.kmp.basic.rememberCOUITouchMotionState
+import io.github.suqi8.coui.kmp.icon.COUIIcons
+import io.github.suqi8.coui.kmp.icon.extended.Back
+import io.github.suqi8.coui.kmp.icon.extended.Download
+import io.github.suqi8.coui.kmp.squircle.isSquircleEnabled
+import io.github.suqi8.coui.kmp.theme.COUITheme
+import io.github.suqi8.coui.kmp.theme.LocalContentColor
 import io.github.suqi8.coui.kmp.utils.CouiSystemBarsEffect
 import io.ktor.client.HttpClient
 import io.ktor.client.request.get
 import io.ktor.client.statement.bodyAsBytes
 import io.ktor.http.isSuccess
-import io.github.suqi8.coui.kmp.basic.Icon
-import io.github.suqi8.coui.kmp.basic.Text
-import io.github.suqi8.coui.kmp.icon.COUIIcons
-import io.github.suqi8.coui.kmp.icon.extended.Back
-import io.github.suqi8.coui.kmp.icon.extended.Download
-import io.github.suqi8.coui.kmp.theme.COUITheme
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.abs
 
+private val MediaControlHeight = 36.dp
 private val ChromeScrim = Brush.verticalGradient(
     0f to Color.Black.copy(alpha = 0.55f),
     0.62f to Color.Black.copy(alpha = 0.32f),
     1f to Color.Transparent,
 )
+private val ScrimTail = 34.dp
+private val ViewerChromeEnterEasing = CubicBezierEasing(0.18f, 0.9f, 0.2f, 1f)
+private val ViewerChromeExitEasing = CubicBezierEasing(0.4f, 0f, 0.8f, 1f)
 
 /** 挂到根节点看图宿主：与列表、详情、评论弹窗同处一个窗口坐标系，才能从原缩略图原地长出并缩回。 */
 @Composable
@@ -335,108 +359,250 @@ internal fun ImageViewerOverlay(
             )
         }
 
-        if (chrome) {
-            val topInsets = WindowInsets.statusBars.union(WindowInsets.displayCutout)
-            val dismissChromeAlpha by animateFloatAsState(
-                targetValue = if (frame.dismiss.dragging || frame.dismiss.exiting) 0f else 1f,
-                animationSpec = tween(150),
-                label = "dismissChrome",
-            )
-            val chromeFade: () -> Float = {
-                ((progress() - ChromeFadeStart) / (1f - ChromeFadeStart)).coerceIn(0f, 1f) * dismissChromeAlpha
-            }
+        val chromeAlphaState = animateFloatAsState(
+            targetValue = if (chrome) 1f else 0f,
+            animationSpec = tween(
+                durationMillis = if (chrome) 280 else 420,
+                easing = if (chrome) ViewerChromeEnterEasing else ViewerChromeExitEasing,
+            ),
+            label = "imageViewerChromeAlpha",
+        )
+        val dismissChromeAlphaState = animateFloatAsState(
+            targetValue = if (frame.dismiss.dragging || frame.dismiss.exiting) 0f else 1f,
+            animationSpec = tween(140),
+            label = "dismissChromeAlpha",
+        )
+        val chromeMounted by remember(chromeAlphaState) {
+            derivedStateOf { chrome || chromeAlphaState.value > 0.001f }
+        }
+        val chromeFade: () -> Float = {
+            ((progress() - ChromeFadeStart) / (1f - ChromeFadeStart)).coerceIn(0f, 1f) *
+                dismissChromeAlphaState.value *
+                chromeAlphaState.value
+        }
 
-            Row(
+        if (chromeMounted) {
+            val topInsets = WindowInsets.statusBars.union(WindowInsets.displayCutout)
+            val currentPage = pagerState.currentPage
+            val isOriginal = originalPages[currentPage] == true
+
+            Box(
                 modifier = Modifier
-                    .align(Alignment.TopStart)
+                    .align(Alignment.TopCenter)
                     .fillMaxWidth()
-                    .graphicsLayer { alpha = chromeFade() }
+                    .graphicsLayer {
+                        alpha = chromeFade()
+                        translationY = -12.dp.toPx() * (1f - chromeAlphaState.value)
+                    }
                     .background(ChromeScrim)
                     .windowInsetsPadding(topInsets)
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                    .padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = ScrimTail)
+                    .then(if (!chrome) Modifier.clearAndSetSemantics {} else Modifier),
             ) {
-                ViewerIconButton(
-                    icon = COUIIcons.Back,
-                    label = "返回",
-                    onClick = {
-                        if (!frame.dismiss.exiting && !frame.dismiss.dragging) {
-                            frame.dismiss.cancelActive()
-                            host.close(session)
-                        }
-                    },
-                )
-                Spacer(Modifier.weight(1f))
-                val currentPage = pagerState.currentPage
-                val isOriginal = originalPages[currentPage] == true
-                Box(
-                    modifier = Modifier
-                        .height(32.dp)
-                        .clip(COUISmoothCapsuleShape)
-                        .background(
-                            if (isOriginal) COUITheme.colorScheme.primary else Color(0x33FFFFFF),
-                        )
-                        .clickable {
-                            if (!frame.dismiss.exiting && !frame.dismiss.dragging) {
-                                originalPages[currentPage] = !isOriginal
+                Box(Modifier.align(Alignment.CenterStart)) {
+                    HighlightedIconButton(
+                        size = MediaControlHeight,
+                        enabled = chrome,
+                        onClick = {
+                            if (chrome && !frame.dismiss.exiting && !frame.dismiss.dragging) {
+                                frame.dismiss.cancelActive()
+                                host.close(session)
                             }
-                        }
-                        .padding(horizontal = 12.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(text = "原图", fontSize = 13.sp, color = Color.White)
+                        },
+                    ) {
+                        Icon(COUIIcons.Back, "返回", Modifier.size(18.dp))
+                    }
                 }
-                Spacer(Modifier.size(8.dp))
-                ViewerIconButton(
-                    icon = COUIIcons.Download,
-                    label = "下载",
-                    onClick = {
-                        if (!downloading && !frame.dismiss.exiting && !frame.dismiss.dragging) {
-                            downloading = true
-                            val saveUrl = urls[currentPage]
-                            scope.launch {
-                                val ok = saveImageToGallery(context, saveUrl, biliClient)
-                                downloading = false
-                                showToast(context, if (ok) "已保存到相册" else "保存失败")
-                            }
-                        }
-                    },
-                )
-            }
 
-            Text(
-                text = "${pagerState.currentPage + 1} / ${urls.size}",
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .graphicsLayer { alpha = chromeFade() }
-                    .navigationBarsPadding()
-                    .padding(bottom = 28.dp)
-                    .clip(COUISmoothCapsuleShape)
-                    .background(Color(0x66000000))
-                    .padding(horizontal = 12.dp, vertical = 5.dp),
-                style = COUITheme.textStyles.footnote1,
-                color = Color.White,
-            )
+                if (urls.size > 1) {
+                    Box(Modifier.align(Alignment.Center)) {
+                        MediaMaterialPill {
+                            Text(
+                                text = "${pagerState.currentPage + 1} / ${urls.size}",
+                                color = LocalContentColor.current,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Medium,
+                            )
+                        }
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.align(Alignment.CenterEnd),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    MediaMaterialPill(
+                        onClick = if (chrome) {
+                            {
+                                if (!frame.dismiss.exiting && !frame.dismiss.dragging) {
+                                    originalPages[currentPage] = !isOriginal
+                                }
+                            }
+                        } else {
+                            null
+                        },
+                    ) {
+                        Text(
+                            text = "原图",
+                            color = if (isOriginal) COUITheme.colorScheme.primary else LocalContentColor.current,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium,
+                        )
+                    }
+                    HighlightedIconButton(
+                        size = MediaControlHeight,
+                        enabled = chrome,
+                        onClick = {
+                            if (chrome && !downloading && !frame.dismiss.exiting && !frame.dismiss.dragging) {
+                                downloading = true
+                                val saveUrl = urls[currentPage]
+                                scope.launch {
+                                    val ok = saveImageToGallery(context, saveUrl, biliClient)
+                                    downloading = false
+                                    showToast(context, if (ok) "已保存到相册" else "保存失败")
+                                }
+                            }
+                        },
+                    ) {
+                        Icon(COUIIcons.Download, "下载", Modifier.size(18.dp))
+                    }
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun ViewerIconButton(
-    icon: ImageVector,
-    label: String,
-    onClick: () -> Unit,
+private fun MediaMaterialPill(
+    modifier: Modifier = Modifier,
+    height: Dp = MediaControlHeight,
+    horizontalPadding: Dp = 14.dp,
+    onClick: (() -> Unit)? = null,
+    content: @Composable BoxScope.() -> Unit,
 ) {
-    Icon(
-        imageVector = icon,
-        contentDescription = label,
-        modifier = Modifier
-            .size(40.dp)
-            .clip(CircleShape)
-            .clickable(onClick = onClick)
-            .padding(9.dp),
-        tint = Color.White,
+    val scheme = COUITheme.colorScheme
+    val isDark = scheme.background.luminance() < 0.5f
+    val blurOn = BlurEffectsEnabled
+    val density = LocalDensity.current
+    val squircleEnabled = isSquircleEnabled()
+    val capsuleShape = remember(squircleEnabled) { CapsuleOutlineShape(squircleEnabled = squircleEnabled) }
+    val touchMotion = rememberCOUITouchMotionState()
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val pressProgress by animateFloatAsState(
+        targetValue = if (onClick != null && pressed) 1f else 0f,
+        animationSpec = HighlightedIconButtonDefaults.PressSpring,
+        label = "mediaMaterialPillPress",
     )
+    val scale = 1f - (1f - HighlightedIconButtonDefaults.PressedScale) * pressProgress
+    val brighten = HighlightedIconButtonDefaults.PressedFillBrighten * pressProgress
+    val baseFill = if (blurOn) {
+        HighlightedIconButtonDefaults.fillCenter(isDark).copy(alpha = HighlightedIconButtonDefaults.FillAlpha)
+    } else if (isDark) {
+        Color(0xFF2C2C2C)
+    } else {
+        Color.White
+    }
+    val fillColor = colorLerp(baseFill, Color.White, brighten).copy(
+        alpha = if (blurOn) HighlightedIconButtonDefaults.FillAlpha else 1f,
+    )
+    val contentColor = colorLerp(
+        scheme.onBackground,
+        Color.White,
+        HighlightedIconButtonDefaults.PressedContentBrighten * pressProgress,
+    )
+    val currentOnClick by rememberUpdatedState(onClick)
+    var pillWidthPx by remember { mutableIntStateOf(0) }
+    val pillWidth = with(density) { pillWidthPx.toDp() }
+    val clickableModifier = remember(onClick != null, interactionSource) {
+        if (onClick != null) {
+            Modifier.clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                role = Role.Button,
+                onClick = { currentOnClick?.invoke() },
+            )
+        } else {
+            Modifier
+        }
+    }
+
+    CompositionLocalProvider(LocalContentColor provides contentColor) {
+        Box(
+            modifier = modifier
+                .height(height)
+                .onSizeChanged { pillWidthPx = it.width }
+                .couiTouchMotion(
+                    enabled = onClick != null,
+                    motionState = touchMotion,
+                    pressScaleEnabled = false,
+                    shape = capsuleShape,
+                    lightParams = SpotLightDefaults.circleParams1(isDark),
+                    lightEnabled = onClick != null,
+                    extraTransform = {
+                        scaleX += scale - 1f
+                        scaleY += scale - 1f
+                    },
+                )
+                .then(clickableModifier),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (!isDark && pillWidthPx > 0) {
+                Box(
+                    modifier = Modifier
+                        .size(pillWidth, height)
+                        .dropShadow(shape = capsuleShape, shadow = BottomFloatingToolbarDefaults.Shadow),
+                )
+            }
+            if (blurOn) {
+                MetaBallSurface(
+                    particles = if (pillWidthPx > 0) {
+                        listOf(
+                            MetaBallParticle(
+                                centerX = pillWidth / 2,
+                                centerY = height / 2,
+                                width = pillWidth,
+                                height = height,
+                                cornerRadius = height / 2,
+                            ),
+                        )
+                    } else {
+                        emptyList()
+                    },
+                    modifier = Modifier.matchParentSize(),
+                    color = fillColor,
+                    backdrop = null,
+                    rimColor = Color.White.copy(
+                        alpha = HighlightedIconButtonDefaults.stroke(isDark).edgeAlpha * (1f - pressProgress).coerceIn(0f, 1f),
+                    ),
+                    rimBottomScale = 1f,
+                    bottomGlowColor = if (isDark) {
+                        HighlightedIconButtonDefaults.DarkHaloColor.copy(
+                            alpha = HighlightedIconButtonDefaults.DarkHaloColor.alpha * (1f - pressProgress).coerceIn(0f, 1f),
+                        )
+                    } else {
+                        null
+                    },
+                    continuousCurve = squircleEnabled,
+                )
+            } else {
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .clip(capsuleShape)
+                        .background(fillColor),
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .height(height)
+                    .padding(horizontal = horizontalPadding),
+                contentAlignment = Alignment.Center,
+                content = content,
+            )
+        }
+    }
 }
 
 private class VerticalViewportShape(
