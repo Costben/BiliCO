@@ -89,6 +89,7 @@ internal fun rememberSettingsHub(
     val playerLoadingStyle by container.settings.playerLoadingStyle.collectAsStateWithLifecycle()
     val lineSwitchHint by container.settings.lineSwitchHint.collectAsStateWithLifecycle()
     val showVideoDislike by container.settings.showVideoDislike.collectAsStateWithLifecycle()
+    val tripleLikeStyle by container.settings.tripleLikeStyle.collectAsStateWithLifecycle()
     val relatedVideoCardFrame by container.settings.relatedVideoCardFrame.collectAsStateWithLifecycle()
     val detailShowChapters by container.settings.detailShowChapters.collectAsStateWithLifecycle()
     val detailChapterThumbnails by container.settings.detailChapterThumbnails.collectAsStateWithLifecycle()
@@ -180,6 +181,7 @@ internal fun rememberSettingsHub(
                 rankingSectionStyle = rankingSectionStyle,
                 rankingSectionArrow = rankingSectionArrow,
                 showVideoDislike = showVideoDislike,
+                tripleLikeStyle = tripleLikeStyle,
                 relatedVideoCardFrame = relatedVideoCardFrame,
                 detailShowChapters = detailShowChapters,
                 detailChapterThumbnails = detailChapterThumbnails,
@@ -208,6 +210,7 @@ internal fun rememberSettingsHub(
                 onRankingSectionStyleChange = container.settings.feed::setRankingSectionStyle,
                 onRankingSectionArrowChange = container.settings.feed::setRankingSectionArrow,
                 onShowVideoDislikeChange = container.settings::setShowVideoDislike,
+                onTripleLikeStyleChange = container.settings::setTripleLikeStyle,
                 onRelatedVideoCardFrameChange = container.settings::setRelatedVideoCardFrame,
                 onDetailShowChaptersChange = container.settings::setDetailShowChapters,
                 onDetailChapterThumbnailsChange = container.settings::setDetailChapterThumbnails,

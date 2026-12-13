@@ -5,18 +5,19 @@ import erl.bilico.platform.PlatformContext
 import erl.bilico.platform.uptimeMillis
 import erl.bilico.platform.showToast
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,17 +35,29 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
 import io.github.suqi8.coui.kmp.squircle.SquircleShape
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import erl.bilico.platform.LocalPlatformContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -56,8 +69,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.sin
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextMeasurer
@@ -73,7 +93,10 @@ import erl.bilico.data.model.FeedVideo
 import erl.bilico.data.model.VideoDetail
 import erl.bilico.data.model.VideoEpisode
 import erl.bilico.data.model.VideoPart
+import erl.bilico.data.settings.TripleLikeStyle
 import erl.bilico.data.util.Formatters
+import erl.bilico.feature.comment.LikeFilledIcon
+import erl.bilico.feature.comment.LikeOutlineIcon
 import erl.bilico.feature.feed.MoreMenu
 import erl.bilico.feature.feed.rememberVideoCardMenuItems
 import erl.bilico.feature.feed.shareVideo
@@ -429,6 +452,166 @@ private fun RelatedVideoRowBody(
     }
 }
 
+internal enum class TripleActionRole {
+    NONE,
+    LIKE,
+    COIN,
+    FAVORITE,
+}
+
+@Stable
+internal class TripleActionAnimState(
+    var style: TripleLikeStyle,
+) {
+    val holdProgress: Animatable<Float, AnimationVector1D> = Animatable(0f)
+    val pressProgress: Animatable<Float, AnimationVector1D> = Animatable(0f)
+    val likeBurst: Animatable<Float, AnimationVector1D> = Animatable(0f)
+    val coinBurst: Animatable<Float, AnimationVector1D> = Animatable(0f)
+    val favBurst: Animatable<Float, AnimationVector1D> = Animatable(0f)
+    val flyArcProgress: Animatable<Float, AnimationVector1D> = Animatable(0f)
+
+    var rowOriginInRoot: Offset = Offset.Zero
+    var likeCenterInRoot: Offset = Offset.Zero
+    var coinCenterInRoot: Offset = Offset.Zero
+    var favCenterInRoot: Offset = Offset.Zero
+
+    private var burstJob: Job? = null
+
+    fun triggerBurst(scope: CoroutineScope) {
+        burstJob?.cancel()
+        burstJob = scope.launch {
+            likeBurst.snapTo(0f)
+            coinBurst.snapTo(0f)
+            favBurst.snapTo(0f)
+            flyArcProgress.snapTo(0f)
+
+            when (style) {
+                TripleLikeStyle.RING_PULSE -> {
+                    launch { runBurst(likeBurst, delayMs = 0L, durationMs = 460) }
+                    launch { runBurst(coinBurst, delayMs = 75L, durationMs = 460) }
+                    launch { runBurst(favBurst, delayMs = 150L, durationMs = 460) }
+                }
+
+                TripleLikeStyle.LIQUID_STAR -> {
+                    launch { runBurst(likeBurst, delayMs = 0L, durationMs = 440) }
+                    launch {
+                        flyArcProgress.animateTo(
+                            1f,
+                            tween(durationMillis = 260, easing = LinearOutSlowInEasing),
+                        )
+                        flyArcProgress.snapTo(0f)
+                    }
+                    launch { runBurst(coinBurst, delayMs = 160L, durationMs = 440) }
+                    launch { runBurst(favBurst, delayMs = 240L, durationMs = 440) }
+                }
+
+                TripleLikeStyle.SYNC_TRIPLE -> {
+                    launch { runBurst(likeBurst, delayMs = 0L, durationMs = 500) }
+                    launch { runBurst(coinBurst, delayMs = 0L, durationMs = 500) }
+                    launch { runBurst(favBurst, delayMs = 0L, durationMs = 500) }
+                }
+            }
+        }
+    }
+
+    private suspend fun runBurst(
+        target: Animatable<Float, AnimationVector1D>,
+        delayMs: Long,
+        durationMs: Int,
+    ) {
+        if (delayMs > 0L) delay(delayMs)
+        target.animateTo(1f, tween(durationMillis = durationMs, easing = LinearOutSlowInEasing))
+        target.snapTo(0f)
+    }
+}
+
+@Composable
+internal fun rememberTripleActionAnimState(style: TripleLikeStyle): TripleActionAnimState {
+    val state = remember { TripleActionAnimState(style) }
+    state.style = style
+    return state
+}
+
+internal fun Modifier.tripleActionRowEffects(
+    tripleState: TripleActionAnimState,
+    accentColor: Color,
+): Modifier = this
+    .onGloballyPositioned { coords ->
+        if (coords.isAttached) {
+            tripleState.rowOriginInRoot = coords.positionInRoot()
+        }
+    }
+    .drawWithContent {
+        drawContent()
+        if (tripleState.style != TripleLikeStyle.LIQUID_STAR) return@drawWithContent
+        val progress = tripleState.flyArcProgress.value
+        if (progress <= 0f || progress >= 1f) return@drawWithContent
+
+        val origin = tripleState.rowOriginInRoot
+        val from = tripleState.likeCenterInRoot
+        val toCoin = tripleState.coinCenterInRoot
+        val toFav = tripleState.favCenterInRoot
+        if (from == Offset.Zero) return@drawWithContent
+
+        val likeLocal = from - origin
+        if (toCoin != Offset.Zero && progress <= 0.72f) {
+            val u = (progress / 0.68f).coerceIn(0f, 1f)
+            drawFlyingArc(likeLocal, toCoin - origin, u, accentColor)
+        }
+        if (toFav != Offset.Zero) {
+            drawFlyingArc(likeLocal, toFav - origin, progress.coerceIn(0f, 1f), accentColor)
+        }
+    }
+
+private fun DrawScope.drawFlyingArc(
+    from: Offset,
+    to: Offset,
+    progress: Float,
+    color: Color,
+) {
+    val ease = 1f - (1f - progress) * (1f - progress)
+    val ctrl = Offset(
+        x = (from.x + to.x) * 0.5f,
+        y = min(from.y, to.y) - max(18.dp.toPx(), (to.x - from.x) * 0.24f),
+    )
+    val tStart = (ease - 0.38f).coerceAtLeast(0f)
+    val path = Path()
+    val steps = 12
+    for (i in 0..steps) {
+        val t = lerpFloat(tStart, ease, i / steps.toFloat())
+        val pt = quadBezierPoint(from, ctrl, to, t)
+        if (i == 0) path.moveTo(pt.x, pt.y) else path.lineTo(pt.x, pt.y)
+    }
+    val trailAlpha = (0.9f * (1f - progress * 0.45f)).coerceIn(0f, 1f)
+    drawPath(
+        path = path,
+        color = color.copy(alpha = trailAlpha),
+        style = Stroke(width = 2.4.dp.toPx(), cap = StrokeCap.Round),
+    )
+    val head = quadBezierPoint(from, ctrl, to, ease)
+    drawCircle(
+        color = color.copy(alpha = trailAlpha * 0.32f),
+        radius = 6.dp.toPx(),
+        center = head,
+    )
+    drawCircle(
+        color = color.copy(alpha = trailAlpha),
+        radius = 3.2.dp.toPx(),
+        center = head,
+    )
+}
+
+private fun quadBezierPoint(p0: Offset, c: Offset, p1: Offset, t: Float): Offset {
+    val u = 1f - t
+    val uu = u * u
+    val tt = t * t
+    val twoUt = 2f * u * t
+    return Offset(
+        x = uu * p0.x + twoUt * c.x + tt * p1.x,
+        y = uu * p0.y + twoUt * c.y + tt * p1.y,
+    )
+}
+
 @Composable
 internal fun VideoAction(
     icon: ImageVector,
@@ -438,19 +621,27 @@ internal fun VideoAction(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     onLongClick: (() -> Unit)? = null,
+    tripleState: TripleActionAnimState? = null,
+    tripleRole: TripleActionRole = TripleActionRole.NONE,
 ) {
     val scheme = COUITheme.colorScheme
-    val tint = if (active) scheme.primary else scheme.onSurfaceSecondary
+    val baseTint = if (active) scheme.primary else scheme.onSurfaceSecondary
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val interactionSource = remember { MutableInteractionSource() }
-    val holdProgress = remember { Animatable(0f) }
+    val localPressed by interactionSource.collectIsPressedAsState()
+    val fallbackHold = remember { Animatable(0f) }
+    val holdProgress = if (tripleRole == TripleActionRole.LIKE && tripleState != null) {
+        tripleState.holdProgress
+    } else {
+        fallbackHold
+    }
     val currentOnClick by rememberUpdatedState(onClick)
     val currentOnLongClick by rememberUpdatedState(onLongClick)
+    val currentTripleState by rememberUpdatedState(tripleState)
 
     val clickModifier = if (onLongClick != null) {
         Modifier
-            .indication(interactionSource, LocalIndication.current)
             .semantics {
                 role = Role.Button
                 semanticsOnClick(label = label) {
@@ -464,6 +655,9 @@ internal fun VideoAction(
                     val down = awaitFirstDown(requireUnconsumed = false)
                     val press = PressInteraction.Press(down.position)
                     interactionSource.tryEmit(press)
+                    val pressJob = scope.launch {
+                        currentTripleState?.pressProgress?.animateTo(1f, tween(90))
+                    }
                     val startMs = uptimeMillis()
                     var tripleFired = false
                     val holdJob = scope.launch {
@@ -474,6 +668,7 @@ internal fun VideoAction(
                         )
                         tripleFired = true
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        currentTripleState?.triggerBurst(scope)
                         currentOnLongClick?.invoke()
                     }
                     var movedTooFar = false
@@ -490,7 +685,15 @@ internal fun VideoAction(
                         }
                     }
                     holdJob.cancel()
-                    scope.launch { holdProgress.snapTo(0f) }
+                    pressJob.cancel()
+                    scope.launch {
+                        currentTripleState?.pressProgress?.animateTo(0f, tween(140))
+                        if (tripleFired) {
+                            holdProgress.snapTo(0f)
+                        } else if (holdProgress.value > 0f) {
+                            holdProgress.animateTo(0f, tween(160))
+                        }
+                    }
                     interactionSource.tryEmit(
                         if (released && !movedTooFar) PressInteraction.Release(press)
                         else PressInteraction.Cancel(press),
@@ -503,35 +706,341 @@ internal fun VideoAction(
                 }
             }
     } else {
-        Modifier.clickable(onClick = onClick)
+        Modifier.clickable(
+            interactionSource = interactionSource,
+            indication = null,
+            onClick = onClick,
+        )
     }
+
+    val tapPressScale by animateFloatAsState(
+        targetValue = if (onLongClick == null && localPressed) 0.90f else 1f,
+        animationSpec = tween(durationMillis = 100),
+    )
+
+    val ringColor = scheme.primary
+    val activeStyle = tripleState?.style ?: TripleLikeStyle.RING_PULSE
+    val holdVal = tripleState?.holdProgress?.value ?: holdProgress.value
+    val burstVal = when (tripleRole) {
+        TripleActionRole.LIKE -> tripleState?.likeBurst?.value ?: 0f
+        TripleActionRole.COIN -> tripleState?.coinBurst?.value ?: 0f
+        TripleActionRole.FAVORITE -> tripleState?.favBurst?.value ?: 0f
+        TripleActionRole.NONE -> 0f
+    }
+
+    // 长按蓄力阶段将相关图标平滑切向主题粉色，提升三连预期。
+    val effectiveTint = when {
+        tripleRole == TripleActionRole.LIKE && holdVal > 0f && activeStyle != TripleLikeStyle.LIQUID_STAR ->
+            lerp(baseTint, ringColor, (holdVal / 0.2f).coerceIn(0f, 1f))
+        (tripleRole == TripleActionRole.COIN || tripleRole == TripleActionRole.FAVORITE) &&
+            holdVal > 0f && activeStyle == TripleLikeStyle.SYNC_TRIPLE ->
+            lerp(baseTint, ringColor, (holdVal / 0.25f).coerceIn(0f, 1f))
+        else -> baseTint
+    }
+
+    val boxPositionModifier = if (tripleState != null && tripleRole != TripleActionRole.NONE) {
+        Modifier.onGloballyPositioned { coords ->
+            if (!coords.isAttached) return@onGloballyPositioned
+            val center = coords.positionInRoot() + Offset(
+                coords.size.width * 0.5f,
+                coords.size.height * 0.5f,
+            )
+            when (tripleRole) {
+                TripleActionRole.LIKE -> tripleState.likeCenterInRoot = center
+                TripleActionRole.COIN -> tripleState.coinCenterInRoot = center
+                TripleActionRole.FAVORITE -> tripleState.favCenterInRoot = center
+                TripleActionRole.NONE -> Unit
+            }
+        }
+    } else {
+        Modifier
+    }
+
+    val liquidFillActive = tripleRole == TripleActionRole.LIKE &&
+        activeStyle == TripleLikeStyle.LIQUID_STAR &&
+        holdVal > 0f
 
     Column(
         modifier = modifier
-            .clip(SquircleShape(8.dp))
             .then(clickModifier)
             .padding(horizontal = 4.dp, vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Box(contentAlignment = Alignment.Center) {
-            if (onLongClick != null && holdProgress.value > 0f) {
-                val ringColor = scheme.primary
-                Canvas(Modifier.size(30.dp)) {
-                    drawArc(
+        Box(
+            modifier = Modifier
+                .size(22.dp)
+                .then(boxPositionModifier)
+                .drawBehind {
+                    drawTripleHoldBehind(
+                        role = tripleRole,
+                        style = activeStyle,
+                        holdProgress = holdVal,
                         color = ringColor,
-                        startAngle = -90f,
-                        sweepAngle = 360f * holdProgress.value,
-                        useCenter = false,
-                        style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round),
                     )
+                    if (burstVal > 0f && burstVal < 1f) {
+                        val isStar = activeStyle == TripleLikeStyle.SYNC_TRIPLE
+                        val sparks = when (activeStyle) {
+                            TripleLikeStyle.RING_PULSE -> 5
+                            TripleLikeStyle.LIQUID_STAR -> if (tripleRole == TripleActionRole.LIKE) 4 else 5
+                            TripleLikeStyle.SYNC_TRIPLE -> 6
+                        }
+                        drawTripleBurstOverlay(
+                            burst = burstVal,
+                            color = ringColor,
+                            sparkCount = sparks,
+                            includeStars = isStar,
+                        )
+                    }
                 }
+                .graphicsLayer {
+                    var sx = tapPressScale
+                    var rot = 0f
+                    if (tripleRole == TripleActionRole.LIKE && tripleState != null) {
+                        val pressP = tripleState.pressProgress.value
+                        if (holdVal <= 0f && pressP > 0f) {
+                            sx *= (1f - 0.08f * pressP)
+                        }
+                    }
+                    if (holdVal > 0f) {
+                        when (activeStyle) {
+                            TripleLikeStyle.RING_PULSE -> if (tripleRole == TripleActionRole.LIKE) {
+                                sx = 0.94f + 0.14f * holdVal
+                                if (holdVal > 0.65f) {
+                                    rot = sin(holdVal * 44f) * 3.5f * ((holdVal - 0.65f) / 0.35f)
+                                }
+                            }
+                            TripleLikeStyle.LIQUID_STAR -> when (tripleRole) {
+                                TripleActionRole.LIKE -> {
+                                    sx = 0.94f + 0.20f * holdVal
+                                    if (holdVal > 0.3f) {
+                                        rot = sin(holdVal * 36f) * 5.2f * holdVal
+                                    }
+                                }
+                                TripleActionRole.COIN, TripleActionRole.FAVORITE -> {
+                                    sx = 1f - 0.06f * holdVal
+                                }
+                                TripleActionRole.NONE -> Unit
+                            }
+                            TripleLikeStyle.SYNC_TRIPLE -> if (
+                                tripleRole == TripleActionRole.LIKE ||
+                                tripleRole == TripleActionRole.COIN ||
+                                tripleRole == TripleActionRole.FAVORITE
+                            ) {
+                                sx = 0.94f + 0.14f * holdVal
+                                if (holdVal > 0.6f) {
+                                    rot = sin(holdVal * 48f) * 3.2f
+                                }
+                            }
+                        }
+                    } else if (burstVal > 0f && burstVal < 1f) {
+                        val (popScale, popRot) = popBounceTransform(burstVal)
+                        sx *= popScale
+                        rot = popRot
+                    }
+                    scaleX = sx
+                    scaleY = sx
+                    rotationZ = rot
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            if (liquidFillActive) {
+                Icon(
+                    imageVector = LikeOutlineIcon,
+                    contentDescription = label,
+                    modifier = Modifier.size(22.dp),
+                    tint = if (active) ringColor.copy(alpha = 0.28f) else baseTint,
+                )
+                Icon(
+                    imageVector = LikeFilledIcon,
+                    contentDescription = null,
+                    modifier = Modifier
+                        .size(22.dp)
+                        .drawWithContent {
+                            val w = size.width
+                            val h = size.height
+                            val waterY = h * (1f - holdVal)
+                            val amp = 1.6.dp.toPx() * sin(holdVal * PI.toFloat())
+                            val wavePhase = holdVal * 22f
+                            val clipP = Path().apply {
+                                moveTo(0f, h)
+                                lineTo(0f, waterY + sin(wavePhase) * amp)
+                                val segs = 12
+                                for (i in 1..segs) {
+                                    val x = w * (i / segs.toFloat())
+                                    val y = waterY + sin(wavePhase + i * 0.65f) * amp
+                                    lineTo(x, y)
+                                }
+                                lineTo(w, h)
+                                close()
+                            }
+                            clipPath(clipP) {
+                                this@drawWithContent.drawContent()
+                            }
+                        },
+                    tint = ringColor,
+                )
+            } else {
+                Icon(icon, label, Modifier.size(22.dp), tint = effectiveTint)
             }
-            Icon(icon, label, Modifier.size(22.dp), tint = tint)
         }
         Spacer(Modifier.height(3.dp))
-        Text(text, fontSize = 11.sp, color = tint, maxLines = 1)
+        Text(text, fontSize = 11.sp, color = effectiveTint, maxLines = 1)
     }
 }
+
+private fun DrawScope.drawTripleHoldBehind(
+    role: TripleActionRole,
+    style: TripleLikeStyle,
+    holdProgress: Float,
+    color: Color,
+) {
+    if (holdProgress <= 0f) return
+    when (style) {
+        TripleLikeStyle.RING_PULSE -> {
+            if (role == TripleActionRole.LIKE) {
+                drawProgressRing(
+                    ringSizePx = 33.dp.toPx(),
+                    strokeWidthPx = 2.3.dp.toPx(),
+                    progress = holdProgress,
+                    color = color,
+                    trackAlpha = 0.16f,
+                )
+            } else if ((role == TripleActionRole.COIN || role == TripleActionRole.FAVORITE) && holdProgress > 0.2f) {
+                val subAlpha = ((holdProgress - 0.2f) / 0.8f).coerceIn(0f, 1f) * 0.55f
+                drawProgressRing(
+                    ringSizePx = 29.dp.toPx(),
+                    strokeWidthPx = 1.4.dp.toPx(),
+                    progress = holdProgress,
+                    color = color.copy(alpha = subAlpha),
+                    trackAlpha = 0f,
+                )
+            }
+        }
+
+        TripleLikeStyle.LIQUID_STAR -> Unit
+
+        TripleLikeStyle.SYNC_TRIPLE -> {
+            if (role == TripleActionRole.LIKE || role == TripleActionRole.COIN || role == TripleActionRole.FAVORITE) {
+                drawProgressRing(
+                    ringSizePx = 31.dp.toPx(),
+                    strokeWidthPx = if (role == TripleActionRole.LIKE) 2.2.dp.toPx() else 2.0.dp.toPx(),
+                    progress = holdProgress,
+                    color = color,
+                    trackAlpha = 0.16f,
+                )
+            }
+        }
+    }
+}
+
+private fun DrawScope.drawProgressRing(
+    ringSizePx: Float,
+    strokeWidthPx: Float,
+    progress: Float,
+    color: Color,
+    trackAlpha: Float,
+) {
+    val pad = (ringSizePx - size.width) * 0.5f
+    val topLeft = Offset(-pad, -pad)
+    val arcSize = Size(ringSizePx, ringSizePx)
+    if (trackAlpha > 0f) {
+        drawArc(
+            color = color.copy(alpha = trackAlpha),
+            startAngle = 0f,
+            sweepAngle = 360f,
+            useCenter = false,
+            topLeft = topLeft,
+            size = arcSize,
+            style = Stroke(width = strokeWidthPx),
+        )
+    }
+    drawArc(
+        color = color,
+        startAngle = -90f,
+        sweepAngle = 360f * progress,
+        useCenter = false,
+        topLeft = topLeft,
+        size = arcSize,
+        style = Stroke(width = strokeWidthPx, cap = StrokeCap.Round),
+    )
+}
+
+private fun DrawScope.drawTripleBurstOverlay(
+    burst: Float,
+    color: Color,
+    sparkCount: Int,
+    includeStars: Boolean,
+) {
+    val ringRadius = lerpFloat(11.dp.toPx(), 23.dp.toPx(), burst)
+    val ringAlpha = ((1f - burst) * 0.72f).coerceIn(0f, 1f)
+    val ringStroke = (2.dp.toPx() * (1f - burst * 0.55f)).coerceAtLeast(0.5f)
+    drawCircle(
+        color = color.copy(alpha = ringAlpha),
+        radius = ringRadius,
+        style = Stroke(width = ringStroke),
+    )
+
+    val distEase = 1f - (1f - burst) * (1f - burst)
+    val dist = lerpFloat(7.dp.toPx(), 21.dp.toPx(), distEase)
+    val sparkAlpha = (1f - burst).coerceIn(0f, 1f)
+    val sparkScale = 1f - burst * 0.7f
+    val angles = when (sparkCount) {
+        4 -> floatArrayOf(-150f, -105f, -55f, -15f)
+        5 -> floatArrayOf(-165f, -120f, -72f, -24f, 16f)
+        else -> floatArrayOf(-170f, -132f, -90f, -48f, -12f, 20f)
+    }
+    val cx = size.width * 0.5f
+    val cy = size.height * 0.5f
+    angles.forEachIndexed { idx, deg ->
+        val rad = deg * (PI.toFloat() / 180f)
+        val px = cx + cos(rad) * dist
+        val py = cy + sin(rad) * dist
+        if (includeStars && idx % 2 == 0) {
+            val r = 3.6.dp.toPx() * sparkScale
+            val inner = r * 0.36f
+            val star = Path().apply {
+                moveTo(px, py - r)
+                lineTo(px + inner, py - inner)
+                lineTo(px + r, py)
+                lineTo(px + inner, py + inner)
+                lineTo(px, py + r)
+                lineTo(px - inner, py + inner)
+                lineTo(px - r, py)
+                lineTo(px - inner, py - inner)
+                close()
+            }
+            drawPath(star, color = color.copy(alpha = sparkAlpha))
+        } else {
+            drawCircle(
+                color = color.copy(alpha = sparkAlpha),
+                radius = 2.2.dp.toPx() * sparkScale,
+                center = Offset(px, py),
+            )
+        }
+    }
+}
+
+private fun popBounceTransform(t: Float): Pair<Float, Float> = when {
+    t < 0.35f -> {
+        val k = t / 0.35f
+        lerpFloat(1f, 1.32f, k) to lerpFloat(0f, -6f, k)
+    }
+    t < 0.65f -> {
+        val k = (t - 0.35f) / 0.30f
+        lerpFloat(1.32f, 0.92f, k) to lerpFloat(-6f, 3f, k)
+    }
+    t < 0.85f -> {
+        val k = (t - 0.65f) / 0.20f
+        lerpFloat(0.92f, 1.08f, k) to lerpFloat(3f, 0f, k)
+    }
+    else -> {
+        val k = (t - 0.85f) / 0.15f
+        lerpFloat(1.08f, 1.00f, k) to 0f
+    }
+}
+
+private fun lerpFloat(start: Float, stop: Float, fraction: Float): Float =
+    start + (stop - start) * fraction
 
 @Composable
 internal fun CollectionRow(

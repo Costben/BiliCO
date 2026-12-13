@@ -74,8 +74,10 @@ import erl.bilico.data.model.VideoDetail
 import erl.bilico.data.model.VideoEpisode
 import erl.bilico.data.model.VideoPart
 import erl.bilico.data.settings.DetailPartsLayout
+import erl.bilico.data.settings.TripleLikeStyle
 import erl.bilico.data.util.Formatters
 import erl.bilico.di.AppContainer
+import erl.bilico.di.LocalAppContainer
 import erl.bilico.feature.comment.DislikeFilledIcon
 import erl.bilico.feature.comment.DislikeOutlineIcon
 import erl.bilico.feature.comment.LikeFilledIcon
@@ -532,31 +534,23 @@ internal fun VideoSplitSummaryPanel(
 
                         Spacer(Modifier.weight(1f))
 
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(SquircleShape(16.dp))
-                                .background(COUITheme.colorScheme.surfaceContainer)
-                                .padding(horizontal = 6.dp, vertical = if (compactHeight) 4.dp else 6.dp),
-                        ) {
-                            VideoActionsRow(
-                                detail = detail,
-                                liked = liked,
-                                disliked = disliked,
-                                coined = coined,
-                                favorited = favorited,
-                                showDislike = showDislike,
-                                downloaded = downloaded,
-                                onLike = onLike,
-                                onTriple = onTriple,
-                                onDislike = onDislike,
-                                onCoin = onCoin,
-                                onFavorite = onFavorite,
-                                onWatchLater = onWatchLater,
-                                onDownload = onDownload,
-                                onShare = onShare,
-                            )
-                        }
+                        VideoActionsRow(
+                            detail = detail,
+                            liked = liked,
+                            disliked = disliked,
+                            coined = coined,
+                            favorited = favorited,
+                            showDislike = showDislike,
+                            downloaded = downloaded,
+                            onLike = onLike,
+                            onTriple = onTriple,
+                            onDislike = onDislike,
+                            onCoin = onCoin,
+                            onFavorite = onFavorite,
+                            onWatchLater = onWatchLater,
+                            onDownload = onDownload,
+                            onShare = onShare,
+                        )
                     }
                 }
             }
@@ -826,8 +820,14 @@ private fun VideoActionsRow(
     onDownload: (() -> Unit)?,
     onShare: () -> Unit,
 ) {
+    val settings = LocalAppContainer.current?.settings
+    val tripleStyle = settings?.tripleLikeStyle?.collectAsState()?.value ?: TripleLikeStyle.RING_PULSE
+    val tripleState = rememberTripleActionAnimState(tripleStyle)
+    val accentColor = COUITheme.colorScheme.primary
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .tripleActionRowEffects(tripleState, accentColor),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -838,6 +838,8 @@ private fun VideoActionsRow(
             active = liked,
             onClick = onLike,
             onLongClick = onTriple,
+            tripleState = tripleState,
+            tripleRole = TripleActionRole.LIKE,
             modifier = Modifier.weight(1f),
         )
         if (showDislike) {
@@ -847,6 +849,7 @@ private fun VideoActionsRow(
                 text = "点踩",
                 active = disliked,
                 onClick = onDislike,
+                tripleState = tripleState,
                 modifier = Modifier.weight(1f),
             )
         }
@@ -856,6 +859,8 @@ private fun VideoActionsRow(
             text = Formatters.formatStat(detail.coin),
             active = coined > 0,
             onClick = onCoin,
+            tripleState = tripleState,
+            tripleRole = TripleActionRole.COIN,
             modifier = Modifier.weight(1f),
         )
         VideoAction(
@@ -864,6 +869,8 @@ private fun VideoActionsRow(
             text = Formatters.formatStat(detail.favorite),
             active = favorited,
             onClick = onFavorite,
+            tripleState = tripleState,
+            tripleRole = TripleActionRole.FAVORITE,
             modifier = Modifier.weight(1f),
         )
         VideoAction(
@@ -872,6 +879,7 @@ private fun VideoActionsRow(
             text = "再看",
             active = false,
             onClick = onWatchLater,
+            tripleState = tripleState,
             modifier = Modifier.weight(1f),
         )
         if (onDownload != null) {
@@ -881,6 +889,7 @@ private fun VideoActionsRow(
                 text = if (downloaded) "已缓存" else "缓存",
                 active = downloaded,
                 onClick = onDownload,
+                tripleState = tripleState,
                 modifier = Modifier.weight(1f),
             )
         }
@@ -890,6 +899,7 @@ private fun VideoActionsRow(
             text = "分享",
             active = false,
             onClick = onShare,
+            tripleState = tripleState,
             modifier = Modifier.weight(1f),
         )
     }

@@ -84,6 +84,7 @@ import erl.bilico.data.settings.SettingsKeys.KEY_SEARCH_HOT_GRID
 import erl.bilico.data.settings.SettingsKeys.KEY_SEARCH_RESULT_GRID
 import erl.bilico.data.settings.SettingsKeys.KEY_BACKUP_UNLOCKED
 import erl.bilico.data.settings.SettingsKeys.KEY_SHOW_VIDEO_DISLIKE
+import erl.bilico.data.settings.SettingsKeys.KEY_TRIPLE_LIKE_STYLE
 import erl.bilico.data.settings.SettingsKeys.KEY_STATUS_BAR_PILL_CORNER_RADIUS
 import erl.bilico.data.settings.SettingsKeys.KEY_STATUS_BAR_PILL_END_INSET
 import erl.bilico.data.settings.SettingsKeys.KEY_STATUS_BAR_PILL_HEIGHT
@@ -359,6 +360,9 @@ class SettingsRepository(
     private val _detailPartsDefaultExpanded = MutableStateFlow(true)
     val detailPartsDefaultExpanded: StateFlow<Boolean> = _detailPartsDefaultExpanded.asStateFlow()
 
+    private val _tripleLikeStyle = MutableStateFlow(TripleLikeStyle.RING_PULSE)
+    val tripleLikeStyle: StateFlow<TripleLikeStyle> = _tripleLikeStyle.asStateFlow()
+
     private val _backupUnlocked = MutableStateFlow(
         KeyValueStore(context, "bilico").getBoolean(KEY_BACKUP_UNLOCKED.name, false),
     )
@@ -621,6 +625,9 @@ class SettingsRepository(
             prefs[KEY_DETAIL_PARTS_LAYOUT] ?: DetailPartsLayout.HORIZONTAL.code,
         )
         _detailPartsDefaultExpanded.value = prefs[KEY_DETAIL_PARTS_DEFAULT_EXPANDED] ?: true
+        _tripleLikeStyle.value = TripleLikeStyle.fromCode(
+            prefs[KEY_TRIPLE_LIKE_STYLE] ?: TripleLikeStyle.RING_PULSE.code,
+        )
         prefs[KEY_ME_LANDSCAPE_SECTIONS]?.let { raw ->
             _meLandscapeSections.value = parseMeLandscapeSections(raw)
         }
@@ -835,6 +842,11 @@ class SettingsRepository(
     fun setDetailPartsDefaultExpanded(expanded: Boolean) {
         _detailPartsDefaultExpanded.value = expanded
         scope.launch { context.biliDataStore.edit { it[KEY_DETAIL_PARTS_DEFAULT_EXPANDED] = expanded } }
+    }
+
+    fun setTripleLikeStyle(style: TripleLikeStyle) {
+        _tripleLikeStyle.value = style
+        scope.launch { context.biliDataStore.edit { it[KEY_TRIPLE_LIKE_STYLE] = style.code } }
     }
 
     fun unlockBackup() {

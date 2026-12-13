@@ -12,6 +12,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import erl.bilico.data.settings.CoverAspect
 import erl.bilico.data.settings.DetailPartsLayout
+import erl.bilico.data.settings.TripleLikeStyle
 import erl.bilico.data.settings.FeedPreferences
 import erl.bilico.data.settings.LandscapeSplitLayout
 import erl.bilico.data.settings.PredictiveBackBackdropStyle
@@ -44,6 +45,7 @@ internal fun displaySettingsSections(
     rankingSectionStyle: RankingSectionStyle,
     rankingSectionArrow: Boolean,
     showVideoDislike: Boolean,
+    tripleLikeStyle: TripleLikeStyle,
     relatedVideoCardFrame: Boolean,
     detailShowChapters: Boolean,
     detailChapterThumbnails: Boolean,
@@ -72,6 +74,7 @@ internal fun displaySettingsSections(
     onRankingSectionStyleChange: (RankingSectionStyle) -> Unit,
     onRankingSectionArrowChange: (Boolean) -> Unit,
     onShowVideoDislikeChange: (Boolean) -> Unit,
+    onTripleLikeStyleChange: (TripleLikeStyle) -> Unit,
     onRelatedVideoCardFrameChange: (Boolean) -> Unit,
     onDetailShowChaptersChange: (Boolean) -> Unit,
     onDetailChapterThumbnailsChange: (Boolean) -> Unit,
@@ -512,6 +515,24 @@ internal fun displaySettingsSections(
             )
         },
         SettingsEntry(
+            id = "triple_like_style",
+            title = "长按三连动画",
+            summary = tripleLikeStyle.summary,
+            keywords = "点赞 一键三连 三连 动画 效果 光环 液态 飞星 礼花",
+        ) { pos ->
+            SettingsDropdownRow(
+                items = TRIPLE_LIKE_STYLE_OPTIONS,
+                selectedIndex = tripleLikeStyle.code.coerceIn(0, TRIPLE_LIKE_STYLE_OPTIONS.lastIndex),
+                title = "长按三连动画",
+                summary = tripleLikeStyle.summary,
+                modifier = Modifier.testTag("settings_triple_like_style"),
+                cardListPosition = pos,
+                onSelectedIndexChange = { index ->
+                    onTripleLikeStyleChange(TripleLikeStyle.fromCode(index))
+                },
+            )
+        },
+        SettingsEntry(
             id = "related_video_card_frame",
             title = "推荐视频卡片外框",
             summary = "在视频详情页为其他推荐视频显示卡片外框",
@@ -616,6 +637,7 @@ private val ME_ICON_COLOR_OPTIONS = listOf("默认色", "黑白色", "强调色"
 private val PREDICTIVE_BACK_BACKDROP_OPTIONS = PredictiveBackBackdropStyle.entries.map { it.label }
 private val RANKING_SECTION_STYLE_OPTIONS = RankingSectionStyle.entries.map { it.label }
 private val DETAIL_PARTS_LAYOUT_OPTIONS = DetailPartsLayout.entries.map { it.label }
+private val TRIPLE_LIKE_STYLE_OPTIONS = TripleLikeStyle.entries.map { it.label }
 private val COVER_ASPECT_OPTIONS = CoverAspect.entries.map { it.label }
 private val FEED_COLUMN_OPTIONS = (FeedPreferences.MIN_COLUMNS..FeedPreferences.MAX_COLUMNS).map { "${it} 列" }
 private val FEED_REFRESH_COUNT_LABELS = FeedPreferences.REFRESH_COUNT_OPTIONS.map { "${it} 个" }
