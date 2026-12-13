@@ -32,15 +32,15 @@ import erl.bilico.di.AppContainer
 import erl.bilico.ui.NavState
 import erl.bilico.ui.Route
 import erl.bilico.ui.TitleRowHeight
+import erl.bilico.ui.components.BiliFullPagePullToRefresh
+import erl.bilico.ui.components.DoubleTapRefreshEffect
 import erl.bilico.ui.components.EmptyState
 import erl.bilico.ui.components.ErrorState
-import erl.bilico.ui.components.FullPageRefreshHoldMillis
 import erl.bilico.ui.components.FullPageRefreshTexts
 import erl.bilico.ui.components.LoadingState
 import erl.bilico.ui.components.navBottomPadding
 import erl.bilico.ui.pageContainerColor
 import io.github.suqi8.coui.kmp.basic.BindScrollToTop
-import io.github.suqi8.coui.kmp.basic.FullPagePullToRefresh
 import io.github.suqi8.coui.kmp.basic.fullPagePullToRefreshColors
 import io.github.suqi8.coui.kmp.basic.rememberFullPagePullToRefreshState
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -56,6 +56,7 @@ fun LiveListScreen(
     gridState: LazyGridState = rememberLazyGridState(),
     active: Boolean = true,
     onCollapse: ((Float) -> Unit)? = null,
+    pullTopInset: Dp = topInset,
 ) {
     BindScrollToTop(gridState, enabled = active)
     val viewModel: LiveListViewModel = viewModel { LiveListViewModel(container.live) }
@@ -79,19 +80,26 @@ fun LiveListScreen(
             .collect(report)
     }
 
-    // 双击顶栏：直接停在被下拉位置刷新，回顶对齐该位置，刷新完再回顶。
-    // 切走底栏会把这一页拆掉。进来时先记住当时的计数，回来重组不会把上次那次再刷一遍。
-    val refreshBaseline = remember { mutableIntStateOf(refreshTick) }
-    LaunchedEffect(refreshTick) {
-        if (refreshTick == refreshBaseline.intValue || !active) return@LaunchedEffect
-        pullState.snapToRefreshing { viewModel.refresh() }
-        if (gridState.firstVisibleItemIndex > 0 || gridState.firstVisibleItemScrollOffset > 0) {
+    DoubleTapRefreshEffect(
+        refreshTick = refreshTick,
+        active = active,
+        pullState = pullState,
+        isRefreshing = { viewModel.state.value.isRefreshing },
+        isAtTop = { gridState.firstVisibleItemIndex == 0 && gridState.firstVisibleItemScrollOffset == 0 },
+        scrollNearTopAndAnimate = {
             if (gridState.firstVisibleItemIndex > 6) {
                 gridState.scrollToItem(6)
             }
             gridState.animateScrollToItem(0)
-        }
-    }
+        },
+        onStartRefresh = { minSpin, postBarrier, barrier ->
+            viewModel.refresh(
+                minimumSpinMillis = minSpin,
+                minAfterBarrierMillis = postBarrier,
+                waitBeforeCommit = barrier,
+            )
+        },
+    )
 
     LaunchedEffect(gridState) {
         snapshotFlow { gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index }
@@ -107,20 +115,23 @@ fun LiveListScreen(
     val columns = adaptiveGridColumns(LocalScreenConfig.current, portraitColumns = 2, minCardWidthDp = 240)
     val safePadding = rememberHorizontalSafePadding()
     val layoutDirection = LocalLayoutDirection.current
-    FullPagePullToRefresh(
+    BiliFullPagePullToRefresh(
         isRefreshing = state.isRefreshing,
-        onRefresh = {
-            scope.launch {
-                if (gridState.firstVisibleItemIndex > 0) gridState.scrollToItem(0)
-                viewModel.refresh()
+        onRefreshWithBarrier = { minSpin, postBarrier, barrier ->
+            if (gridState.firstVisibleItemIndex > 0) {
+                scope.launch { gridState.scrollToItem(0) }
             }
+            viewModel.refresh(
+                minimumSpinMillis = minSpin,
+                minAfterBarrierMillis = postBarrier,
+                waitBeforeCommit = barrier,
+            )
         },
         modifier = Modifier.fillMaxSize(),
         state = pullState,
-        contentPadding = PaddingValues(top = contentTop),
+        contentPadding = PaddingValues(top = pullTopInset),
         colors = fullPagePullToRefreshColors(backgroundColor = pageContainerColor()),
         refreshTexts = FullPageRefreshTexts,
-        completeHoldDurationMillis = FullPageRefreshHoldMillis,
     ) {
         LazyVerticalGrid(
             state = gridState,

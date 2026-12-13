@@ -92,10 +92,15 @@ fun FeedScreen(
     val cinemaState = scrollStates.cinema
     val liveState = scrollStates.live
     val hasSecondRow = tabs.size > 1 && !singleRowTopBar
-    val segmentTop = if (hasSecondRow) {
-        topInset + 8.dp + feedSegmentRowHeight()
+    val pullTop = if (hasSecondRow) {
+        topInset + feedSegmentRowHeight()
     } else {
-        topInset + 12.dp
+        topInset
+    }
+    val segmentTop = if (hasSecondRow) {
+        pullTop + 8.dp
+    } else {
+        pullTop + 12.dp
     }
 
     // 点胶囊翻页；滑完一页再把选中态写回去。
@@ -125,6 +130,7 @@ fun FeedScreen(
                     container = container,
                     nav = nav,
                     topInset = segmentTop,
+                    pullTopInset = pullTop,
                     listState = recommendState,
                     active = active,
                     onCollapse = onCollapse,
@@ -135,6 +141,7 @@ fun FeedScreen(
                     container = container,
                     nav = nav,
                     topInset = segmentTop,
+                    pullTopInset = pullTop,
                     listState = followingState,
                     active = active,
                     onCollapse = onCollapse,
@@ -145,6 +152,7 @@ fun FeedScreen(
                     container = container,
                     nav = nav,
                     topInset = segmentTop,
+                    pullTopInset = pullTop,
                     listState = hotState,
                     active = active,
                     onCollapse = onCollapse,
@@ -155,6 +163,7 @@ fun FeedScreen(
                     container = container,
                     nav = nav,
                     topInset = segmentTop,
+                    pullTopInset = pullTop,
                     listState = rankingState,
                     active = active,
                     onCollapse = onCollapse,
@@ -168,6 +177,7 @@ fun FeedScreen(
                     container = container,
                     nav = nav,
                     topInset = segmentTop,
+                    pullTopInset = pullTop,
                     gridState = bangumiState,
                     active = active,
                     onCollapse = onCollapse,
@@ -178,6 +188,7 @@ fun FeedScreen(
                     container = container,
                     nav = nav,
                     topInset = segmentTop,
+                    pullTopInset = pullTop,
                     gridState = cinemaState,
                     active = active,
                     onCollapse = onCollapse,
@@ -188,10 +199,11 @@ fun FeedScreen(
                     container = container,
                     nav = nav,
                     topInset = segmentTop,
+                    pullTopInset = pullTop,
+                    refreshTick = refreshTick,
                     gridState = liveState,
                     active = active,
                     onCollapse = onCollapse,
-                    refreshTick = refreshTick,
                 )
             }
             }

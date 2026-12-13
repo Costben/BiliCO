@@ -257,11 +257,15 @@ internal fun MainBarUnderlay(
                 LocalEdgeToEdge provides true,
                 LocalScrollToTopController provides null,
             ) {
-                val effectiveBarCollapse = if (!feedNeedsTwoRow) {
-                    val c = collapsed()
-                    c + (1f - c) * feedWeight
+                val segmentRowPx = with(density) {
+                    (TwoRowTopAppBarDefaults.SecondRowGap +
+                        TabRowDefaults.TabRowWithContourHeight +
+                        TwoRowTopAppBarDefaults.SecondRowBottom).toPx()
+                }
+                val barCollapseShiftPx = if (!feedNeedsTwoRow) {
+                    segmentRowPx * feedWeight + (collapsed() * titleHeightPx) * (1f - feedWeight)
                 } else {
-                    collapsed()
+                    collapsed() * titleHeightPx
                 }
                 TwoRowTopAppBar(
                     modifier = Modifier
@@ -269,7 +273,7 @@ internal fun MainBarUnderlay(
                         .offset {
                             IntOffset(
                                 0,
-                                if (hasTwoRowSurface) -(effectiveBarCollapse * titleHeightPx).roundToInt() else 0,
+                                if (hasTwoRowSurface) -barCollapseShiftPx.roundToInt() else 0,
                             )
                         }
                         .then(if (panelCovering) Modifier.clearAndSetSemantics {} else Modifier)

@@ -7,6 +7,8 @@ import erl.bilico.data.repository.FeedRepository
 import erl.bilico.data.session.SessionRepository
 import erl.bilico.data.settings.SettingsRepository
 import erl.bilico.platform.PlatformContext
+import erl.bilico.platform.currentTimeMillis
+import erl.bilico.ui.components.awaitChoreographyAndSpin
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -62,9 +64,15 @@ class FeedViewModel(
     }
 
     /** [silent] 为真时不显示下拉刷新头：启动时在缓存内容底下悄悄拉新。 */
-    fun refresh(silent: Boolean = false) {
+    fun refresh(
+        silent: Boolean = false,
+        minimumSpinMillis: Long = 0L,
+        minAfterBarrierMillis: Long = 0L,
+        waitBeforeCommit: (suspend () -> Long?)? = null,
+    ) {
         if (inFlight) return
         inFlight = true
+        val startedAt = currentTimeMillis()
         _state.update {
             it.copy(
                 isInitialLoading = it.items.isEmpty(),
@@ -75,7 +83,11 @@ class FeedViewModel(
         viewModelScope.launch {
             settings.loaded.first { it }
             val knownIds = _state.value.items.mapTo(HashSet()) { it.bvid }
-            repository.recommend(1, count = settings.feed.refreshCount.value, excludeBvids = knownIds)
+            val result = repository.recommend(1, count = settings.feed.refreshCount.value, excludeBvids = knownIds)
+            if (!silent && _state.value.items.isNotEmpty()) {
+                awaitChoreographyAndSpin(startedAt, minimumSpinMillis, minAfterBarrierMillis, waitBeforeCommit)
+            }
+            result
                 .onSuccess { list ->
                     nextPage = 2
                     _state.update { current ->

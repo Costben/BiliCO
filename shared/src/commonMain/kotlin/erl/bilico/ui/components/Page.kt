@@ -52,7 +52,6 @@ import erl.bilico.ui.rememberGridTopBarScrollBehavior
 import erl.bilico.ui.rememberListTopBarScrollBehavior
 import erl.bilico.ui.twoRowBarContentTop
 import erl.bilico.ui.twoRowPagerScrollAlpha
-import io.github.suqi8.coui.kmp.basic.FullPagePullToRefresh
 import io.github.suqi8.coui.kmp.basic.BindScrollToTop
 import io.github.suqi8.coui.kmp.basic.fullPagePullToRefreshColors
 import io.github.suqi8.coui.kmp.basic.LocalEdgeToEdge
@@ -139,14 +138,13 @@ fun SecondaryPage(
                     )
                 }
             if (onRefresh != null) {
-                FullPagePullToRefresh(
+                BiliFullPagePullToRefresh(
                     isRefreshing = refreshing == true,
                     onRefresh = onRefresh,
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(top = contentTop),
                     colors = fullPagePullToRefreshColors(backgroundColor = pageColor),
                     refreshTexts = FullPageRefreshTexts,
-                    completeHoldDurationMillis = FullPageRefreshHoldMillis,
                     content = { list(true, true) },
                 )
             } else {

@@ -41,6 +41,7 @@ import erl.bilico.di.AppContainer
 import erl.bilico.platform.LocalScreenConfig
 import erl.bilico.platform.WideScreenMinWidthDp
 import erl.bilico.platform.adaptiveGridColumns
+import erl.bilico.platform.currentTimeMillis
 import erl.bilico.platform.quantizeCoverWidthPx
 import erl.bilico.platform.rememberHorizontalSafePadding
 import erl.bilico.ui.LocalTopBarBounds
@@ -49,17 +50,18 @@ import erl.bilico.ui.Route
 import erl.bilico.ui.TitleRowHeight
 import erl.bilico.ui.asRowScrollState
 import erl.bilico.ui.attachToRow
+import erl.bilico.ui.components.BiliFullPagePullToRefresh
+import erl.bilico.ui.components.DoubleTapRefreshEffect
 import erl.bilico.ui.components.EmptyState
 import erl.bilico.ui.components.ErrorState
-import erl.bilico.ui.components.FullPageRefreshHoldMillis
 import erl.bilico.ui.components.FullPageRefreshTexts
 import erl.bilico.ui.components.LoadingState
+import erl.bilico.ui.components.awaitChoreographyAndSpin
 import erl.bilico.ui.components.navBottomPadding
 import erl.bilico.ui.expandOrigin
 import erl.bilico.ui.pageContainerColor
 import erl.bilico.ui.rememberExpandOrigin
 import io.github.suqi8.coui.kmp.basic.BindScrollToTop
-import io.github.suqi8.coui.kmp.basic.FullPagePullToRefresh
 import io.github.suqi8.coui.kmp.basic.Text
 import io.github.suqi8.coui.kmp.basic.TextButton
 import io.github.suqi8.coui.kmp.basic.fullPagePullToRefreshColors
@@ -120,12 +122,21 @@ class FollowingFeedViewModel(
         load(firstPage = true)
     }
 
-    fun refresh() {
+    fun refresh(
+        minimumSpinMillis: Long = 0L,
+        minAfterBarrierMillis: Long = 0L,
+        waitBeforeCommit: (suspend () -> Long?)? = null,
+    ) {
         if (!session.isLoggedIn()) return
         _state.update { it.copy(isInitialLoading = false, isRefreshing = true) }
         if (inFlight) return
         _state.update { it.copy(error = null) }
-        load(firstPage = true)
+        load(
+            firstPage = true,
+            minimumSpinMillis = minimumSpinMillis,
+            minAfterBarrierMillis = minAfterBarrierMillis,
+            waitBeforeCommit = waitBeforeCommit,
+        )
     }
 
     fun loadMore() {
@@ -135,13 +146,23 @@ class FollowingFeedViewModel(
         load(firstPage = false)
     }
 
-    private fun load(firstPage: Boolean) {
+    private fun load(
+        firstPage: Boolean,
+        minimumSpinMillis: Long = 0L,
+        minAfterBarrierMillis: Long = 0L,
+        waitBeforeCommit: (suspend () -> Long?)? = null,
+    ) {
         inFlight = true
+        val startedAt = currentTimeMillis()
         val requestGeneration = generation
         val requestOffset = if (firstPage) "" else offset
         val requestBaseline = if (firstPage) "" else baseline
         viewModelScope.launch {
-            repository.feed(DynamicFeedType.VIDEO, requestOffset, requestBaseline)
+            val result = repository.feed(DynamicFeedType.VIDEO, requestOffset, requestBaseline)
+            if (firstPage && requestGeneration == generation && _state.value.isRefreshing) {
+                awaitChoreographyAndSpin(startedAt, minimumSpinMillis, minAfterBarrierMillis, waitBeforeCommit)
+            }
+            result
                 .onSuccess { page ->
                     if (requestGeneration != generation) return@onSuccess
                     offset = page.offset
@@ -209,6 +230,7 @@ internal fun FollowingFeedSection(
     active: Boolean,
     onCollapse: (Float) -> Unit,
     refreshTick: Int,
+    pullTopInset: Dp = topInset,
 ) {
     BindScrollToTop(listState, enabled = active)
     val account by container.session.account.collectAsStateWithLifecycle()
@@ -277,15 +299,25 @@ internal fun FollowingFeedSection(
             .collect(onCollapse)
     }
 
-    val refreshBaseline = remember { mutableIntStateOf(refreshTick) }
-    LaunchedEffect(refreshTick) {
-        if (refreshTick == refreshBaseline.intValue || !active || !loggedIn) return@LaunchedEffect
-        pullState.snapToRefreshing { viewModel.refresh() }
-        if (listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0) {
+    DoubleTapRefreshEffect(
+        refreshTick = refreshTick,
+        active = active,
+        enabled = loggedIn,
+        pullState = pullState,
+        isRefreshing = { viewModel.state.value.isRefreshing },
+        isAtTop = { listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0 },
+        scrollNearTopAndAnimate = {
             if (listState.firstVisibleItemIndex > 6) listState.scrollToItem(6)
             listState.animateScrollToItem(0)
-        }
-    }
+        },
+        onStartRefresh = { minSpin, postBarrier, barrier ->
+            viewModel.refresh(
+                minimumSpinMillis = minSpin,
+                minAfterBarrierMillis = postBarrier,
+                waitBeforeCommit = barrier,
+            )
+        },
+    )
 
     val visibleCountState = rememberUpdatedState(visibleItems.size)
     LaunchedEffect(listState, loggedIn, columns) {
@@ -321,15 +353,20 @@ internal fun FollowingFeedSection(
 
     val rowScrollState = remember(listState) { listState.asRowScrollState() }
     val topBar = LocalTopBarBounds.current
-    FullPagePullToRefresh(
+    BiliFullPagePullToRefresh(
         isRefreshing = state.isRefreshing,
-        onRefresh = { scope.launch { viewModel.refresh() } },
+        onRefreshWithBarrier = { minSpin, postBarrier, barrier ->
+            viewModel.refresh(
+                minimumSpinMillis = minSpin,
+                minAfterBarrierMillis = postBarrier,
+                waitBeforeCommit = barrier,
+            )
+        },
         modifier = Modifier.fillMaxSize(),
         state = pullState,
-        contentPadding = PaddingValues(top = topInset),
+        contentPadding = PaddingValues(top = pullTopInset),
         colors = fullPagePullToRefreshColors(backgroundColor = pageContainerColor()),
         refreshTexts = FullPageRefreshTexts,
-        completeHoldDurationMillis = FullPageRefreshHoldMillis,
     ) {
         LazyVerticalGrid(
             state = listState,

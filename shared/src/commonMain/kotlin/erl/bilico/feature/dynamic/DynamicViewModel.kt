@@ -6,6 +6,8 @@ import erl.bilico.data.model.DynamicItemUi
 import erl.bilico.data.repository.DynamicFeedType
 import erl.bilico.data.repository.DynamicRepository
 import erl.bilico.data.session.SessionRepository
+import erl.bilico.platform.currentTimeMillis
+import erl.bilico.ui.components.awaitChoreographyAndSpin
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -136,13 +138,22 @@ class DynamicViewModel(
         load(firstPage = true)
     }
 
-    fun refresh() {
+    fun refresh(
+        minimumSpinMillis: Long = 0L,
+        minAfterBarrierMillis: Long = 0L,
+        waitBeforeCommit: (suspend () -> Long?)? = null,
+    ) {
         // 下拉刷新只认 isRefreshing 的「升起 → 落下」：列表为空或已有请求在路上也得升起来，
         // 否则刷新球等不到落下的信号会一直转。空列表时保留原来的空态 / 错误态，不再换成整页加载。
         _state.update { it.copy(isInitialLoading = false, isRefreshing = true) }
         if (inFlight) return
         _state.update { it.copy(error = null) }
-        load(firstPage = true)
+        load(
+            firstPage = true,
+            minimumSpinMillis = minimumSpinMillis,
+            minAfterBarrierMillis = minAfterBarrierMillis,
+            waitBeforeCommit = waitBeforeCommit,
+        )
     }
 
     fun loadMore() {
@@ -152,14 +163,24 @@ class DynamicViewModel(
         load(firstPage = false)
     }
 
-    private fun load(firstPage: Boolean) {
+    private fun load(
+        firstPage: Boolean,
+        minimumSpinMillis: Long = 0L,
+        minAfterBarrierMillis: Long = 0L,
+        waitBeforeCommit: (suspend () -> Long?)? = null,
+    ) {
         inFlight = true
+        val startedAt = currentTimeMillis()
         val requestGeneration = generation
         val requestType = _state.value.filter
         val requestOffset = if (firstPage) "" else offset
         val requestBaseline = if (firstPage) "" else baseline
         viewModelScope.launch {
-            repository.feed(requestType, requestOffset, requestBaseline)
+            val result = repository.feed(requestType, requestOffset, requestBaseline)
+            if (firstPage && requestGeneration == generation && _state.value.isRefreshing) {
+                awaitChoreographyAndSpin(startedAt, minimumSpinMillis, minAfterBarrierMillis, waitBeforeCommit)
+            }
+            result
                 .onSuccess { page ->
                     if (requestGeneration != generation) return@onSuccess
                     offset = page.offset

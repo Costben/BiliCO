@@ -43,19 +43,21 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import erl.bilico.data.model.BangumiCard
 import erl.bilico.data.repository.PgcRepository
 import erl.bilico.di.AppContainer
+import erl.bilico.platform.currentTimeMillis
 import erl.bilico.ui.NavState
 import erl.bilico.ui.Route
 import erl.bilico.ui.TitleRowHeight
+import erl.bilico.ui.components.BiliFullPagePullToRefresh
 import erl.bilico.ui.components.COUISmoothCapsuleShape
+import erl.bilico.ui.components.DoubleTapRefreshEffect
 import erl.bilico.ui.components.EmptyState
 import erl.bilico.ui.components.ErrorState
-import erl.bilico.ui.components.FullPageRefreshHoldMillis
 import erl.bilico.ui.components.FullPageRefreshTexts
 import erl.bilico.ui.components.LoadingState
+import erl.bilico.ui.components.awaitChoreographyAndSpin
 import erl.bilico.ui.components.navBottomPadding
 import erl.bilico.ui.pageContainerColor
 import io.github.suqi8.coui.kmp.basic.BindScrollToTop
-import io.github.suqi8.coui.kmp.basic.FullPagePullToRefresh
 import io.github.suqi8.coui.kmp.basic.Text
 import io.github.suqi8.coui.kmp.basic.fullPagePullToRefreshColors
 import io.github.suqi8.coui.kmp.basic.rememberFullPagePullToRefreshState
@@ -112,10 +114,27 @@ class CinemaRankViewModel(
         load(sectionIndex = index, refreshing = false)
     }
 
-    fun refresh() = load(sectionIndex = _state.value.section, refreshing = true)
+    fun refresh(
+        minimumSpinMillis: Long = 0L,
+        minAfterBarrierMillis: Long = 0L,
+        waitBeforeCommit: (suspend () -> Long?)? = null,
+    ) = load(
+        sectionIndex = _state.value.section,
+        refreshing = true,
+        minimumSpinMillis = minimumSpinMillis,
+        minAfterBarrierMillis = minAfterBarrierMillis,
+        waitBeforeCommit = waitBeforeCommit,
+    )
 
-    private fun load(sectionIndex: Int, refreshing: Boolean) {
+    private fun load(
+        sectionIndex: Int,
+        refreshing: Boolean,
+        minimumSpinMillis: Long = 0L,
+        minAfterBarrierMillis: Long = 0L,
+        waitBeforeCommit: (suspend () -> Long?)? = null,
+    ) {
         job?.cancel()
+        val startedAt = currentTimeMillis()
         val entry = CINEMA_SECTIONS[sectionIndex]
         _state.update {
             it.copy(
@@ -127,7 +146,11 @@ class CinemaRankViewModel(
             )
         }
         job = viewModelScope.launch {
-            repository.rank(entry.seasonType)
+            val result = repository.rank(entry.seasonType)
+            if (refreshing && _state.value.section == sectionIndex) {
+                awaitChoreographyAndSpin(startedAt, minimumSpinMillis, minAfterBarrierMillis, waitBeforeCommit)
+            }
+            result
                 .onSuccess { items ->
                     cache[entry.seasonType] = items
                     _state.update {
@@ -157,6 +180,7 @@ fun CinemaRankSection(
     active: Boolean,
     onCollapse: (Float) -> Unit,
     refreshTick: Int,
+    pullTopInset: Dp = topInset,
 ) {
     BindScrollToTop(gridState, enabled = active)
     val viewModel: CinemaRankViewModel = viewModel { CinemaRankViewModel(container.pgc) }
@@ -195,25 +219,39 @@ fun CinemaRankSection(
             .collect(onCollapse)
     }
 
-    val refreshBaseline = remember { mutableIntStateOf(refreshTick) }
-    LaunchedEffect(refreshTick) {
-        if (refreshTick == refreshBaseline.intValue || !active) return@LaunchedEffect
-        pullState.snapToRefreshing { viewModel.refresh() }
-        if (gridState.firstVisibleItemIndex > 0 || gridState.firstVisibleItemScrollOffset > 0) {
+    DoubleTapRefreshEffect(
+        refreshTick = refreshTick,
+        active = active,
+        pullState = pullState,
+        isRefreshing = { viewModel.state.value.isRefreshing },
+        isAtTop = { gridState.firstVisibleItemIndex == 0 && gridState.firstVisibleItemScrollOffset == 0 },
+        scrollNearTopAndAnimate = {
             if (gridState.firstVisibleItemIndex > 6) gridState.scrollToItem(6)
             gridState.animateScrollToItem(0)
-        }
-    }
+        },
+        onStartRefresh = { minSpin, postBarrier, barrier ->
+            viewModel.refresh(
+                minimumSpinMillis = minSpin,
+                minAfterBarrierMillis = postBarrier,
+                waitBeforeCommit = barrier,
+            )
+        },
+    )
 
-    FullPagePullToRefresh(
+    BiliFullPagePullToRefresh(
         isRefreshing = state.isRefreshing,
-        onRefresh = { scope.launch { viewModel.refresh() } },
+        onRefreshWithBarrier = { minSpin, postBarrier, barrier ->
+            viewModel.refresh(
+                minimumSpinMillis = minSpin,
+                minAfterBarrierMillis = postBarrier,
+                waitBeforeCommit = barrier,
+            )
+        },
         modifier = Modifier.fillMaxSize(),
         state = pullState,
-        contentPadding = PaddingValues(top = topInset),
+        contentPadding = PaddingValues(top = pullTopInset),
         colors = fullPagePullToRefreshColors(backgroundColor = pageContainerColor()),
         refreshTexts = FullPageRefreshTexts,
-        completeHoldDurationMillis = FullPageRefreshHoldMillis,
     ) {
         LazyVerticalGrid(
             state = gridState,
