@@ -22,11 +22,15 @@ class AutoNextPreferences(
     private val _countdownSeconds = MutableStateFlow(DEFAULT_COUNTDOWN_SECONDS)
     val countdownSeconds: StateFlow<Int> = _countdownSeconds.asStateFlow()
 
+    private val _popupIncludesSelections = MutableStateFlow(false)
+    val popupIncludesSelections: StateFlow<Boolean> = _popupIncludesSelections.asStateFlow()
+
     suspend fun restore() {
         val prefs = context.biliDataStore.data.first()
         _recommendPopup.value = prefs[KEY_RECOMMEND_POPUP] ?: true
         _countdownSeconds.value = (prefs[KEY_COUNTDOWN_SECONDS] ?: DEFAULT_COUNTDOWN_SECONDS)
             .coerceIn(MIN_COUNTDOWN_SECONDS, MAX_COUNTDOWN_SECONDS)
+        _popupIncludesSelections.value = prefs[KEY_POPUP_INCLUDES_SELECTIONS] ?: false
     }
 
     fun setRecommendPopup(enabled: Boolean) {
@@ -42,6 +46,12 @@ class AutoNextPreferences(
         scope.launch { context.biliDataStore.edit { it[KEY_COUNTDOWN_SECONDS] = resolved } }
     }
 
+    fun setPopupIncludesSelections(enabled: Boolean) {
+        if (enabled == _popupIncludesSelections.value) return
+        _popupIncludesSelections.value = enabled
+        scope.launch { context.biliDataStore.edit { it[KEY_POPUP_INCLUDES_SELECTIONS] = enabled } }
+    }
+
     companion object {
         const val MIN_COUNTDOWN_SECONDS = 3
         const val MAX_COUNTDOWN_SECONDS = 10
@@ -49,5 +59,6 @@ class AutoNextPreferences(
 
         private val KEY_RECOMMEND_POPUP = booleanPreferencesKey("auto_next_recommend_popup")
         private val KEY_COUNTDOWN_SECONDS = intPreferencesKey("auto_next_recommend_countdown_seconds")
+        private val KEY_POPUP_INCLUDES_SELECTIONS = booleanPreferencesKey("auto_next_popup_includes_selections")
     }
 }

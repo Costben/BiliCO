@@ -90,7 +90,12 @@ internal fun rememberSettingsHub(
     val lineSwitchHint by container.settings.lineSwitchHint.collectAsStateWithLifecycle()
     val showVideoDislike by container.settings.showVideoDislike.collectAsStateWithLifecycle()
     val relatedVideoCardFrame by container.settings.relatedVideoCardFrame.collectAsStateWithLifecycle()
+    val detailShowChapters by container.settings.detailShowChapters.collectAsStateWithLifecycle()
+    val detailChapterThumbnails by container.settings.detailChapterThumbnails.collectAsStateWithLifecycle()
+    val detailPartsLayout by container.settings.detailPartsLayout.collectAsStateWithLifecycle()
+    val detailPartsDefaultExpanded by container.settings.detailPartsDefaultExpanded.collectAsStateWithLifecycle()
     val autoNextRecommendPopup by container.settings.autoNext.recommendPopup.collectAsStateWithLifecycle()
+    val autoNextPopupIncludesSelections by container.settings.autoNext.popupIncludesSelections.collectAsStateWithLifecycle()
     val autoNextCountdownSec by container.settings.autoNext.countdownSeconds.collectAsStateWithLifecycle()
     val coverAspect by container.settings.feed.coverAspect.collectAsStateWithLifecycle()
     val feedColumns by container.settings.feed.columns.collectAsStateWithLifecycle()
@@ -176,6 +181,10 @@ internal fun rememberSettingsHub(
                 rankingSectionArrow = rankingSectionArrow,
                 showVideoDislike = showVideoDislike,
                 relatedVideoCardFrame = relatedVideoCardFrame,
+                detailShowChapters = detailShowChapters,
+                detailChapterThumbnails = detailChapterThumbnails,
+                detailPartsLayout = detailPartsLayout,
+                detailPartsDefaultExpanded = detailPartsDefaultExpanded,
                 returnBounce = returnBounce,
                 predictiveBackFollow = predictiveBackFollow,
                 predictiveBackBackdropStyle = predictiveBackBackdropStyle,
@@ -200,6 +209,10 @@ internal fun rememberSettingsHub(
                 onRankingSectionArrowChange = container.settings.feed::setRankingSectionArrow,
                 onShowVideoDislikeChange = container.settings::setShowVideoDislike,
                 onRelatedVideoCardFrameChange = container.settings::setRelatedVideoCardFrame,
+                onDetailShowChaptersChange = container.settings::setDetailShowChapters,
+                onDetailChapterThumbnailsChange = container.settings::setDetailChapterThumbnails,
+                onDetailPartsLayoutChange = container.settings::setDetailPartsLayout,
+                onDetailPartsDefaultExpandedChange = container.settings::setDetailPartsDefaultExpanded,
                 onReturnBounceChange = container.settings::setReturnBounce,
                 onPredictiveBackFollowChange = container.settings::setPredictiveBackFollow,
                 onPredictiveBackBackdropStyleChange = container.settings::setPredictiveBackBackdropStyle,
@@ -231,6 +244,7 @@ internal fun rememberSettingsHub(
                 statsOverlayY = statsOverlayY,
                 statsOverlayVisibleCount = statsOverlayFields.size,
                 autoNextRecommendPopup = autoNextRecommendPopup,
+                autoNextPopupIncludesSelections = autoNextPopupIncludesSelections,
                 autoNextCountdownSeconds = autoNextCountdownSec,
                 onQualityChange = container.settings::setDefaultQuality,
                 onPickCdn = { pickCdn = true },
@@ -259,6 +273,7 @@ internal fun rememberSettingsHub(
                 onPlayerConicLightChange = container.settings::setPlayerConicLight,
                 onPlayerLoadingStyleChange = container.settings::setPlayerLoadingStyle,
                 onAutoNextRecommendPopupChange = container.settings.autoNext::setRecommendPopup,
+                onAutoNextPopupIncludesSelectionsChange = container.settings.autoNext::setPopupIncludesSelections,
                 onAutoNextCountdownSecondsChange = container.settings.autoNext::setCountdownSeconds,
             ),
         )

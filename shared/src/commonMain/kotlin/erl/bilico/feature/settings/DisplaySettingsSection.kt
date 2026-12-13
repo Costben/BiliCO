@@ -11,6 +11,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import erl.bilico.data.settings.CoverAspect
+import erl.bilico.data.settings.DetailPartsLayout
 import erl.bilico.data.settings.FeedPreferences
 import erl.bilico.data.settings.LandscapeSplitLayout
 import erl.bilico.data.settings.PredictiveBackBackdropStyle
@@ -44,6 +45,10 @@ internal fun displaySettingsSections(
     rankingSectionArrow: Boolean,
     showVideoDislike: Boolean,
     relatedVideoCardFrame: Boolean,
+    detailShowChapters: Boolean,
+    detailChapterThumbnails: Boolean,
+    detailPartsLayout: DetailPartsLayout,
+    detailPartsDefaultExpanded: Boolean,
     returnBounce: Boolean,
     predictiveBackFollow: Boolean,
     predictiveBackBackdropStyle: PredictiveBackBackdropStyle,
@@ -68,6 +73,10 @@ internal fun displaySettingsSections(
     onRankingSectionArrowChange: (Boolean) -> Unit,
     onShowVideoDislikeChange: (Boolean) -> Unit,
     onRelatedVideoCardFrameChange: (Boolean) -> Unit,
+    onDetailShowChaptersChange: (Boolean) -> Unit,
+    onDetailChapterThumbnailsChange: (Boolean) -> Unit,
+    onDetailPartsLayoutChange: (DetailPartsLayout) -> Unit,
+    onDetailPartsDefaultExpandedChange: (Boolean) -> Unit,
     onReturnBounceChange: (Boolean) -> Unit,
     onPredictiveBackFollowChange: (Boolean) -> Unit,
     onPredictiveBackBackdropStyleChange: (PredictiveBackBackdropStyle) -> Unit,
@@ -403,6 +412,90 @@ internal fun displaySettingsSections(
                 cardListPosition = pos,
             )
         },
+    )
+    val videoDetailEntries = listOf(
+        SettingsEntry(
+            id = "detail_show_chapters",
+            title = "显示视频分段",
+            summary = "在视频详情页操作栏下方显示视频分段",
+            keywords = "视频分段 章节 看点 详情页 显示",
+        ) { pos ->
+            SettingsSwitchRow(
+                checked = detailShowChapters,
+                onCheckedChange = onDetailShowChaptersChange,
+                title = "显示视频分段",
+                summary = "在视频详情页操作栏下方显示视频分段",
+                modifier = Modifier.testTag("settings_detail_show_chapters"),
+                cardListPosition = pos,
+            )
+        },
+        SettingsEntry(
+            id = "detail_chapter_thumbnails",
+            title = "视频分段显示预览图",
+            summary = "在详情页的视频分段卡片与全部列表中显示预览图",
+            keywords = "视频分段 章节 预览图 缩略图 封面 详情页",
+            visible = detailShowChapters,
+        ) { pos ->
+            SettingsSwitchRow(
+                checked = detailChapterThumbnails,
+                onCheckedChange = onDetailChapterThumbnailsChange,
+                title = "视频分段显示预览图",
+                summary = "在详情页的视频分段卡片与全部列表中显示预览图",
+                modifier = Modifier.testTag("settings_detail_chapter_thumbnails"),
+                cardListPosition = pos,
+            )
+        },
+        SettingsEntry(
+            id = "detail_parts_layout",
+            title = "分P展开方向",
+            summary = if (detailPartsLayout == DetailPartsLayout.HORIZONTAL) {
+                "横向卡片滑动，单行展示当前与相邻分P"
+            } else {
+                "竖向列表展开，完整展示各分P标题与时长"
+            },
+            keywords = "分P 分批 选集 横向 竖向 展开 方向 排版 布局",
+        ) { pos ->
+            val summary = if (detailPartsLayout == DetailPartsLayout.HORIZONTAL) {
+                "横向卡片滑动，单行展示当前与相邻分P"
+            } else {
+                "竖向列表展开，完整展示各分P标题与时长"
+            }
+            SettingsDropdownRow(
+                items = DETAIL_PARTS_LAYOUT_OPTIONS,
+                selectedIndex = detailPartsLayout.code.coerceIn(0, DETAIL_PARTS_LAYOUT_OPTIONS.lastIndex),
+                title = "分P展开方向",
+                summary = summary,
+                modifier = Modifier.testTag("settings_detail_parts_layout"),
+                cardListPosition = pos,
+                onSelectedIndexChange = { index ->
+                    onDetailPartsLayoutChange(DetailPartsLayout.fromCode(index))
+                },
+            )
+        },
+        SettingsEntry(
+            id = "detail_parts_default_expanded",
+            title = "默认展开分P",
+            summary = if (detailPartsDefaultExpanded) {
+                "进入多P视频时直接展开分P；存在合集时同步显示合集条"
+            } else {
+                "进入多P视频时默认收起分P；有合集时整合进同一选集卡片"
+            },
+            keywords = "分P 分批 选集 默认 展开 关闭 收起 合集",
+        ) { pos ->
+            val summary = if (detailPartsDefaultExpanded) {
+                "进入多P视频时直接展开分P；存在合集时同步显示合集条"
+            } else {
+                "进入多P视频时默认收起分P；有合集时整合进同一选集卡片"
+            }
+            SettingsSwitchRow(
+                checked = detailPartsDefaultExpanded,
+                onCheckedChange = onDetailPartsDefaultExpandedChange,
+                title = "默认展开分P",
+                summary = summary,
+                modifier = Modifier.testTag("settings_detail_parts_default_expanded"),
+                cardListPosition = pos,
+            )
+        },
         SettingsEntry(
             id = "show_video_dislike",
             title = "显示点踩按钮",
@@ -500,6 +593,13 @@ internal fun displaySettingsSections(
             group = SettingsGroup.Display,
         ),
         SettingsGroupSection(
+            key = "display_video_detail",
+            title = "视频详情页",
+            entries = videoDetailEntries,
+            headerGroupKey = "display",
+            group = SettingsGroup.Display,
+        ),
+        SettingsGroupSection(
             key = "display_motion",
             title = "返回与动效",
             entries = motionEntries,
@@ -515,6 +615,7 @@ internal val DARK_MODE_OPTIONS = listOf("跟随系统", "浅色", "深色")
 private val ME_ICON_COLOR_OPTIONS = listOf("默认色", "黑白色", "强调色")
 private val PREDICTIVE_BACK_BACKDROP_OPTIONS = PredictiveBackBackdropStyle.entries.map { it.label }
 private val RANKING_SECTION_STYLE_OPTIONS = RankingSectionStyle.entries.map { it.label }
+private val DETAIL_PARTS_LAYOUT_OPTIONS = DetailPartsLayout.entries.map { it.label }
 private val COVER_ASPECT_OPTIONS = CoverAspect.entries.map { it.label }
 private val FEED_COLUMN_OPTIONS = (FeedPreferences.MIN_COLUMNS..FeedPreferences.MAX_COLUMNS).map { "${it} 列" }
 private val FEED_REFRESH_COUNT_LABELS = FeedPreferences.REFRESH_COUNT_OPTIONS.map { "${it} 个" }

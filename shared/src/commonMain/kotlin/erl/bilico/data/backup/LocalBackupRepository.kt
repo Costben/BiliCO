@@ -215,6 +215,10 @@ internal class LocalBackupRepository(private val context: PlatformContext) {
             SettingsKeys.KEY_SKIPPED_UPDATE.name,
             SettingsKeys.KEY_SHOW_VIDEO_DISLIKE.name,
             SettingsKeys.KEY_RELATED_VIDEO_CARD_FRAME.name,
+            SettingsKeys.KEY_DETAIL_SHOW_CHAPTERS.name,
+            SettingsKeys.KEY_DETAIL_CHAPTER_THUMBNAILS.name,
+            SettingsKeys.KEY_DETAIL_PARTS_LAYOUT.name,
+            SettingsKeys.KEY_DETAIL_PARTS_DEFAULT_EXPANDED.name,
             SettingsKeys.KEY_BACKUP_UNLOCKED.name,
             "feed_cover_aspect",
             "feed_columns",
@@ -239,6 +243,7 @@ internal class LocalBackupRepository(private val context: PlatformContext) {
             "stats_overlay_y_fraction",
             "stats_overlay_fields",
             "auto_next_recommend_popup",
+            "auto_next_popup_includes_selections",
             "auto_next_recommend_countdown_seconds",
         )
 

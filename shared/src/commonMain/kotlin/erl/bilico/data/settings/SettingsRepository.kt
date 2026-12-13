@@ -34,6 +34,10 @@ import erl.bilico.data.settings.SettingsKeys.KEY_DANMAKU_FONT
 import erl.bilico.data.settings.SettingsKeys.KEY_DANMAKU_OPACITY
 import erl.bilico.data.settings.SettingsKeys.KEY_DARK_MODE
 import erl.bilico.data.settings.SettingsKeys.KEY_DETAIL_AUTO_PLAY
+import erl.bilico.data.settings.SettingsKeys.KEY_DETAIL_CHAPTER_THUMBNAILS
+import erl.bilico.data.settings.SettingsKeys.KEY_DETAIL_PARTS_DEFAULT_EXPANDED
+import erl.bilico.data.settings.SettingsKeys.KEY_DETAIL_PARTS_LAYOUT
+import erl.bilico.data.settings.SettingsKeys.KEY_DETAIL_SHOW_CHAPTERS
 import erl.bilico.data.settings.SettingsKeys.KEY_DM_ALLOW_BOTTOM
 import erl.bilico.data.settings.SettingsKeys.KEY_DM_ALLOW_COLORFUL
 import erl.bilico.data.settings.SettingsKeys.KEY_DM_ALLOW_SCROLL
@@ -343,6 +347,18 @@ class SettingsRepository(
     private val _relatedVideoCardFrame = MutableStateFlow(true)
     val relatedVideoCardFrame: StateFlow<Boolean> = _relatedVideoCardFrame.asStateFlow()
 
+    private val _detailShowChapters = MutableStateFlow(true)
+    val detailShowChapters: StateFlow<Boolean> = _detailShowChapters.asStateFlow()
+
+    private val _detailChapterThumbnails = MutableStateFlow(false)
+    val detailChapterThumbnails: StateFlow<Boolean> = _detailChapterThumbnails.asStateFlow()
+
+    private val _detailPartsLayout = MutableStateFlow(DetailPartsLayout.HORIZONTAL)
+    val detailPartsLayout: StateFlow<DetailPartsLayout> = _detailPartsLayout.asStateFlow()
+
+    private val _detailPartsDefaultExpanded = MutableStateFlow(true)
+    val detailPartsDefaultExpanded: StateFlow<Boolean> = _detailPartsDefaultExpanded.asStateFlow()
+
     private val _backupUnlocked = MutableStateFlow(
         KeyValueStore(context, "bilico").getBoolean(KEY_BACKUP_UNLOCKED.name, false),
     )
@@ -599,6 +615,12 @@ class SettingsRepository(
         _skippedUpdateVersion.value = prefs[KEY_SKIPPED_UPDATE] ?: ""
         _showVideoDislike.value = prefs[KEY_SHOW_VIDEO_DISLIKE] ?: true
         _relatedVideoCardFrame.value = prefs[KEY_RELATED_VIDEO_CARD_FRAME] ?: true
+        _detailShowChapters.value = prefs[KEY_DETAIL_SHOW_CHAPTERS] ?: true
+        _detailChapterThumbnails.value = prefs[KEY_DETAIL_CHAPTER_THUMBNAILS] ?: false
+        _detailPartsLayout.value = DetailPartsLayout.fromCode(
+            prefs[KEY_DETAIL_PARTS_LAYOUT] ?: DetailPartsLayout.HORIZONTAL.code,
+        )
+        _detailPartsDefaultExpanded.value = prefs[KEY_DETAIL_PARTS_DEFAULT_EXPANDED] ?: true
         prefs[KEY_ME_LANDSCAPE_SECTIONS]?.let { raw ->
             _meLandscapeSections.value = parseMeLandscapeSections(raw)
         }
@@ -793,6 +815,26 @@ class SettingsRepository(
     fun setRelatedVideoCardFrame(enabled: Boolean) {
         _relatedVideoCardFrame.value = enabled
         scope.launch { context.biliDataStore.edit { it[KEY_RELATED_VIDEO_CARD_FRAME] = enabled } }
+    }
+
+    fun setDetailShowChapters(enabled: Boolean) {
+        _detailShowChapters.value = enabled
+        scope.launch { context.biliDataStore.edit { it[KEY_DETAIL_SHOW_CHAPTERS] = enabled } }
+    }
+
+    fun setDetailChapterThumbnails(enabled: Boolean) {
+        _detailChapterThumbnails.value = enabled
+        scope.launch { context.biliDataStore.edit { it[KEY_DETAIL_CHAPTER_THUMBNAILS] = enabled } }
+    }
+
+    fun setDetailPartsLayout(layout: DetailPartsLayout) {
+        _detailPartsLayout.value = layout
+        scope.launch { context.biliDataStore.edit { it[KEY_DETAIL_PARTS_LAYOUT] = layout.code } }
+    }
+
+    fun setDetailPartsDefaultExpanded(expanded: Boolean) {
+        _detailPartsDefaultExpanded.value = expanded
+        scope.launch { context.biliDataStore.edit { it[KEY_DETAIL_PARTS_DEFAULT_EXPANDED] = expanded } }
     }
 
     fun unlockBackup() {

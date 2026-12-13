@@ -251,6 +251,7 @@ internal fun VideoScreenDialogs(
     onDismissDanmakuSettings: () -> Unit = {},
     chapterDialogVisible: Boolean = false,
     chapters: List<VideoChapter> = emptyList(),
+    showChapterThumbnails: Boolean = true,
     positionMs: Long = 0L,
     onSelectChapter: (VideoChapter) -> Unit = {},
     onDismissChapter: () -> Unit = {},
@@ -294,6 +295,7 @@ internal fun VideoScreenDialogs(
             positionMs = positionMs,
             onSelectChapter = onSelectChapter,
             onDismiss = onDismissChapter,
+            showThumbnails = showChapterThumbnails,
             inlineInStage = inlineInStage,
         )
     }
@@ -567,7 +569,8 @@ internal fun handleVideoPlaybackEnded(
     state: VideoUiState,
     bvid: String = viewModel.currentBvid,
     blocks: BlockSnapshot = BlockSnapshot(),
-    onPromptAutoNextRecommend: ((FeedVideo) -> Unit)? = null,
+    popupIncludesSelections: Boolean = false,
+    onPromptAutoNextRecommend: ((AutoNextTarget) -> Unit)? = null,
     onAutoNavigateVideo: ((String) -> Unit)? = null,
 ) {
     PlaybackBridge.activeMediaId.takeIf { it.isNotEmpty() }?.let(PlaybackPositions::forget)
@@ -592,19 +595,51 @@ internal fun handleVideoPlaybackEnded(
             player.play()
         }
         PlaybackEndMode.AUTO_NEXT -> {
-            if (viewModel.playNextPart(loop = false)) return
+            val detail = liveState.detail
+            val resolvedBvid = detail?.bvid?.ifBlank { bvid } ?: bvid
+            val currentCid = liveState.selectedCid.takeIf { it > 0L } ?: detail?.cid ?: 0L
+            val nextPartIndex = liveState.selectedPartIndex + 1
+            val nextPart = detail?.pages?.getOrNull(nextPartIndex)
+            if (nextPart != null) {
+                if (popupIncludesSelections && onPromptAutoNextRecommend != null) {
+                    val partTitle = nextPart.title.ifBlank { "第 ${nextPart.index} P" }
+                    onPromptAutoNextRecommend(
+                        AutoNextTarget.Part(
+                            bvid = resolvedBvid,
+                            partIndex = nextPartIndex,
+                            cid = nextPart.cid,
+                            title = "P${nextPart.index} $partTitle",
+                            cover = detail.cover,
+                        ),
+                    )
+                    return
+                }
+                if (viewModel.playNextPart(loop = false)) return
+            }
             val queued = nav.playQueue.next()
             if (queued != null) {
                 onAutoNavigateVideo?.invoke(queued.video.bvid)
                 nav.replaceTop(Route.Video(queued.video.bvid, queued.startSec))
                 return
             }
-            if (playNextCollectionEpisode(liveState, bvid, loop = false, player, viewModel, nav, onAutoNavigateVideo)) return
+            val nextEpisode = resolveNextCollectionEpisode(detail, resolvedBvid, currentCid, loop = false)
+            if (nextEpisode != null) {
+                if (popupIncludesSelections && onPromptAutoNextRecommend != null) {
+                    onPromptAutoNextRecommend(
+                        AutoNextTarget.Episode(
+                            episode = nextEpisode,
+                            cover = detail?.cover.orEmpty(),
+                        ),
+                    )
+                    return
+                }
+                if (playNextCollectionEpisode(liveState, bvid, loop = false, player, viewModel, nav, onAutoNavigateVideo)) return
+            }
             val next = liveState.related.firstOrNull { candidate ->
                 candidate.bvid != bvid && blocks.shouldShowFeedVideo(candidate, isRelated = true)
             } ?: return
             if (onPromptAutoNextRecommend != null) {
-                onPromptAutoNextRecommend(next)
+                onPromptAutoNextRecommend(AutoNextTarget.Recommend(next))
             } else {
                 onAutoNavigateVideo?.invoke(next.bvid)
                 nav.replaceTop(Route.Video(next.bvid, 0L))

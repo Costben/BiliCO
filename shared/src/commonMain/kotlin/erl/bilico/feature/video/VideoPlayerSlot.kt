@@ -218,18 +218,14 @@ internal fun BoxScope.VideoPlayerSlot(
         autoNextOverlay = { bottomPad, endPad ->
             if (autoNextController != null) {
                 AutoNextRecommendOverlay(
-                    video = autoNextController.target,
+                    target = autoNextController.target,
                     visible = showAutoNextInPlayer,
                     remainingSeconds = autoNextController.remainingSeconds,
                     totalSeconds = autoNextController.totalSeconds,
                     fullscreen = fullscreen,
                     bottomPad = bottomPad,
                     endPad = endPad,
-                    onPlayNow = {
-                        autoNextController.consumeTarget()?.let { next ->
-                            nav.replaceTop(Route.Video(next.bvid, 0L))
-                        }
-                    },
+                    onPlayNow = autoNextController::playNow,
                     onDismiss = autoNextController::cancel,
                 )
             }

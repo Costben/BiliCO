@@ -93,5 +93,9 @@ internal object SettingsKeys {
     val KEY_SKIPPED_UPDATE = stringPreferencesKey("skipped_update_version")
     val KEY_SHOW_VIDEO_DISLIKE = booleanPreferencesKey("show_video_dislike")
     val KEY_RELATED_VIDEO_CARD_FRAME = booleanPreferencesKey("related_video_card_frame")
+    val KEY_DETAIL_SHOW_CHAPTERS = booleanPreferencesKey("detail_show_chapters")
+    val KEY_DETAIL_CHAPTER_THUMBNAILS = booleanPreferencesKey("detail_chapter_thumbnails")
+    val KEY_DETAIL_PARTS_LAYOUT = intPreferencesKey("detail_parts_layout")
+    val KEY_DETAIL_PARTS_DEFAULT_EXPANDED = booleanPreferencesKey("detail_parts_default_expanded")
     val KEY_BACKUP_UNLOCKED = booleanPreferencesKey("local_backup_unlocked")
 }

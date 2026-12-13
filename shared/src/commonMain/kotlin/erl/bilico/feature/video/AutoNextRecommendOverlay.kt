@@ -34,6 +34,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -55,11 +56,10 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import erl.bilico.data.model.FeedVideo
 import erl.bilico.data.model.PlaybackEndMode
+import erl.bilico.data.model.VideoEpisode
 import erl.bilico.data.settings.AutoNextPreferences
 import erl.bilico.data.util.Formatters
 import erl.bilico.di.AppContainer
-import erl.bilico.ui.NavState
-import erl.bilico.ui.Route
 import erl.bilico.ui.components.LoadingImage
 import io.github.suqi8.coui.kmp.basic.Icon
 import io.github.suqi8.coui.kmp.basic.Text
@@ -70,24 +70,55 @@ import io.github.suqi8.coui.kmp.squircle.SquircleShape
 import io.github.suqi8.coui.kmp.theme.COUITheme
 import kotlinx.coroutines.delay
 
-/** 管理非分P或合集连播时下一个推荐视频的倒计时弹窗状态。 */
+internal sealed interface AutoNextTarget {
+    val title: String
+    val cover: String
+    val dedupKey: String
+
+    data class Recommend(val video: FeedVideo) : AutoNextTarget {
+        override val title: String get() = video.title
+        override val cover: String get() = video.cover
+        override val dedupKey: String get() = "rec:${video.bvid}"
+    }
+
+    data class Part(
+        val bvid: String,
+        val partIndex: Int,
+        val cid: Long,
+        override val title: String,
+        override val cover: String,
+    ) : AutoNextTarget {
+        override val dedupKey: String get() = "part:$bvid:$cid:$partIndex"
+    }
+
+    data class Episode(
+        val episode: VideoEpisode,
+        override val cover: String,
+    ) : AutoNextTarget {
+        override val title: String get() = episode.title
+        override val dedupKey: String get() = "ep:${episode.bvid}:${episode.cid}"
+    }
+}
+
+/** 管理连播下一个视频（推荐、分P 或合集）时的倒计时弹窗状态。 */
 @Stable
 internal class AutoNextRecommendController {
-    var target by mutableStateOf<FeedVideo?>(null)
+    var target by mutableStateOf<AutoNextTarget?>(null)
         private set
     var remainingSeconds by mutableIntStateOf(0)
         internal set
     var totalSeconds by mutableIntStateOf(AutoNextPreferences.DEFAULT_COUNTDOWN_SECONDS)
         private set
+    internal var onExecuteTarget: ((AutoNextTarget) -> Unit)? = null
 
-    fun prompt(video: FeedVideo, countdownSeconds: Int) {
+    fun prompt(target: AutoNextTarget, countdownSeconds: Int) {
         val clamped = countdownSeconds.coerceIn(
             AutoNextPreferences.MIN_COUNTDOWN_SECONDS,
             AutoNextPreferences.MAX_COUNTDOWN_SECONDS,
         )
         totalSeconds = clamped
         remainingSeconds = clamped
-        target = video
+        this.target = target
     }
 
     fun cancel() {
@@ -95,35 +126,45 @@ internal class AutoNextRecommendController {
         remainingSeconds = 0
     }
 
-    fun consumeTarget(): FeedVideo? {
-        val current = target ?: return null
+    fun playNow() {
+        val current = target ?: return
         cancel()
-        return current
+        onExecuteTarget?.invoke(current)
     }
 }
 
 @Composable
 internal fun rememberAutoNextRecommendController(
     bvid: String,
+    selectedCid: Long,
     isTop: Boolean,
     inPipMode: Boolean,
     container: AppContainer,
-    nav: NavState,
-): Pair<AutoNextRecommendController, ((FeedVideo) -> Unit)?> {
+    onExecuteTarget: (AutoNextTarget) -> Unit,
+): Pair<AutoNextRecommendController, ((AutoNextTarget) -> Unit)?> {
     val controller = remember(bvid) { AutoNextRecommendController() }
+    val currentExecute by rememberUpdatedState(onExecuteTarget)
+    SideEffect {
+        controller.onExecuteTarget = { target -> currentExecute(target) }
+    }
     val popupEnabled by container.settings.autoNext.recommendPopup.collectAsStateWithLifecycle()
     val countdownSeconds by container.settings.autoNext.countdownSeconds.collectAsStateWithLifecycle()
     val playbackEndMode by container.settings.playbackEndMode.collectAsStateWithLifecycle()
 
-    LaunchedEffect(controller.target, isTop, inPipMode, playbackEndMode, bvid) {
+    LaunchedEffect(controller.target, isTop, inPipMode, playbackEndMode, bvid, selectedCid) {
         val next = controller.target ?: return@LaunchedEffect
-        if (!isTop || playbackEndMode != PlaybackEndMode.AUTO_NEXT || next.bvid == bvid) {
+        val alreadyAtTarget = when (next) {
+            is AutoNextTarget.Recommend -> next.video.bvid == bvid
+            is AutoNextTarget.Part -> next.bvid != bvid || next.cid == selectedCid
+            is AutoNextTarget.Episode -> next.episode.bvid == bvid &&
+                (next.episode.cid <= 0L || next.episode.cid == selectedCid)
+        }
+        if (!isTop || playbackEndMode != PlaybackEndMode.AUTO_NEXT || alreadyAtTarget) {
             controller.cancel()
             return@LaunchedEffect
         }
         if (inPipMode) {
-            controller.cancel()
-            nav.replaceTop(Route.Video(next.bvid, 0L))
+            controller.playNow()
             return@LaunchedEffect
         }
         val total = controller.totalSeconds.coerceIn(
@@ -134,12 +175,11 @@ internal fun rememberAutoNextRecommendController(
             controller.remainingSeconds = sec
             delay(1_000L)
         }
-        controller.cancel()
-        nav.replaceTop(Route.Video(next.bvid, 0L))
+        controller.playNow()
     }
 
-    val promptHandler: ((FeedVideo) -> Unit)? = if (popupEnabled && isTop && !inPipMode) {
-        { video -> controller.prompt(video, countdownSeconds) }
+    val promptHandler: ((AutoNextTarget) -> Unit)? = if (popupEnabled && isTop && !inPipMode) {
+        { target -> controller.prompt(target, countdownSeconds) }
     } else {
         null
     }
@@ -150,27 +190,26 @@ internal fun rememberAutoNextRecommendController(
 @Composable
 internal fun BoxScope.PortraitCollapsedAutoNextOverlay(
     controller: AutoNextRecommendController,
-    nav: NavState,
     visible: Boolean = true,
 ) {
     AutoNextRecommendOverlay(
-        video = controller.target,
+        target = controller.target,
         visible = visible,
         remainingSeconds = controller.remainingSeconds,
         totalSeconds = controller.totalSeconds,
         fullscreen = false,
         bottomPad = 16.dp,
         endPad = 16.dp,
-        onPlayNow = { controller.consumeTarget()?.let { nav.replaceTop(Route.Video(it.bvid, 0L)) } },
+        onPlayNow = controller::playNow,
         onDismiss = controller::cancel,
         modifier = Modifier.navigationBarsPadding(),
     )
 }
 
-/** 播放器右下角的「即将播放下一个推荐视频」倒计时弹窗。 */
+/** 播放器右下角的「即将连播」倒计时弹窗。 */
 @Composable
 internal fun BoxScope.AutoNextRecommendOverlay(
-    video: FeedVideo?,
+    target: AutoNextTarget?,
     remainingSeconds: Int,
     totalSeconds: Int,
     fullscreen: Boolean,
@@ -186,15 +225,15 @@ internal fun BoxScope.AutoNextRecommendOverlay(
         animationSpec = tween(durationMillis = 200, easing = ColorOSMoveEase),
         label = "autoNextBottomPad",
     )
-    val shouldShow = visible && video != null
-    var retainedVideo by remember { mutableStateOf(video) }
+    val shouldShow = visible && target != null
+    var retainedTarget by remember { mutableStateOf(target) }
     val visibilityState = remember { MutableTransitionState(shouldShow) }
     visibilityState.targetState = shouldShow
     SideEffect {
-        if (video != null) {
-            retainedVideo = video
+        if (target != null) {
+            retainedTarget = target
         } else if (visibilityState.isIdle && !visibilityState.currentState) {
-            retainedVideo = null
+            retainedTarget = null
         }
     }
     AnimatedVisibility(
@@ -207,9 +246,9 @@ internal fun BoxScope.AutoNextRecommendOverlay(
             .align(Alignment.BottomEnd)
             .padding(end = endPad, bottom = animatedBottom),
     ) {
-        retainedVideo?.let { activeVideo ->
+        retainedTarget?.let { activeTarget ->
             AutoNextRecommendCard(
-                video = activeVideo,
+                target = activeTarget,
                 remainingSeconds = remainingSeconds.coerceAtLeast(1),
                 totalSeconds = totalSeconds.coerceIn(
                     AutoNextPreferences.MIN_COUNTDOWN_SECONDS,
@@ -225,7 +264,7 @@ internal fun BoxScope.AutoNextRecommendOverlay(
 
 @Composable
 private fun AutoNextRecommendCard(
-    video: FeedVideo,
+    target: AutoNextTarget,
     remainingSeconds: Int,
     totalSeconds: Int,
     fullscreen: Boolean,
@@ -242,13 +281,19 @@ private fun AutoNextRecommendCard(
     val cardCorner = if (fullscreen) 20.dp else 18.dp
     val coverCorner = if (fullscreen) 11.dp else 9.dp
     val coverShape = remember(coverCorner) { SquircleShape(coverCorner) }
-    val progress = remember(video.bvid, totalSeconds) { Animatable(1f) }
-    LaunchedEffect(video.bvid, totalSeconds) {
+    val progress = remember(target.dedupKey, totalSeconds) { Animatable(1f) }
+    LaunchedEffect(target.dedupKey, totalSeconds) {
         progress.snapTo(1f)
         progress.animateTo(
             targetValue = 0f,
             animationSpec = tween(durationMillis = totalSeconds * 1000, easing = LinearEasing),
         )
+    }
+
+    val actionVerb = when (target) {
+        is AutoNextTarget.Part -> "播下一P"
+        is AutoNextTarget.Episode -> "连播下一集"
+        is AutoNextTarget.Recommend -> "连播"
     }
 
     Row(
@@ -269,8 +314,8 @@ private fun AutoNextRecommendCard(
                 .border(0.5.dp, Color.White.copy(alpha = 0.16f), coverShape),
         ) {
             LoadingImage(
-                url = Formatters.sizedImageUrl(video.cover, coverWidthPx, coverHeightPx),
-                contentDescription = video.title,
+                url = Formatters.sizedImageUrl(target.cover, coverWidthPx, coverHeightPx),
+                contentDescription = target.title,
                 modifier = Modifier.fillMaxSize(),
             )
             Box(
@@ -295,7 +340,11 @@ private fun AutoNextRecommendCard(
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             Text(
-                text = if (fullscreen) "${remainingSeconds}s 后连播 · 点击立即播放" else "${remainingSeconds}s 后连播",
+                text = if (fullscreen) {
+                    "${remainingSeconds}s 后${actionVerb} · 点击立即播放"
+                } else {
+                    "${remainingSeconds}s 后$actionVerb"
+                },
                 style = COUITheme.textStyles.footnote2.copy(
                     fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold,
@@ -306,7 +355,7 @@ private fun AutoNextRecommendCard(
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                text = video.title,
+                text = target.title,
                 style = COUITheme.textStyles.footnote1.copy(
                     fontSize = 12.sp,
                     lineHeight = 16.sp,

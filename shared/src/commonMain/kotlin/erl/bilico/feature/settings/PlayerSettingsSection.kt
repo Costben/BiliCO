@@ -45,6 +45,7 @@ internal fun playerSettingsSections(
     statsOverlayY: Float,
     statsOverlayVisibleCount: Int,
     autoNextRecommendPopup: Boolean,
+    autoNextPopupIncludesSelections: Boolean,
     autoNextCountdownSeconds: Int,
     onQualityChange: (Int) -> Unit,
     onPickCdn: () -> Unit,
@@ -73,6 +74,7 @@ internal fun playerSettingsSections(
     onPlayerConicLightChange: (Boolean) -> Unit,
     onPlayerLoadingStyleChange: (PlayerLoadingStyle) -> Unit,
     onAutoNextRecommendPopupChange: (Boolean) -> Unit,
+    onAutoNextPopupIncludesSelectionsChange: (Boolean) -> Unit,
     onAutoNextCountdownSecondsChange: (Int) -> Unit,
 ): List<SettingsGroupSection> {
     val selectedQuality = DefaultQuality.fromId(quality)
@@ -584,15 +586,41 @@ internal fun playerSettingsSections(
         SettingsEntry(
             id = "auto_next_popup",
             title = "推荐视频连播弹窗",
-            summary = "自动连播且非分P或合集连播时，在右下角弹出下一个推荐视频",
+            summary = if (autoNextPopupIncludesSelections) {
+                "自动连播时在右下角弹出下一P、合集下一集或下一个推荐视频"
+            } else {
+                "自动连播且非分P或合集连播时，在右下角弹出下一个推荐视频"
+            },
             keywords = "自动连播 下一集 连续播放",
         ) { pos ->
+            val summary = if (autoNextPopupIncludesSelections) {
+                "自动连播时在右下角弹出下一P、合集下一集或下一个推荐视频"
+            } else {
+                "自动连播且非分P或合集连播时，在右下角弹出下一个推荐视频"
+            }
             SettingsSwitchRow(
                 checked = autoNextRecommendPopup,
                 onCheckedChange = onAutoNextRecommendPopupChange,
                 title = "推荐视频连播弹窗",
-                summary = "自动连播且非分P或合集连播时，在右下角弹出下一个推荐视频",
+                summary = summary,
                 modifier = Modifier.testTag("settings_auto_next_popup"),
+                cardListPosition = pos,
+            )
+        },
+        SettingsEntry(
+            id = "auto_next_popup_includes_selections",
+            title = "分P与合集连播弹窗",
+            summary = "开启后，分P 自动播放下一P 与合集自动连播下一集也会先弹出连播弹窗",
+            keywords = "自动连播 连播弹窗 分P 分批 合集 选集 下一P 下一集",
+            visible = autoNextRecommendPopup,
+        ) { pos ->
+            SettingsSwitchRow(
+                checked = autoNextPopupIncludesSelections,
+                onCheckedChange = onAutoNextPopupIncludesSelectionsChange,
+                title = "分P与合集连播弹窗",
+                summary = "开启后，分P 自动播放下一P 与合集自动连播下一集也会先弹出连播弹窗",
+                enabled = autoNextRecommendPopup,
+                modifier = Modifier.testTag("settings_auto_next_popup_includes_selections"),
                 cardListPosition = pos,
             )
         },

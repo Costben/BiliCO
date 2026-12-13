@@ -39,7 +39,9 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -49,6 +51,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -63,10 +66,14 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import erl.bilico.data.model.FeedVideo
 import erl.bilico.data.model.VideoChapter
+import erl.bilico.data.model.VideoCollection
 import erl.bilico.data.model.VideoDetail
 import erl.bilico.data.model.VideoEpisode
+import erl.bilico.data.model.VideoPart
+import erl.bilico.data.settings.DetailPartsLayout
 import erl.bilico.data.util.Formatters
 import erl.bilico.di.AppContainer
 import erl.bilico.feature.comment.DislikeFilledIcon
@@ -87,7 +94,6 @@ import erl.bilico.ui.components.DownloadFilledIcon
 import erl.bilico.ui.components.DownloadOutlineIcon
 import erl.bilico.ui.components.EmptyState
 import erl.bilico.ui.components.ErrorState
-import erl.bilico.ui.components.ExpandableSectionHeader
 import erl.bilico.ui.components.RichCommentText
 import erl.bilico.ui.components.SkeletonRevealContainer
 import erl.bilico.ui.components.rememberSkeletonShimmerColors
@@ -100,10 +106,12 @@ import erl.bilico.ui.components.StarOutlineIcon
 import erl.bilico.ui.components.StatLabel
 import erl.bilico.ui.expandOrigin
 import erl.bilico.ui.hyperlinkColor
+import erl.bilico.ui.nestedBlockColor
 import erl.bilico.ui.rememberExpandOrigin
 import io.github.suqi8.coui.kmp.anim.COUIOutEase
 import io.github.suqi8.coui.kmp.basic.BindScrollToTop
 import io.github.suqi8.coui.kmp.basic.CardDefaults
+import io.github.suqi8.coui.kmp.basic.ExpandArrow
 import io.github.suqi8.coui.kmp.basic.HorizontalDivider
 import io.github.suqi8.coui.kmp.basic.Icon
 import io.github.suqi8.coui.kmp.basic.Text
@@ -111,6 +119,7 @@ import io.github.suqi8.coui.kmp.icon.COUIIcons
 import io.github.suqi8.coui.kmp.icon.extended.Info
 import io.github.suqi8.coui.kmp.icon.extended.Play
 import io.github.suqi8.coui.kmp.theme.COUITheme
+import io.github.suqi8.coui.kmp.theme.LocalDismissState
 import io.github.suqi8.coui.kmp.utils.scrollEndHaptic
 
 @Composable
@@ -268,9 +277,20 @@ private fun InfoContent(
 ) {
     // 标题与简介共用一次展开：点一下标题，标题放开的同时简介也跟着放开。
     var expanded by rememberSaveable(detail.bvid) { mutableStateOf(false) }
-    // 分P 与合集默认收起，几十条剧集不会一进页面就铺满。
+    val showDetailChapters by container.settings.detailShowChapters.collectAsState()
+    val showChapterThumbnails by container.settings.detailChapterThumbnails.collectAsState()
+    val partsLayout by container.settings.detailPartsLayout.collectAsState()
+    val partsDefaultExpanded by container.settings.detailPartsDefaultExpanded.collectAsState()
     var collectionExpanded by rememberSaveable(detail.bvid) { mutableStateOf(false) }
-    var partsExpanded by rememberSaveable(detail.bvid) { mutableStateOf(false) }
+    var partsExpanded by rememberSaveable(detail.bvid, partsDefaultExpanded) {
+        mutableStateOf(partsDefaultExpanded)
+    }
+    var selectionTab by rememberSaveable(detail.bvid) { mutableIntStateOf(0) }
+    var partsDialogVisible by remember { mutableStateOf(false) }
+    val downloadTasks by container.downloads.tasks.collectAsState()
+    val downloadedCids = remember(downloadTasks, detail.bvid) {
+        container.downloads.completedPartsForVideo(detail.bvid).map { it.cid }.toSet()
+    }
     val density = LocalDensity.current
     val avatarPx = with(density) { 44.dp.roundToPx() }
     val blocks by container.blocks.snapshot.collectAsState()
@@ -294,78 +314,107 @@ private fun InfoContent(
     val topBarBounds = LocalTopBarBounds.current
     val relatedCardFrame by container.settings.relatedVideoCardFrame.collectAsState()
 
+    if (partsDialogVisible && detail.pages.size > 1) {
+        PartsDialog(
+            pages = detail.pages,
+            selectedCid = selectedCid,
+            downloadedCids = downloadedCids,
+            onSelectPart = { index ->
+                partsDialogVisible = false
+                onSelectPart(index)
+            },
+            onDismiss = { partsDialogVisible = false },
+        )
+    }
+
     LazyColumn(
         state = listState,
         modifier = modifier.scrollEndHaptic(),
         contentPadding = PaddingValues(
-            start = 16.dp,
             top = topInset,
-            end = 16.dp,
             bottom = 12.dp + bottomInset,
         ),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item(key = "up") {
-            UpRow(
-                detail = detail,
-                followers = upFollowers,
-                officialType = upOfficialType,
-                officialDesc = upOfficialDesc,
-                following = following,
-                avatarPx = avatarPx,
-                onOpenUser = onOpenUser,
-                onFollow = onFollow,
-            )
+            Box(Modifier.padding(horizontal = 16.dp)) {
+                UpRow(
+                    detail = detail,
+                    followers = upFollowers,
+                    officialType = upOfficialType,
+                    officialDesc = upOfficialDesc,
+                    following = following,
+                    avatarPx = avatarPx,
+                    onOpenUser = onOpenUser,
+                    onFollow = onFollow,
+                )
+            }
         }
 
         item(key = "intro") {
-            VideoIntroBlock(
-                detail = detail,
-                expanded = expanded,
-                onToggleExpanded = { expanded = !expanded },
-                promotedBadge = promotedBadge,
-                sponsorLabel = sponsorLabel,
-                onOpenUser = onOpenUser,
-                descCollapsedLines = DESC_COLLAPSED_LINES,
-                showBvidRow = true,
-            )
+            Box(Modifier.padding(horizontal = 16.dp)) {
+                VideoIntroBlock(
+                    detail = detail,
+                    expanded = expanded,
+                    onToggleExpanded = { expanded = !expanded },
+                    promotedBadge = promotedBadge,
+                    sponsorLabel = sponsorLabel,
+                    onOpenUser = onOpenUser,
+                    descCollapsedLines = DESC_COLLAPSED_LINES,
+                    showBvidRow = true,
+                )
+            }
         }
 
         if (detail.tags.isNotEmpty()) {
-            item(key = "tags") { VideoTagChips(detail.tags, onTagClick = onTagClick) }
+            item(key = "tags") {
+                Box(Modifier.padding(horizontal = 16.dp)) {
+                    VideoTagChips(detail.tags, onTagClick = onTagClick)
+                }
+            }
         }
 
         item(key = "actions") {
-            VideoActionsRow(
-                detail = detail,
-                liked = liked,
-                disliked = disliked,
-                coined = coined,
-                favorited = favorited,
-                showDislike = showDislike,
-                downloaded = downloaded,
-                onLike = onLike,
-                onTriple = onTriple,
-                onDislike = onDislike,
-                onCoin = onCoin,
-                onFavorite = onFavorite,
-                onWatchLater = onWatchLater,
-                onDownload = onDownload,
-                onShare = onShare,
-            )
+            Box(Modifier.padding(horizontal = 16.dp)) {
+                VideoActionsRow(
+                    detail = detail,
+                    liked = liked,
+                    disliked = disliked,
+                    coined = coined,
+                    favorited = favorited,
+                    showDislike = showDislike,
+                    downloaded = downloaded,
+                    onLike = onLike,
+                    onTriple = onTriple,
+                    onDislike = onDislike,
+                    onCoin = onCoin,
+                    onFavorite = onFavorite,
+                    onWatchLater = onWatchLater,
+                    onDownload = onDownload,
+                    onShare = onShare,
+                )
+            }
         }
 
         videoSelectionsAndRelatedItems(
             detail = detail,
             selectedCid = selectedCid,
             chapters = chapters,
+            showDetailChapters = showDetailChapters,
+            showChapterThumbnails = showChapterThumbnails,
+            partsLayout = partsLayout,
+            partsDefaultExpanded = partsDefaultExpanded,
+            downloadedCids = downloadedCids,
             positionMsProvider = positionMsProvider,
             onSelectChapter = onSelectChapter,
             onOpenChapters = onOpenChapters,
+            onOpenParts = { partsDialogVisible = true },
             collectionExpanded = collectionExpanded,
             onCollectionExpandedChange = { collectionExpanded = it },
             partsExpanded = partsExpanded,
             onPartsExpandedChange = { partsExpanded = it },
+            selectionTab = selectionTab,
+            onSelectionTabChange = { selectionTab = it },
             onSelectEpisode = onSelectEpisode,
             onSelectPart = onSelectPart,
             visibleRelated = visibleRelated,
@@ -555,15 +604,27 @@ internal fun VideoRecommendTab(
             )
 
             else -> {
+                val showDetailChapters by container.settings.detailShowChapters.collectAsState()
+                val showChapterThumbnails by container.settings.detailChapterThumbnails.collectAsState()
+                val partsLayout by container.settings.detailPartsLayout.collectAsState()
+                val partsDefaultExpanded by container.settings.detailPartsDefaultExpanded.collectAsState()
                 var collectionExpanded by rememberSaveable(detail.bvid) { mutableStateOf(false) }
-                var partsExpanded by rememberSaveable(detail.bvid) { mutableStateOf(false) }
+                var partsExpanded by rememberSaveable(detail.bvid, partsDefaultExpanded) {
+                    mutableStateOf(partsDefaultExpanded)
+                }
+                var selectionTab by rememberSaveable(detail.bvid) { mutableIntStateOf(0) }
+                var partsDialogVisible by remember { mutableStateOf(false) }
+                val downloadTasks by container.downloads.tasks.collectAsState()
+                val downloadedCids = remember(downloadTasks, detail.bvid) {
+                    container.downloads.completedPartsForVideo(detail.bvid).map { it.cid }.toSet()
+                }
                 val blocks by container.blocks.snapshot.collectAsState()
                 val visibleRelated = remember(related, blocks) {
                     related.filter { blocks.shouldShowFeedVideo(it, isRelated = true) }
                 }
                 val hasCollection = detail.collection != null && detail.collection.episodes.size > 1
                 val hasParts = detail.pages.size > 1
-                val hasTopBlocks = chapters.isNotEmpty() || hasCollection || hasParts
+                val hasTopBlocks = (showDetailChapters && chapters.isNotEmpty()) || hasCollection || hasParts
                 val showRelatedSkeleton = isRelatedLoading && visibleRelated.isEmpty()
                 val hasAnyContent = hasTopBlocks || visibleRelated.isNotEmpty() || showRelatedSkeleton
 
@@ -578,6 +639,19 @@ internal fun VideoRecommendTab(
                 val relatedShimmerProgress = if (showRelatedSkeleton) rememberSkeletonShimmerProgress() else null
                 val relatedShimmerColors = if (showRelatedSkeleton) rememberSkeletonShimmerColors() else null
 
+                if (partsDialogVisible && detail.pages.size > 1) {
+                    PartsDialog(
+                        pages = detail.pages,
+                        selectedCid = selectedCid,
+                        downloadedCids = downloadedCids,
+                        onSelectPart = { index ->
+                            partsDialogVisible = false
+                            onSelectPart(index)
+                        },
+                        onDismiss = { partsDialogVisible = false },
+                    )
+                }
+
                 if (!hasAnyContent) {
                     EmptyState(
                         text = "暂无推荐或选集",
@@ -591,9 +665,7 @@ internal fun VideoRecommendTab(
                         state = listState,
                         modifier = Modifier.fillMaxSize().scrollEndHaptic(),
                         contentPadding = PaddingValues(
-                            start = 16.dp,
                             top = topInset,
-                            end = 16.dp,
                             bottom = 12.dp + bottomInset,
                         ),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -602,13 +674,21 @@ internal fun VideoRecommendTab(
                             detail = detail,
                             selectedCid = selectedCid,
                             chapters = chapters,
+                            showDetailChapters = showDetailChapters,
+                            showChapterThumbnails = showChapterThumbnails,
+                            partsLayout = partsLayout,
+                            partsDefaultExpanded = partsDefaultExpanded,
+                            downloadedCids = downloadedCids,
                             positionMsProvider = positionMsProvider,
                             onSelectChapter = onSelectChapter,
                             onOpenChapters = onOpenChapters,
+                            onOpenParts = { partsDialogVisible = true },
                             collectionExpanded = collectionExpanded,
                             onCollectionExpandedChange = { collectionExpanded = it },
                             partsExpanded = partsExpanded,
                             onPartsExpandedChange = { partsExpanded = it },
+                            selectionTab = selectionTab,
+                            onSelectionTabChange = { selectionTab = it },
                             onSelectEpisode = onSelectEpisode,
                             onSelectPart = onSelectPart,
                             visibleRelated = visibleRelated,
@@ -819,13 +899,21 @@ private fun LazyListScope.videoSelectionsAndRelatedItems(
     detail: VideoDetail,
     selectedCid: Long,
     chapters: List<VideoChapter>,
+    showDetailChapters: Boolean,
+    showChapterThumbnails: Boolean,
+    partsLayout: DetailPartsLayout,
+    partsDefaultExpanded: Boolean,
+    downloadedCids: Set<Long>,
     positionMsProvider: () -> Long,
     onSelectChapter: (VideoChapter) -> Unit,
     onOpenChapters: () -> Unit,
+    onOpenParts: () -> Unit,
     collectionExpanded: Boolean,
     onCollectionExpandedChange: (Boolean) -> Unit,
     partsExpanded: Boolean,
     onPartsExpandedChange: (Boolean) -> Unit,
+    selectionTab: Int,
+    onSelectionTabChange: (Int) -> Unit,
     onSelectEpisode: (VideoEpisode) -> Unit,
     onSelectPart: (Int) -> Unit,
     visibleRelated: List<FeedVideo>,
@@ -840,11 +928,12 @@ private fun LazyListScope.videoSelectionsAndRelatedItems(
     rowScrollState: RowScrollState? = null,
     topBarBounds: TopBarBounds? = null,
 ) {
-    if (chapters.isNotEmpty()) {
+    if (showDetailChapters && chapters.isNotEmpty()) {
         item(key = "chapters-section") {
             VideoChaptersSection(
                 chapters = chapters,
                 positionMs = positionMsProvider,
+                showThumbnails = showChapterThumbnails,
                 onSelectChapter = onSelectChapter,
                 onOpenAll = onOpenChapters,
             )
@@ -852,19 +941,475 @@ private fun LazyListScope.videoSelectionsAndRelatedItems(
     }
 
     val collection = detail.collection
-    if (collection != null && collection.episodes.size > 1) {
-        item(key = "collection-section") {
-            val selectedEpisodeIndex = remember(collection.episodes, detail.bvid, selectedCid) {
-                collection.episodes.indexOfFirst { ep ->
-                    ep.bvid == detail.bvid && (ep.cid <= 0L || ep.cid == selectedCid)
+    val hasCollection = collection != null && collection.episodes.size > 1
+    val hasParts = detail.pages.size > 1
+
+    if (partsDefaultExpanded) {
+        if (hasCollection) {
+            item(key = "collection-section") {
+                val selectedEpisodeIndex = remember(collection.episodes, detail.bvid, selectedCid) {
+                    collection.episodes.indexOfFirst { ep ->
+                        ep.bvid == detail.bvid && (ep.cid <= 0L || ep.cid == selectedCid)
+                    }
+                }
+                SeasonCompactCard(
+                    resetKey = detail.bvid,
+                    collection = collection,
+                    selectedEpisodeIndex = selectedEpisodeIndex,
+                    expanded = collectionExpanded,
+                    onExpandedChange = onCollectionExpandedChange,
+                    onSelectEpisode = onSelectEpisode,
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                )
+            }
+        }
+        if (hasParts) {
+            item(key = "parts-section") {
+                val selectedPartIndex = remember(detail.pages, selectedCid) {
+                    detail.pages.indexOfFirst { it.cid == selectedCid }
+                }
+                if (partsLayout == DetailPartsLayout.HORIZONTAL) {
+                    VideoPartsHorizontalSection(
+                        pages = detail.pages,
+                        selectedIndex = selectedPartIndex,
+                        downloadedCids = downloadedCids,
+                        onSelectPart = onSelectPart,
+                        onOpenAll = onOpenParts,
+                    )
+                } else {
+                    val currentPartTitle = detail.pages.getOrNull(selectedPartIndex)?.let { part ->
+                        part.title.ifBlank { "第 ${part.index} P" }
+                    }.orEmpty()
+                    CollapsibleSelectionCard(
+                        title = "视频选集",
+                        nowPlaying = currentPartTitle,
+                        countLabel = "${(selectedPartIndex + 1).coerceAtLeast(1)}/${detail.pages.size}",
+                        expanded = partsExpanded,
+                        onExpandedChange = onPartsExpandedChange,
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                    ) {
+                        VerticalSelectionList(
+                            resetKey = detail.bvid,
+                            count = detail.pages.size,
+                            selectedIndex = selectedPartIndex,
+                            itemKey = { index -> "${detail.pages[index].cid}-$index" },
+                        ) { index ->
+                            val part = detail.pages[index]
+                            PartRow(
+                                part = part,
+                                selected = index == selectedPartIndex,
+                                downloaded = part.cid in downloadedCids,
+                                onClick = { onSelectPart(index) },
+                            )
+                        }
+                    }
                 }
             }
-            ExpandableSelectionCard(
-                resetKey = detail.bvid,
-                title = "${collection.title.ifBlank { "合集" }}（${collection.episodes.size}）",
-                count = collection.episodes.size,
-                expanded = collectionExpanded,
-                onExpandedChange = onCollectionExpandedChange,
+        }
+    } else {
+        when {
+            hasParts && hasCollection -> {
+                item(key = "unified-selection-section") {
+                    val selectedPartIndex = remember(detail.pages, selectedCid) {
+                        detail.pages.indexOfFirst { it.cid == selectedCid }
+                    }
+                    val selectedEpisodeIndex = remember(collection.episodes, detail.bvid, selectedCid) {
+                        collection.episodes.indexOfFirst { ep ->
+                            ep.bvid == detail.bvid && (ep.cid <= 0L || ep.cid == selectedCid)
+                        }
+                    }
+                    val currentPartTitle = detail.pages.getOrNull(selectedPartIndex)?.let { part ->
+                        part.title.ifBlank { "第 ${part.index} P" }
+                    }.orEmpty()
+                    val currentEpTitle = collection.episodes.getOrNull(selectedEpisodeIndex)?.title.orEmpty()
+                    val headerNowPlaying = if (selectionTab == 1 && currentEpTitle.isNotBlank()) {
+                        currentEpTitle
+                    } else {
+                        currentPartTitle
+                    }
+                    val headerCount = if (selectionTab == 1) {
+                        "${(selectedEpisodeIndex + 1).coerceAtLeast(1)}/${collection.episodes.size}"
+                    } else {
+                        "${(selectedPartIndex + 1).coerceAtLeast(1)}/${detail.pages.size}"
+                    }
+                    CollapsibleSelectionCard(
+                        title = if (selectionTab == 1) "合集" else "视频选集",
+                        nowPlaying = headerNowPlaying,
+                        countLabel = headerCount,
+                        expanded = partsExpanded,
+                        onExpandedChange = onPartsExpandedChange,
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 8.dp, bottom = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            SelectionModePill(
+                                text = "分P（${detail.pages.size}）",
+                                selected = selectionTab == 0,
+                                onClick = { onSelectionTabChange(0) },
+                            )
+                            SelectionModePill(
+                                text = "合集（${collection.episodes.size}）",
+                                selected = selectionTab == 1,
+                                onClick = { onSelectionTabChange(1) },
+                            )
+                            Spacer(Modifier.weight(1f))
+                            if (selectionTab == 0 && partsLayout == DetailPartsLayout.HORIZONTAL) {
+                                Text(
+                                    text = "全部",
+                                    fontSize = 12.sp,
+                                    color = COUITheme.colorScheme.primary,
+                                    modifier = Modifier
+                                        .clip(SquircleShape(6.dp))
+                                        .clickable(onClick = onOpenParts)
+                                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                                )
+                            }
+                        }
+                        if (selectionTab == 0) {
+                            if (partsLayout == DetailPartsLayout.HORIZONTAL) {
+                                VideoPartsHorizontalRow(
+                                    pages = detail.pages,
+                                    selectedIndex = selectedPartIndex,
+                                    downloadedCids = downloadedCids,
+                                    onSelectPart = onSelectPart,
+                                    cardContainerColor = nestedBlockColor(),
+                                    horizontalPadding = 0.dp,
+                                )
+                            } else {
+                                VerticalSelectionList(
+                                    resetKey = detail.bvid,
+                                    count = detail.pages.size,
+                                    selectedIndex = selectedPartIndex,
+                                    itemKey = { index -> "${detail.pages[index].cid}-$index" },
+                                ) { index ->
+                                    val part = detail.pages[index]
+                                    PartRow(
+                                        part = part,
+                                        selected = index == selectedPartIndex,
+                                        downloaded = part.cid in downloadedCids,
+                                        onClick = { onSelectPart(index) },
+                                    )
+                                }
+                            }
+                        } else {
+                            VerticalSelectionList(
+                                resetKey = detail.bvid,
+                                count = collection.episodes.size,
+                                selectedIndex = selectedEpisodeIndex,
+                                itemKey = { index ->
+                                    val ep = collection.episodes[index]
+                                    "${ep.bvid}-${ep.cid}-$index"
+                                },
+                            ) { index ->
+                                val episode = collection.episodes[index]
+                                CollectionRow(
+                                    index = index + 1,
+                                    episode = episode,
+                                    selected = index == selectedEpisodeIndex,
+                                    onClick = { onSelectEpisode(episode) },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            hasParts -> {
+                item(key = "parts-section") {
+                    val selectedPartIndex = remember(detail.pages, selectedCid) {
+                        detail.pages.indexOfFirst { it.cid == selectedCid }
+                    }
+                    val currentPartTitle = detail.pages.getOrNull(selectedPartIndex)?.let { part ->
+                        part.title.ifBlank { "第 ${part.index} P" }
+                    }.orEmpty()
+                    CollapsibleSelectionCard(
+                        title = "视频选集",
+                        nowPlaying = currentPartTitle,
+                        countLabel = "${(selectedPartIndex + 1).coerceAtLeast(1)}/${detail.pages.size}",
+                        expanded = partsExpanded,
+                        onExpandedChange = onPartsExpandedChange,
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                    ) {
+                        if (partsLayout == DetailPartsLayout.HORIZONTAL) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 6.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                VideoPartsHorizontalRow(
+                                    pages = detail.pages,
+                                    selectedIndex = selectedPartIndex,
+                                    downloadedCids = downloadedCids,
+                                    onSelectPart = onSelectPart,
+                                    cardContainerColor = nestedBlockColor(),
+                                    horizontalPadding = 0.dp,
+                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.End,
+                                ) {
+                                    Text(
+                                        text = "共${detail.pages.size}集 ›",
+                                        fontSize = 12.sp,
+                                        color = COUITheme.colorScheme.primary,
+                                        modifier = Modifier
+                                            .clip(SquircleShape(6.dp))
+                                            .clickable(onClick = onOpenParts)
+                                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                                    )
+                                }
+                            }
+                        } else {
+                            VerticalSelectionList(
+                                resetKey = detail.bvid,
+                                count = detail.pages.size,
+                                selectedIndex = selectedPartIndex,
+                                itemKey = { index -> "${detail.pages[index].cid}-$index" },
+                            ) { index ->
+                                val part = detail.pages[index]
+                                PartRow(
+                                    part = part,
+                                    selected = index == selectedPartIndex,
+                                    downloaded = part.cid in downloadedCids,
+                                    onClick = { onSelectPart(index) },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            hasCollection -> {
+                item(key = "collection-section") {
+                    val selectedEpisodeIndex = remember(collection.episodes, detail.bvid, selectedCid) {
+                        collection.episodes.indexOfFirst { ep ->
+                            ep.bvid == detail.bvid && (ep.cid <= 0L || ep.cid == selectedCid)
+                        }
+                    }
+                    SeasonCompactCard(
+                        resetKey = detail.bvid,
+                        collection = collection,
+                        selectedEpisodeIndex = selectedEpisodeIndex,
+                        expanded = collectionExpanded,
+                        onExpandedChange = onCollectionExpandedChange,
+                        onSelectEpisode = onSelectEpisode,
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                    )
+                }
+            }
+        }
+    }
+
+    if (showTopDivider && (visibleRelated.isNotEmpty() || isRelatedLoading)) {
+        item(key = "divider") {
+            HorizontalDivider(
+                modifier = Modifier.padding(horizontal = 16.dp),
+                color = COUITheme.colorScheme.dividerLine,
+            )
+        }
+    }
+
+    if (visibleRelated.isNotEmpty()) {
+        if (showTopDivider) {
+            item(key = "related-title") {
+                Text(
+                    text = "其他推荐视频",
+                    style = COUITheme.textStyles.body1,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier
+                        .padding(horizontal = 16.dp)
+                        .graphicsLayer { alpha = relatedAlpha() },
+                )
+            }
+        }
+        items(visibleRelated, key = { "related-${it.bvid}" }) { video ->
+            val rowKey = "related-${video.bvid}"
+            val originCorner = if (showCardFrame) CardDefaults.CornerRadius else 10.dp
+            val origin = rememberExpandOrigin(cornerRadius = originCorner)
+            SideEffect {
+                origin.attachToRow(rowScrollState, rowKey, topBarBounds, itemKey = video.bvid)
+            }
+            Box(
+                Modifier
+                    .padding(horizontal = 16.dp)
+                    .graphicsLayer { alpha = relatedAlpha() },
+            ) {
+                RelatedVideoRow(
+                    video = video,
+                    modifier = Modifier.expandOrigin(origin),
+                    showCardFrame = showCardFrame,
+                    onWatchLater = rememberWatchLaterAction(container, video),
+                    onOpen = { coverUrl -> onOpenVideo(video.bvid, coverUrl, origin) },
+                )
+            }
+        }
+    } else if (isRelatedLoading && shimmerProgress != null && shimmerColors != null) {
+        if (showTopDivider) {
+            item(key = "related-skeleton-title") {
+                Box(
+                    Modifier
+                        .padding(horizontal = 16.dp)
+                        .width(96.dp)
+                        .height(15.dp)
+                        .shimmerPlaceholder(CircleShape, shimmerProgress, shimmerColors),
+                )
+            }
+        }
+        items(4, key = { "related-skeleton-$it" }, contentType = { "related-skeleton" }) { index ->
+            Box(Modifier.padding(horizontal = 16.dp)) {
+                RelatedVideoSkeletonRow(
+                    shortSecondLine = index % 2 == 1,
+                    shimmerProgress = shimmerProgress,
+                    shimmerColors = shimmerColors,
+                    showCardFrame = showCardFrame,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun VideoPartsHorizontalSection(
+    pages: List<VideoPart>,
+    selectedIndex: Int,
+    downloadedCids: Set<Long>,
+    onSelectPart: (Int) -> Unit,
+    onOpenAll: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val currentTitle = pages.getOrNull(selectedIndex)?.let { part ->
+        part.title.ifBlank { "第 ${part.index} P" }
+    }
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        SelectionStripHeader(
+            title = "视频选集",
+            nowPlaying = currentTitle,
+            actionText = "共${pages.size}集",
+            onActionClick = onOpenAll,
+            horizontalPadding = 16.dp,
+        )
+        VideoPartsHorizontalRow(
+            pages = pages,
+            selectedIndex = selectedIndex,
+            downloadedCids = downloadedCids,
+            onSelectPart = onSelectPart,
+        )
+    }
+}
+
+@Composable
+private fun VideoPartsHorizontalRow(
+    pages: List<VideoPart>,
+    selectedIndex: Int,
+    downloadedCids: Set<Long>,
+    onSelectPart: (Int) -> Unit,
+    cardContainerColor: Color = COUITheme.colorScheme.surfaceContainer,
+    horizontalPadding: Dp = 16.dp,
+) {
+    val listState = rememberLazyListState(
+        initialFirstVisibleItemIndex = (selectedIndex - 1).coerceAtLeast(0),
+    )
+    LaunchedEffect(selectedIndex, pages.size) {
+        if (selectedIndex in pages.indices) {
+            val visible = listState.layoutInfo.visibleItemsInfo
+            val fullyVisible = visible.any { item ->
+                item.index == selectedIndex &&
+                    item.offset >= 0 &&
+                    item.offset + item.size <= listState.layoutInfo.viewportEndOffset
+            }
+            if (!fullyVisible) {
+                listState.animateScrollToItem((selectedIndex - 1).coerceAtLeast(0))
+            }
+        }
+    }
+    LazyRow(
+        state = listState,
+        contentPadding = PaddingValues(horizontal = horizontalPadding),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        itemsIndexed(
+            items = pages,
+            key = { index, item -> "${item.cid}-$index" },
+        ) { index, part ->
+            val selected = index == selectedIndex
+            val title = part.title.ifBlank { "第 ${part.index} P" }
+            HorizontalSelectionCard(
+                title = title,
+                badgeText = "${index + 1}",
+                selected = selected,
+                downloaded = part.cid in downloadedCids,
+                containerColor = cardContainerColor,
+                onClick = { if (!selected) onSelectPart(index) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun SeasonCompactCard(
+    resetKey: Any?,
+    collection: VideoCollection,
+    selectedEpisodeIndex: Int,
+    expanded: Boolean,
+    onExpandedChange: (Boolean) -> Unit,
+    onSelectEpisode: (VideoEpisode) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val scheme = COUITheme.colorScheme
+    val count = collection.episodes.size
+    val displayIndex = (selectedEpisodeIndex + 1).coerceIn(1, count.coerceAtLeast(1))
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(SquircleShape(6.dp))
+            .background(scheme.surfaceContainer)
+            .padding(horizontal = 10.dp, vertical = 9.dp),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(role = Role.Button) { onExpandedChange(!expanded) },
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = "合集：${collection.title.ifBlank { "合集" }}",
+                fontSize = 12.sp,
+                lineHeight = 16.sp,
+                color = scheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            SelectionWaveIcon(color = scheme.primary)
+            Text(
+                text = "$displayIndex/$count",
+                style = COUITheme.textStyles.footnote2.copy(
+                    fontSize = 12.sp,
+                    lineHeight = 16.sp,
+                    fontFeatureSettings = "tnum",
+                ),
+                color = scheme.onSurfaceSecondary,
+            )
+            ExpandArrow(expanded = expanded)
+        }
+        AnimatedVisibility(
+            visible = expanded,
+            enter = expandVertically(tween(220, easing = COUIOutEase), expandFrom = Alignment.Top) + fadeIn(tween(160)),
+            exit = shrinkVertically(tween(180, easing = COUIOutEase), shrinkTowards = Alignment.Top) + fadeOut(tween(120)),
+        ) {
+            VerticalSelectionList(
+                resetKey = resetKey,
+                count = count,
                 selectedIndex = selectedEpisodeIndex,
                 itemKey = { index ->
                     val ep = collection.episodes[index]
@@ -881,140 +1426,187 @@ private fun LazyListScope.videoSelectionsAndRelatedItems(
             }
         }
     }
-
-    if (detail.pages.size > 1) {
-        item(key = "parts-section") {
-            val selectedPartIndex = remember(detail.pages, selectedCid) {
-                detail.pages.indexOfFirst { it.cid == selectedCid }
-            }
-            ExpandableSelectionCard(
-                resetKey = detail.bvid,
-                title = "分P（${detail.pages.size}）",
-                count = detail.pages.size,
-                expanded = partsExpanded,
-                onExpandedChange = onPartsExpandedChange,
-                selectedIndex = selectedPartIndex,
-                itemKey = { index -> "${detail.pages[index].cid}-$index" },
-            ) { index ->
-                PartRow(
-                    part = detail.pages[index],
-                    selected = index == selectedPartIndex,
-                    onClick = { onSelectPart(index) },
-                )
-            }
-        }
-    }
-
-    if (showTopDivider && (visibleRelated.isNotEmpty() || isRelatedLoading)) {
-        item(key = "divider") {
-            HorizontalDivider(color = COUITheme.colorScheme.dividerLine)
-        }
-    }
-
-    if (visibleRelated.isNotEmpty()) {
-        if (showTopDivider) {
-            item(key = "related-title") {
-                Text(
-                    text = "其他推荐视频",
-                    style = COUITheme.textStyles.body1,
-                    fontWeight = FontWeight.Medium,
-                    modifier = Modifier.graphicsLayer { alpha = relatedAlpha() },
-                )
-            }
-        }
-        items(visibleRelated, key = { "related-${it.bvid}" }) { video ->
-            val rowKey = "related-${video.bvid}"
-            val originCorner = if (showCardFrame) CardDefaults.CornerRadius else 10.dp
-            val origin = rememberExpandOrigin(cornerRadius = originCorner)
-            SideEffect {
-                origin.attachToRow(rowScrollState, rowKey, topBarBounds, itemKey = video.bvid)
-            }
-            Box(Modifier.graphicsLayer { alpha = relatedAlpha() }) {
-                RelatedVideoRow(
-                    video = video,
-                    modifier = Modifier.expandOrigin(origin),
-                    showCardFrame = showCardFrame,
-                    onWatchLater = rememberWatchLaterAction(container, video),
-                    onOpen = { coverUrl -> onOpenVideo(video.bvid, coverUrl, origin) },
-                )
-            }
-        }
-    } else if (isRelatedLoading && shimmerProgress != null && shimmerColors != null) {
-        if (showTopDivider) {
-            item(key = "related-skeleton-title") {
-                Box(
-                    Modifier
-                        .width(96.dp)
-                        .height(15.dp)
-                        .shimmerPlaceholder(CircleShape, shimmerProgress, shimmerColors),
-                )
-            }
-        }
-        items(4, key = { "related-skeleton-$it" }, contentType = { "related-skeleton" }) { index ->
-            RelatedVideoSkeletonRow(
-                shortSecondLine = index % 2 == 1,
-                shimmerProgress = shimmerProgress,
-                shimmerColors = shimmerColors,
-                showCardFrame = showCardFrame,
-            )
-        }
-    }
 }
 
-/**
- * 合集 / 分P 共用的可折叠选集卡片。
- * 展开区使用限高 [LazyColumn] 按需组合并直接定位到当前选集，避免长合集一次性铺开导致
- * 高度超过路径命中上限而点击失效、以及展开后整页跳动二次滚动的拖沓感。
- */
 @Composable
-private fun ExpandableSelectionCard(
-    resetKey: Any?,
+private fun CollapsibleSelectionCard(
     title: String,
-    count: Int,
+    nowPlaying: String,
+    countLabel: String,
     expanded: Boolean,
     onExpandedChange: (Boolean) -> Unit,
-    selectedIndex: Int,
-    itemKey: (Int) -> Any,
-    itemContent: @Composable (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
 ) {
+    val scheme = COUITheme.colorScheme
     Column(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
-            .clip(SquircleShape(12.dp))
-            .background(COUITheme.colorScheme.surfaceContainer)
+            .clip(SquircleShape(10.dp))
+            .background(scheme.surfaceContainer)
             .padding(horizontal = 12.dp, vertical = 10.dp),
     ) {
-        ExpandableSectionHeader(
-            text = title,
-            expanded = expanded,
-            modifier = Modifier.clickable(role = Role.Button) { onExpandedChange(!expanded) },
-        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(role = Role.Button) { onExpandedChange(!expanded) },
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = title,
+                fontSize = 13.sp,
+                lineHeight = 18.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = scheme.onSurface,
+            )
+            Text(
+                text = if (nowPlaying.isNotBlank()) "正在播放：$nowPlaying" else "",
+                fontSize = 12.sp,
+                lineHeight = 16.sp,
+                color = scheme.onSurfaceSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                text = countLabel,
+                style = COUITheme.textStyles.footnote2.copy(
+                    fontSize = 12.sp,
+                    lineHeight = 16.sp,
+                    fontFeatureSettings = "tnum",
+                ),
+                color = scheme.primary,
+            )
+            ExpandArrow(expanded = expanded)
+        }
         AnimatedVisibility(
             visible = expanded,
             enter = expandVertically(tween(220, easing = COUIOutEase), expandFrom = Alignment.Top) + fadeIn(tween(160)),
             exit = shrinkVertically(tween(180, easing = COUIOutEase), shrinkTowards = Alignment.Top) + fadeOut(tween(120)),
         ) {
-            val initialIndex = remember(resetKey, count) {
-                (selectedIndex - 1).coerceIn(0, (count - 1).coerceAtLeast(0))
+            Column(modifier = Modifier.fillMaxWidth()) {
+                content()
             }
-            val selectionListState = rememberLazyListState(initialFirstVisibleItemIndex = initialIndex)
-            LaunchedEffect(selectedIndex) {
-                if (selectedIndex in 0 until count) {
-                    val visible = selectionListState.layoutInfo.visibleItemsInfo
-                    if (visible.isNotEmpty() && visible.none { it.index == selectedIndex }) {
-                        selectionListState.animateScrollToItem((selectedIndex - 1).coerceAtLeast(0))
-                    }
-                }
+        }
+    }
+}
+
+@Composable
+private fun SelectionModePill(
+    text: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val scheme = COUITheme.colorScheme
+    Text(
+        text = text,
+        fontSize = 12.sp,
+        lineHeight = 16.sp,
+        fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
+        color = if (selected) scheme.onPrimary else scheme.onSurfaceSecondary,
+        modifier = Modifier
+            .clip(CircleShape)
+            .background(if (selected) scheme.primary else nestedBlockColor())
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 4.dp),
+    )
+}
+
+@Composable
+private fun VerticalSelectionList(
+    resetKey: Any?,
+    count: Int,
+    selectedIndex: Int,
+    itemKey: (Int) -> Any,
+    itemContent: @Composable (Int) -> Unit,
+) {
+    val initialIndex = remember(resetKey, count) {
+        (selectedIndex - 1).coerceIn(0, (count - 1).coerceAtLeast(0))
+    }
+    val selectionListState = rememberLazyListState(initialFirstVisibleItemIndex = initialIndex)
+    LaunchedEffect(selectedIndex) {
+        if (selectedIndex in 0 until count) {
+            val visible = selectionListState.layoutInfo.visibleItemsInfo
+            if (visible.isNotEmpty() && visible.none { it.index == selectedIndex }) {
+                selectionListState.animateScrollToItem((selectedIndex - 1).coerceAtLeast(0))
             }
+        }
+    }
+    LazyColumn(
+        state = selectionListState,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 6.dp)
+            .heightIn(max = SELECTION_LIST_MAX_HEIGHT),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        items(count = count, key = itemKey) { index -> itemContent(index) }
+    }
+}
+
+@Composable
+private fun PartsDialog(
+    pages: List<VideoPart>,
+    selectedCid: Long,
+    downloadedCids: Set<Long>,
+    onSelectPart: (Int) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val selectedIndex = remember(pages, selectedCid) {
+        pages.indexOfFirst { it.cid == selectedCid }.coerceAtLeast(0)
+    }
+    val listState = rememberLazyListState(
+        initialFirstVisibleItemIndex = (selectedIndex - 1).coerceAtLeast(0),
+    )
+    var pendingIndex by remember { mutableStateOf<Int?>(null) }
+
+    PlayerModalHost(
+        inlineInStage = false,
+        onDismiss = {
+            val picked = pendingIndex
+            pendingIndex = null
+            if (picked != null) onSelectPart(picked) else onDismiss()
+        },
+    ) {
+        val dismiss = LocalDismissState.current ?: onDismiss
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 10.dp),
+        ) {
+            Text(
+                text = "视频选集（${pages.size}）",
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                style = COUITheme.textStyles.footnote1,
+                color = COUITheme.colorScheme.onSurfaceSecondary,
+            )
             LazyColumn(
-                state = selectionListState,
+                state = listState,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 6.dp)
-                    .heightIn(max = SELECTION_LIST_MAX_HEIGHT),
+                    .heightIn(max = SELECTION_LIST_MAX_HEIGHT)
+                    .scrollEndHaptic(),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                items(count = count, key = itemKey) { index -> itemContent(index) }
+                itemsIndexed(
+                    items = pages,
+                    key = { index, item -> "dialog-part-${item.cid}-$index" },
+                ) { index, part ->
+                    val selected = part.cid == selectedCid
+                    PartRow(
+                        part = part,
+                        selected = selected,
+                        downloaded = part.cid in downloadedCids,
+                        onClick = {
+                            if (!selected) {
+                                pendingIndex = index
+                            }
+                            dismiss()
+                        },
+                    )
+                }
             }
         }
     }

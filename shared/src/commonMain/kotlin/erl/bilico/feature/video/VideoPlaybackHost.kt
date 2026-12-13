@@ -96,7 +96,7 @@ internal fun VideoPlaybackEffects(
     onError: (String) -> Unit,
     onClearError: () -> Unit,
     onVideoAspectChanged: (Float) -> Unit,
-    onPromptAutoNextRecommend: ((FeedVideo) -> Unit)? = null,
+    onPromptAutoNextRecommend: ((AutoNextTarget) -> Unit)? = null,
     onCancelAutoNext: (() -> Unit)? = null,
 ) {
     val backgroundPlay by container.settings.backgroundPlay.collectAsStateWithLifecycle()
@@ -149,6 +149,7 @@ internal fun VideoPlaybackEffects(
                         state = state,
                         bvid = bvid,
                         blocks = container.blocks.snapshot.value,
+                        popupIncludesSelections = container.settings.autoNext.popupIncludesSelections.value,
                         onPromptAutoNextRecommend = onPromptAutoNextRecommend,
                         onAutoNavigateVideo = { pendingAutoPlayBvid = it },
                     )

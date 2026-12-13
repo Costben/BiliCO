@@ -173,6 +173,7 @@ fun VideoScreen(
     val speedLocked by container.settings.speedLocked.collectAsStateWithLifecycle()
     val lockedSpeed by container.settings.lockedSpeed.collectAsStateWithLifecycle()
     val showVideoDislike by container.settings.showVideoDislike.collectAsStateWithLifecycle()
+    val detailChapterThumbnails by container.settings.detailChapterThumbnails.collectAsStateWithLifecycle()
     val sponsorBadgeEnabled by container.settings.sponsorBadgeEnabled.collectAsStateWithLifecycle()
     val promotionBadgeEnabled by container.settings.promotionBadgeEnabled.collectAsStateWithLifecycle()
     val landscapeSplitLayout by container.settings.landscapeSplitLayout.collectAsStateWithLifecycle()
@@ -326,7 +327,38 @@ fun VideoScreen(
 
     val playbackAttempts = remember(player) { player?.let { PlaybackAttempts(it) { effectiveSpeed } } }
     val (autoNextController, promptAutoNext) = rememberAutoNextRecommendController(
-        bvid, isTop, inPipMode, container, nav,
+        bvid = bvid,
+        selectedCid = state.selectedCid,
+        isTop = isTop,
+        inPipMode = inPipMode,
+        container = container,
+        onExecuteTarget = { target ->
+            when (target) {
+                is AutoNextTarget.Recommend -> nav.replaceTop(Route.Video(target.video.bvid, 0L))
+                is AutoNextTarget.Part -> {
+                    if (viewModel.currentBvid == target.bvid) {
+                        viewModel.playPartByCid(target.cid)
+                    } else {
+                        nav.replaceTop(Route.Video(target.bvid, 0L, target.cid))
+                    }
+                }
+                is AutoNextTarget.Episode -> {
+                    val detail = state.detail
+                    val resolvedBvid = detail?.bvid?.ifBlank { bvid } ?: bvid
+                    val currentCid = state.selectedCid.takeIf { it > 0L } ?: detail?.cid ?: 0L
+                    if (target.episode.bvid == resolvedBvid) {
+                        val targetCid = target.episode.cid.takeIf { it > 0L }
+                            ?: detail?.pages?.firstOrNull()?.cid
+                            ?: 0L
+                        if (targetCid > 0L && targetCid != currentCid) {
+                            viewModel.playPartByCid(targetCid)
+                        }
+                    } else {
+                        nav.replaceTop(Route.Video(target.episode.bvid, 0L, target.episode.cid))
+                    }
+                }
+            }
+        },
     )
 
     val lineSwitchHintEnabled by container.settings.lineSwitchHint.collectAsStateWithLifecycle()
@@ -824,7 +856,6 @@ fun VideoScreen(
             }
             PortraitCollapsedAutoNextOverlay(
                 controller = autoNextController,
-                nav = nav,
                 visible = !fullscreen && playbackEntry?.collapsedBarVisible == true,
             )
         },
@@ -858,6 +889,7 @@ fun VideoScreen(
             settingsRepository = container.settings,
             onDismissDanmakuSettings = { danmakuSettingsDialogVisible = false },
             chapterDialogVisible = chapterDialogVisible, chapters = subtitleController.chapters,
+            showChapterThumbnails = detailChapterThumbnails,
             positionMs = clock.positionMs,
             onSelectChapter = {
                 chapterDialogVisible = false

@@ -79,6 +79,7 @@ import erl.bilico.feature.feed.rememberVideoCardMenuItems
 import erl.bilico.feature.feed.shareVideo
 import erl.bilico.ui.components.CoverImage
 import erl.bilico.ui.components.DanmakuStatIcon
+import erl.bilico.ui.components.DownloadFilledIcon
 import erl.bilico.ui.components.LoadingImage
 import erl.bilico.ui.nestedBlockColor
 import erl.bilico.ui.components.StatLabel
@@ -551,7 +552,12 @@ internal fun CollectionRow(
 }
 
 @Composable
-internal fun PartRow(part: VideoPart, selected: Boolean, onClick: () -> Unit) {
+internal fun PartRow(
+    part: VideoPart,
+    selected: Boolean,
+    onClick: () -> Unit,
+    downloaded: Boolean = false,
+) {
     SelectableEpisodeRow(
         prefix = "P${part.index}",
         prefixWidth = 36.dp,
@@ -559,6 +565,7 @@ internal fun PartRow(part: VideoPart, selected: Boolean, onClick: () -> Unit) {
         durationSec = part.durationSec,
         maxLines = 1,
         selected = selected,
+        downloaded = downloaded,
         onClick = onClick,
     )
 }
@@ -572,6 +579,7 @@ private fun SelectableEpisodeRow(
     durationSec: Long,
     maxLines: Int,
     selected: Boolean,
+    downloaded: Boolean = false,
     onClick: () -> Unit,
 ) {
     val scheme = COUITheme.colorScheme
@@ -604,6 +612,15 @@ private fun SelectableEpisodeRow(
             maxLines = maxLines,
             overflow = TextOverflow.Ellipsis,
         )
+        if (downloaded && !selected) {
+            Spacer(Modifier.width(6.dp))
+            Icon(
+                imageVector = DownloadFilledIcon,
+                contentDescription = "已缓存",
+                modifier = Modifier.size(13.dp),
+                tint = scheme.primary.copy(alpha = 0.78f),
+            )
+        }
         if (durationSec > 0) {
             Spacer(Modifier.width(8.dp))
             Text(
