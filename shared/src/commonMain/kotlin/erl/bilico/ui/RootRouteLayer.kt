@@ -16,11 +16,15 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlurEffect
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.drawscope.ContentDrawScope
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -31,6 +35,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import kotlin.math.roundToInt
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -76,6 +81,7 @@ import io.github.suqi8.coui.kmp.squircle.SquircleShape
 import io.github.suqi8.coui.kmp.utils.CardExpandBackdropStyle
 import io.github.suqi8.coui.kmp.utils.CardExpandTransitionDefaults
 import io.github.suqi8.coui.kmp.utils.PredictiveBackMotionDefaults
+import io.github.suqi8.coui.kmp.utils.isPredictiveBackBlurSupported
 import io.github.suqi8.coui.kmp.utils.predictiveBackBackgroundScrim
 
 @Composable
@@ -124,15 +130,9 @@ internal fun RouteLayer(
         PredictiveBackBackdropStyle.NONE -> false
     }
     val routeBackdropActive = belowSlideDriver && slideDriver != null && (driverTransitioning || topProgress() < 1f)
-    val routeBackdropProgress: () -> Float = {
-        val progress = topProgress().coerceIn(0f, 1f)
-        if (slideDriver?.expand == true && (slideDriver.exiting || slideDriver.previewing)) {
-            ((progress - LandedProgress) / (1f - LandedProgress)).coerceIn(0f, 1f)
-        } else {
-            progress
-        }
-    }
-    val routeBackdropStyle = if (slideDriver?.expand == true) {
+    val routeBackdropProgress: () -> Float = { topProgress().coerceIn(0f, 1f) }
+    val isPlaybackBackdrop = entry.route.isPlayback()
+    val routeBackdropStyle = if (slideDriver?.expand == true && !isPlaybackBackdrop) {
         CardExpandTransitionDefaults.DefaultBackdropStyle.copy(blurEnabled = BlurEffectsEnabled)
     } else {
         CardExpandTransitionDefaults.DefaultBackdropStyle.copy(
@@ -140,6 +140,7 @@ internal fun RouteLayer(
             minScale = 1f,
         )
     }
+    val backdropSurface = pageContainerColor()
     val cornerShape = remember(screenCorner) { SquircleShape(screenCorner) }
 
     val covered by remember(isMinimized, index, nav.stack.size) {
@@ -253,6 +254,7 @@ internal fun RouteLayer(
                     active = { routeBackdropActive && routeBackdropBlur },
                     progress = { if (routeBackdropActive && routeBackdropBlur) routeBackdropProgress() else 0f },
                     style = routeBackdropStyle,
+                    surfaceColor = backdropSurface,
                     freezeKey = slideDriver?.belowFrozen == true,
                 )
             } else {
@@ -434,34 +436,274 @@ private fun RouteContent(route: Route, nav: NavState, container: AppContainer) {
     }
 }
 
-private class FastBackdropCaptureState {
-    var captured: Boolean = false
+private class BlurTierBuffer {
     var width: Int = 0
     var height: Int = 0
-    var freezeKey: Boolean = false
     var rasterBitmap: ImageBitmap? = null
+
+    fun reset(layer: GraphicsLayer) {
+        width = 0
+        height = 0
+        rasterBitmap = null
+        if (!layer.isReleased) {
+            layer.setOffscreenCaching(false)
+            layer.renderEffect = null
+        }
+    }
+}
+
+private class FastBackdropCaptureState {
+    var captured: Boolean = false
+    var freezeKey: Boolean = false
+    val mid = BlurTierBuffer()
+    val heavy = BlurTierBuffer()
+    private var featherSize: Size = Size.Zero
+    private var featherSurface: Color = Color.Unspecified
+    private var featherEdgeX: Float = 0f
+    private var featherEdgeY: Float = 0f
+    private var topBrush: Brush? = null
+    private var bottomBrush: Brush? = null
+    private var leftBrush: Brush? = null
+    private var rightBrush: Brush? = null
+
+    fun drawEdgeFeathers(
+        scope: DrawScope,
+        drawSize: Size,
+        surface: Color,
+        edgeX: Float,
+        edgeY: Float,
+        alpha: Float,
+    ) {
+        if (alpha <= 0.005f || (edgeX <= 0f && edgeY <= 0f)) return
+        if (topBrush == null ||
+            featherSize != drawSize ||
+            featherSurface != surface ||
+            featherEdgeX != edgeX ||
+            featherEdgeY != edgeY
+        ) {
+            featherSize = drawSize
+            featherSurface = surface
+            featherEdgeX = edgeX
+            featherEdgeY = edgeY
+            val pad = 2f
+            topBrush = if (edgeY > 0f) {
+                Brush.verticalGradient(
+                    0.0f to surface,
+                    0.35f to surface.copy(alpha = surface.alpha * 0.65f),
+                    0.70f to surface.copy(alpha = surface.alpha * 0.22f),
+                    1.0f to Color.Transparent,
+                    startY = pad.coerceAtMost(edgeY * 0.5f),
+                    endY = edgeY,
+                )
+            } else {
+                null
+            }
+            bottomBrush = if (edgeY > 0f) {
+                val startY = (drawSize.height - edgeY).coerceAtLeast(0f)
+                val endY = (drawSize.height - pad).coerceAtLeast(startY + 1f)
+                Brush.verticalGradient(
+                    0.0f to Color.Transparent,
+                    0.30f to surface.copy(alpha = surface.alpha * 0.22f),
+                    0.65f to surface.copy(alpha = surface.alpha * 0.65f),
+                    1.0f to surface,
+                    startY = startY,
+                    endY = endY,
+                )
+            } else {
+                null
+            }
+            leftBrush = if (edgeX > 0f) {
+                Brush.horizontalGradient(
+                    0.0f to surface,
+                    0.35f to surface.copy(alpha = surface.alpha * 0.65f),
+                    0.70f to surface.copy(alpha = surface.alpha * 0.22f),
+                    1.0f to Color.Transparent,
+                    startX = pad.coerceAtMost(edgeX * 0.5f),
+                    endX = edgeX,
+                )
+            } else {
+                null
+            }
+            rightBrush = if (edgeX > 0f) {
+                val startX = (drawSize.width - edgeX).coerceAtLeast(0f)
+                val endX = (drawSize.width - pad).coerceAtLeast(startX + 1f)
+                Brush.horizontalGradient(
+                    0.0f to Color.Transparent,
+                    0.30f to surface.copy(alpha = surface.alpha * 0.22f),
+                    0.65f to surface.copy(alpha = surface.alpha * 0.65f),
+                    1.0f to surface,
+                    startX = startX,
+                    endX = endX,
+                )
+            } else {
+                null
+            }
+        }
+        val bleed = 8f
+        topBrush?.let {
+            scope.drawRect(
+                brush = it,
+                topLeft = Offset(-bleed, -bleed),
+                size = Size(drawSize.width + bleed * 2f, edgeY + bleed),
+                alpha = alpha,
+            )
+        }
+        bottomBrush?.let {
+            val y = (drawSize.height - edgeY).coerceAtLeast(0f)
+            scope.drawRect(
+                brush = it,
+                topLeft = Offset(-bleed, y),
+                size = Size(drawSize.width + bleed * 2f, drawSize.height - y + bleed),
+                alpha = alpha,
+            )
+        }
+        leftBrush?.let {
+            scope.drawRect(
+                brush = it,
+                topLeft = Offset(-bleed, -bleed),
+                size = Size(edgeX + bleed, drawSize.height + bleed * 2f),
+                alpha = alpha,
+            )
+        }
+        rightBrush?.let {
+            val x = (drawSize.width - edgeX).coerceAtLeast(0f)
+            scope.drawRect(
+                brush = it,
+                topLeft = Offset(x, -bleed),
+                size = Size(drawSize.width - x + bleed, drawSize.height + bleed * 2f),
+                alpha = alpha,
+            )
+        }
+    }
+}
+
+private fun ContentDrawScope.recordBlurTier(
+    layer: GraphicsLayer,
+    buffer: BlurTierBuffer,
+    downscale: Float,
+    effect: BlurEffect,
+) {
+    val scaledW = (size.width * downscale).roundToInt().coerceAtLeast(1)
+    val scaledH = (size.height * downscale).roundToInt().coerceAtLeast(1)
+    val sx = scaledW / size.width
+    val sy = scaledH / size.height
+    layer.setRectOutline(Offset.Zero, Size(scaledW.toFloat(), scaledH.toFloat()))
+    layer.clip = true
+    layer.setOffscreenCaching(platformUsesOffscreenExpandCompositing)
+    layer.renderEffect = effect
+    layer.record(size = IntSize(scaledW, scaledH)) {
+        withTransform({ scale(scaleX = sx, scaleY = sy, pivot = Offset.Zero) }) {
+            this@recordBlurTier.drawContent()
+        }
+    }
+    buffer.rasterBitmap = if (platformUsesOffscreenExpandCompositing) {
+        null
+    } else {
+        rasterizeLayerToImageBitmap(layer, scale = 1f)
+    }
+    buffer.width = scaledW
+    buffer.height = scaledH
+}
+
+private fun DrawScope.drawBlurTier(
+    layer: GraphicsLayer,
+    buffer: BlurTierBuffer,
+    alpha: Float,
+) {
+    val bmp = buffer.rasterBitmap
+    if (bmp != null) {
+        drawImage(
+            image = bmp,
+            dstOffset = IntOffset.Zero,
+            dstSize = IntSize(
+                size.width.roundToInt().coerceAtLeast(1),
+                size.height.roundToInt().coerceAtLeast(1),
+            ),
+            alpha = alpha,
+        )
+    } else if (buffer.width > 0 && buffer.height > 0 && !layer.isReleased) {
+        layer.alpha = alpha
+        val invX = size.width / buffer.width
+        val invY = size.height / buffer.height
+        withTransform({ scale(scaleX = invX, scaleY = invY, pivot = Offset.Zero) }) {
+            drawLayer(layer)
+        }
+    }
+}
+
+private fun DrawScope.drawBackdropLayers(
+    p: Float,
+    canBlur: Boolean,
+    captureState: FastBackdropCaptureState,
+    midLayer: GraphicsLayer,
+    heavyLayer: GraphicsLayer,
+    drawOriginal: () -> Unit,
+) {
+    if (!canBlur || !captureState.captured) {
+        drawOriginal()
+        return
+    }
+    val hasMidTier = captureState.mid.rasterBitmap != null ||
+        (captureState.mid.width > 0 && !midLayer.isReleased)
+    val midPivot = 0.25f
+    if (hasMidTier) {
+        if (p < midPivot) {
+            drawOriginal()
+            val midAlpha = (p / midPivot).coerceIn(0f, 1f)
+            if (midAlpha > 0.005f) {
+                drawBlurTier(midLayer, captureState.mid, midAlpha)
+            }
+        } else {
+            val heavyAlpha = ((p - midPivot) / (1f - midPivot)).coerceIn(0f, 1f)
+            if (heavyAlpha < 0.99f) {
+                drawBlurTier(midLayer, captureState.mid, 1f)
+            }
+            if (heavyAlpha > 0.005f) {
+                drawBlurTier(heavyLayer, captureState.heavy, heavyAlpha)
+            }
+        }
+    } else {
+        if (p < 0.99f) drawOriginal()
+        drawBlurTier(heavyLayer, captureState.heavy, p)
+    }
 }
 
 /**
- * iOS / Skiko 专用低负载转场底层模糊：
- * 固定 0.25x 降采样 + 单个固定 BlurEffect，每次转场只录制一次底层图层并按进度叠化淡入，
- * 避免每帧重录与动态模糊半径触发 Metal PSO 现场编译及 400 万像素高负载卡顿。
+ * 低负载转场底层模糊（无限底布 + 仅组件缩放方案）：
+ * - 使用「中度 + 重度」两档固定降采样 BlurEffect，每次转场仅录制一次底层图层并按进度两段叠化，
+ *   兼顾 120Hz 流畅度与真实磨砂观感；
+ * - 底层需要缩进时（如推荐首页），全屏始终铺满同色底布，仅对内部组件做居中缩进，并在录制模糊前对
+ *   触及屏幕上下/左右边缘的内容做柔和羽化，消除页面外框裁切感与半截卡片硬切边。
  */
 @Composable
 private fun Modifier.fastTransitionBackdrop(
     active: () -> Boolean,
     progress: () -> Float,
     style: CardExpandBackdropStyle,
+    surfaceColor: Color,
     freezeKey: Boolean,
 ): Modifier {
     val density = LocalDensity.current
     val maxBlurRadiusPx = with(density) { style.maxBlurRadius.toPx() }
-    val useBlur = style.blurEnabled && maxBlurRadiusPx > 0f
-    val blurLayer = rememberGraphicsLayer()
-    val fixedDownscale = if (platformUsesOffscreenExpandCompositing) 0.2f else 0.15f
-    val fixedEffect = remember(maxBlurRadiusPx, useBlur) {
+    val useBlur = style.blurEnabled && isPredictiveBackBlurSupported() && maxBlurRadiusPx > 0f
+    val midLayer = rememberGraphicsLayer()
+    val heavyLayer = rememberGraphicsLayer()
+    val midDownscale = if (platformUsesOffscreenExpandCompositing) 0.3f else 0.25f
+    val heavyDownscale = if (platformUsesOffscreenExpandCompositing) 0.2f else 0.15f
+    val midBlurRadiusPx = with(density) { 10.dp.toPx() }.coerceAtMost(maxBlurRadiusPx * 0.45f)
+    val featherEdgeXPx = with(density) { 28.dp.toPx() }
+    val featherEdgeYPx = with(density) { 38.dp.toPx() }
+    val midEffect = remember(midBlurRadiusPx, useBlur) {
+        if (useBlur && midBlurRadiusPx > 0f) {
+            val r = (midBlurRadiusPx * midDownscale).coerceAtLeast(1f)
+            BlurEffect(r, r, TileMode.Clamp)
+        } else {
+            null
+        }
+    }
+    val heavyEffect = remember(maxBlurRadiusPx, useBlur) {
         if (useBlur) {
-            val r = (maxBlurRadiusPx * fixedDownscale).coerceAtLeast(1f)
+            val r = (maxBlurRadiusPx * heavyDownscale).coerceAtLeast(1f)
             BlurEffect(r, r, TileMode.Clamp)
         } else {
             null
@@ -473,11 +715,8 @@ private fun Modifier.fastTransitionBackdrop(
         if (!active()) {
             if (captureState.captured) {
                 captureState.captured = false
-                captureState.rasterBitmap = null
-                if (!blurLayer.isReleased) {
-                    blurLayer.setOffscreenCaching(false)
-                    blurLayer.renderEffect = null
-                }
+                captureState.mid.reset(midLayer)
+                captureState.heavy.reset(heavyLayer)
             }
             drawContent()
             return@drawWithContent
@@ -494,75 +733,50 @@ private fun Modifier.fastTransitionBackdrop(
 
         val minScale = style.minScale.coerceIn(0.5f, 1f)
         val scale = 1f - (1f - minScale) * p
-        val canBlur = p > 0.01f && !blurLayer.isReleased && size.width >= 4f && size.height >= 4f && fixedEffect != null
+        val edgeX = minOf(featherEdgeXPx, size.width * 0.12f)
+        val edgeY = minOf(featherEdgeYPx, size.height * 0.10f)
+        val infiniteBackdropScale = minScale < 0.999f
+        val canBlur = p > 0.01f && !heavyLayer.isReleased && size.width >= 4f && size.height >= 4f && heavyEffect != null
 
         if (canBlur) {
-            val scaledW = (size.width * fixedDownscale).roundToInt().coerceAtLeast(1)
-            val scaledH = (size.height * fixedDownscale).roundToInt().coerceAtLeast(1)
+            val targetHeavyW = (size.width * heavyDownscale).roundToInt().coerceAtLeast(1)
+            val targetHeavyH = (size.height * heavyDownscale).roundToInt().coerceAtLeast(1)
             if (!captureState.captured ||
-                captureState.width != scaledW ||
-                captureState.height != scaledH ||
+                captureState.heavy.width != targetHeavyW ||
+                captureState.heavy.height != targetHeavyH ||
                 captureState.freezeKey != freezeKey
             ) {
-                val sx = scaledW / size.width
-                val sy = scaledH / size.height
-                blurLayer.setRectOutline(Offset.Zero, Size(scaledW.toFloat(), scaledH.toFloat()))
-                blurLayer.clip = true
-                blurLayer.setOffscreenCaching(platformUsesOffscreenExpandCompositing)
-                blurLayer.renderEffect = fixedEffect
-                blurLayer.record(size = IntSize(scaledW, scaledH)) {
-                    withTransform({ scale(scaleX = sx, scaleY = sy, pivot = Offset.Zero) }) {
-                        this@drawWithContent.drawContent()
-                    }
-                }
-                captureState.rasterBitmap = if (platformUsesOffscreenExpandCompositing) {
-                    null
+                if (midEffect != null && !midLayer.isReleased) {
+                    recordBlurTier(midLayer, captureState.mid, midDownscale, midEffect)
                 } else {
-                    rasterizeLayerToImageBitmap(blurLayer, scale = 1f)
+                    captureState.mid.reset(midLayer)
                 }
+                recordBlurTier(heavyLayer, captureState.heavy, heavyDownscale, heavyEffect)
                 captureState.captured = true
-                captureState.width = scaledW
-                captureState.height = scaledH
                 captureState.freezeKey = freezeKey
             }
         }
 
-        if (!canBlur || p < 0.99f) {
-            if (scale != 1f) {
-                withTransform({ scale(scaleX = scale, scaleY = scale, pivot = center) }) {
-                    this@drawWithContent.drawContent()
-                }
-            } else {
-                drawContent()
-            }
+        if (infiniteBackdropScale && scale < 0.999f) {
+            drawRect(surfaceColor)
         }
 
-        if (canBlur && captureState.captured) {
-            val bmp = captureState.rasterBitmap
-            if (bmp != null) {
-                withTransform({
-                    if (scale != 1f) scale(scaleX = scale, scaleY = scale, pivot = center)
-                }) {
-                    drawImage(
-                        image = bmp,
-                        dstOffset = IntOffset.Zero,
-                        dstSize = IntSize(
-                            size.width.roundToInt().coerceAtLeast(1),
-                            size.height.roundToInt().coerceAtLeast(1),
-                        ),
-                        alpha = p,
-                    )
-                }
-            } else {
-                blurLayer.alpha = p
-                val invX = size.width / captureState.width
-                val invY = size.height / captureState.height
-                withTransform({
-                    if (scale != 1f) scale(scaleX = scale, scaleY = scale, pivot = center)
-                    scale(scaleX = invX, scaleY = invY, pivot = Offset.Zero)
-                }) {
-                    drawLayer(blurLayer)
-                }
+        withTransform({
+            if (scale != 1f) scale(scaleX = scale, scaleY = scale, pivot = center)
+        }) {
+            drawBackdropLayers(p, canBlur, captureState, midLayer, heavyLayer) {
+                this@drawWithContent.drawContent()
+            }
+            // 在模糊完成后再对缩放边界做多段渐变羽化，避免先羽化后模糊把彩色模糊晕染重新扩散到裁切边形成硬线。
+            if (infiniteBackdropScale && scale < 0.999f) {
+                captureState.drawEdgeFeathers(
+                    scope = this,
+                    drawSize = size,
+                    surface = surfaceColor,
+                    edgeX = edgeX,
+                    edgeY = edgeY,
+                    alpha = (p / 0.12f).coerceIn(0f, 1f),
+                )
             }
         }
 

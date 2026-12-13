@@ -25,10 +25,8 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
@@ -90,10 +88,6 @@ internal data class ExpandShape(
         val radius = radiusPx.coerceAtLeast(0f)
         if (width <= 0f || height <= 0f) return Outline.Rectangle(Rect.Zero)
         if (radius <= 0.5f) return Outline.Rectangle(Rect(0f, 0f, width, height))
-        if (platformUsesOffscreenExpandCompositing) {
-            val r = minOf(radius, minOf(width, height) * 0.5f)
-            return Outline.Rounded(RoundRect(0f, 0f, width, height, CornerRadius(r, r)))
-        }
         val path = Path().apply {
             addSquircleRect(
                 width = width,
@@ -196,6 +190,7 @@ internal fun ExpandLayer(
     val bounds = origin?.bounds
     val statusBarTop = rememberPlatformStatusBarTopPx()
     val surface = pageContainerColor()
+    val isPlayback = entry.route.isPlayback()
     val exiting = entry.exiting || entry.previewing
     val parentSurfaceAlpha = LocalPlayerSurfaceAlpha.current
     val surfaceAlphaProvider: () -> Float = remember(entry, parentSurfaceAlpha) {
@@ -287,11 +282,9 @@ internal fun ExpandLayer(
                 val originWeight = if (entry.minimizingToOrb) SquircleDefaults.WeightNormal else CardDefaults.Weight
                 val cornerWeight = lerp(originWeight, SquircleDefaults.WeightNormal, pClamped)
                 if (p < 1f || dragOffset != Offset.Zero) {
-                    val clipW = ((width / scale) * 2f).roundToInt() * 0.5f
-                    val clipH = ((height / scale) * 2f).roundToInt() * 0.5f
-                    val clipR = (radius * 2f).roundToInt() * 0.5f
-                    val clipWeight = (cornerWeight * 50f).roundToInt() / 50f
-                    shape = ExpandShape(clipW, clipH, clipR, clipWeight)
+                    val clipW = (width / scale).coerceIn(0f, size.width)
+                    val clipH = (height / scale).coerceIn(0f, size.height)
+                    shape = ExpandShape(clipW, clipH, radius, cornerWeight)
                     clip = true
                 } else {
                     clip = false
@@ -324,12 +317,33 @@ internal fun ExpandLayer(
                         if (!entry.expand || origin == null || bounds == null) return@drawBehind
                         val p = frameProgress(progress())
                         if (exiting) {
-                            if (p < 1f) drawRect(surface)
+                            if (p < 1f) {
+                                if (isPlayback) {
+                                    // 仅补齐上移后露出的底部 statusBarTop 窄带，避免浅色底透出黑色播放器边缘产生 1px 闪烁白边。
+                                    val bottomGapY = (size.height - statusBarTop - 4f).coerceAtLeast(0f)
+                                    drawRect(
+                                        color = surface,
+                                        topLeft = Offset(0f, bottomGapY),
+                                        size = Size(size.width, size.height - bottomGapY),
+                                    )
+                                } else {
+                                    drawRect(surface)
+                                }
+                            }
                             return@drawBehind
                         }
                         val ca = enterContentAlpha()
                         if (p < 1f || ca < 0.999f) {
-                            drawRect(surface)
+                            if (isPlayback) {
+                                val splitY = minOf(size.width * 9f / 16f, size.height * 0.45f)
+                                drawRect(
+                                    color = surface,
+                                    topLeft = Offset(0f, splitY),
+                                    size = Size(size.width, (size.height - splitY).coerceAtLeast(0f)),
+                                )
+                            } else {
+                                drawRect(surface)
+                            }
                             if (ca < 0.999f) drawCardSnapshot(origin, bounds, alpha = 1f, surface = null)
                         }
                     }
@@ -355,7 +369,9 @@ internal fun ExpandLayer(
                         },
                 ) {
                     CompositionLocalProvider(LocalPlayerSurfaceAlpha provides surfaceAlphaProvider) {
-                        Box(Modifier.fillMaxSize().background(surface)) { content() }
+                        Box(
+                            if (isPlayback) Modifier.fillMaxSize() else Modifier.fillMaxSize().background(surface),
+                        ) { content() }
                     }
                 }
             }

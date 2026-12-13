@@ -467,14 +467,14 @@ internal fun VideoFullscreenStage(
 
     Layout(
         content = {
-            // 0: 简介 / 评论。视频未折叠时裁剪掉视频槽位背后的绘制，防止评论/卡片与 UIKitView 视频抢顶层。
+            // 0: 简介 / 评论。视频未折叠时裁剪掉视频槽位背后的绘制，防止评论/卡片与 UIKitView 视频抢顶层，也避免浅色底透出播放器边缘。
             Box(
                 modifier = Modifier
-                    .background(pageSurface)
                     .graphicsLayer {}
                     .nestedScroll(collapseScroll)
                     .drawWithContent {
                         if (splitLandscape) {
+                            drawRect(pageSurface)
                             drawContent()
                             drawRect(
                                 color = splitDividerColor,
@@ -503,9 +503,11 @@ internal fun VideoFullscreenStage(
                             }
                             if (hideTop > 0f) {
                                 clipRect(left = 0f, top = hideTop, right = size.width, bottom = size.height) {
+                                    drawRect(pageSurface)
                                     this@drawWithContent.drawContent()
                                 }
                             } else {
+                                drawRect(pageSurface)
                                 drawContent()
                             }
                         }
@@ -705,7 +707,6 @@ internal fun VideoFullscreenStage(
             .fillMaxSize()
             .drawBehind {
                 if (splitLandscape) {
-                    drawRect(pageSurface)
                     val targetH = if (splitBelowContent != null && splitPlayerHeightPx > 0) {
                         splitPlayerHeightPx.toFloat()
                     } else {
@@ -713,14 +714,47 @@ internal fun VideoFullscreenStage(
                     }
                     if (splitPlayerWidthPx > 0 && targetH > 0f) {
                         drawRect(Color.Black, size = Size(splitPlayerWidthPx.toFloat(), targetH))
+                        if (splitPlayerWidthPx < size.width) {
+                            drawRect(
+                                color = pageSurface,
+                                topLeft = Offset(splitPlayerWidthPx.toFloat(), 0f),
+                                size = Size(size.width - splitPlayerWidthPx.toFloat(), size.height),
+                            )
+                        }
+                        if (targetH < size.height) {
+                            drawRect(
+                                color = pageSurface,
+                                topLeft = Offset(0f, targetH),
+                                size = Size(splitPlayerWidthPx.toFloat(), size.height - targetH),
+                            )
+                        }
+                    } else {
+                        drawRect(pageSurface)
                     }
                 } else if (windowLandscape || progress.value >= 0.9995f) {
                     drawRect(Color.Black)
                 } else {
-                    drawRect(pageSurface)
-                    val barBgAlpha = if (portraitResizable) (1f - collapseAlpha()).coerceIn(0f, 1f) else 1f
-                    if (barBgAlpha > 0.001f) {
-                        drawRect(Color.Black.copy(alpha = barBgAlpha), size = Size(size.width, statusBarPx))
+                    val currentVideoH = if (portraitResizable && slotHeight.floatValue > 0f) {
+                        slotHeight.floatValue
+                    } else {
+                        slotMetrics[1]
+                    }
+                    val playerTopEnd = (statusBarPx + currentVideoH).coerceIn(0f, size.height)
+                    if ((!portraitResizable || collapseAlpha() <= 0.001f) && playerTopEnd > 0f) {
+                        drawRect(Color.Black, size = Size(size.width, playerTopEnd))
+                        if (playerTopEnd < size.height) {
+                            drawRect(
+                                color = pageSurface,
+                                topLeft = Offset(0f, playerTopEnd),
+                                size = Size(size.width, size.height - playerTopEnd),
+                            )
+                        }
+                    } else {
+                        drawRect(pageSurface)
+                        val barBgAlpha = if (portraitResizable) (1f - collapseAlpha()).coerceIn(0f, 1f) else 1f
+                        if (barBgAlpha > 0.001f) {
+                            drawRect(Color.Black.copy(alpha = barBgAlpha), size = Size(size.width, statusBarPx))
+                        }
                     }
                 }
             },
