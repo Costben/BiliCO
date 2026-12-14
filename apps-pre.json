@@ -14,6 +14,15 @@
       "screenshotURLs": [],
       "versions": [
         {
+          "version": "0.5.1-pre",
+          "buildVersion": "154",
+          "date": "2026-12-14T12:26:54Z",
+          "localizedDescription": "- 新增首页顶栏快捷入口自定义设置，支持自选并调整左侧（最多 1 个）与右侧（最多 3 个）快捷图标 (db54a84)\n- 新增播放器「竖屏视频自动展开」开关，并在后台补全推荐流视频比例以即时显示竖屏标识 (80cea68, cb7c8c0)\n- 对齐历史记录页面顶栏标题字号，与其它二级页面保持一致 (a6216bf)\n\n\niOS 版（ BiliCO-0.5.1-pre-unsigned.ipa ）需自行签名后安装。",
+          "downloadURL": "https://github.com/Costben/BiliCO/releases/download/v0.5.1-pre/BiliCO-0.5.1-pre-unsigned.ipa",
+          "size": 27679464,
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "0.4.14-pre",
           "buildVersion": "152",
           "date": "2026-12-13T01:54:13Z",
@@ -122,12 +131,12 @@
           "minOSVersion": "17.0"
         }
       ],
-      "version": "0.4.14-pre",
-      "buildVersion": "152",
-      "versionDate": "2026-12-13T01:54:13Z",
-      "versionDescription": "- 详情页视频分段与分P 改用紧凑横滑排布并支持按设置切换分段显示、分段预览图、分P 展开方向、默认展开及连播倒计时弹窗控制 (fc5e304)\n- 播放器新增视频超分与手势自定义步进设置，深色模式新增纯黑背景选项 (ef2173a)\n- 支持 iOS 平滑缩放与系统旋转横屏方式切换，修复字幕全屏转场缩放闪烁并平滑跟随控制栏 (12c8aa2, d7feec8)\n- 优化冷启动与打开视频时的掉帧卡顿，修复页面退场后滑动失效及推荐来源与登录切换问题 (e5dd99c, 5886d67, 96cb8b1)\n\n\niOS 版（`BiliCO-0.4.14-pre-unsigned.ipa`）将在 CI 构建完成后自动补传至本页面，需自行签名后安装。",
-      "downloadURL": "https://github.com/Costben/BiliCO/releases/download/v0.4.14-pre/BiliCO-0.4.14-pre-unsigned.ipa",
-      "size": 27196977
+      "version": "0.5.1-pre",
+      "buildVersion": "154",
+      "versionDate": "2026-12-14T12:26:54Z",
+      "versionDescription": "- 新增首页顶栏快捷入口自定义设置，支持自选并调整左侧（最多 1 个）与右侧（最多 3 个）快捷图标 (db54a84)\n- 新增播放器「竖屏视频自动展开」开关，并在后台补全推荐流视频比例以即时显示竖屏标识 (80cea68, cb7c8c0)\n- 对齐历史记录页面顶栏标题字号，与其它二级页面保持一致 (a6216bf)\n\n\niOS 版（ BiliCO-0.5.1-pre-unsigned.ipa ）需自行签名后安装。",
+      "downloadURL": "https://github.com/Costben/BiliCO/releases/download/v0.5.1-pre/BiliCO-0.5.1-pre-unsigned.ipa",
+      "size": 27679464
     }
   ],
   "news": []
