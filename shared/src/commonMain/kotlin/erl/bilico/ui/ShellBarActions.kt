@@ -1,7 +1,6 @@
 package erl.bilico.ui
 
 import erl.bilico.platform.LocalScreenConfig
-import erl.bilico.platform.platformUseCompactNavBarInset
 import erl.bilico.platform.rememberHorizontalSafePadding
 import erl.bilico.platform.uptimeMillis
 import androidx.compose.animation.AnimatedContent
@@ -26,8 +25,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -71,6 +68,7 @@ import erl.bilico.feature.search.SearchUiState
 import erl.bilico.ui.components.CouiMenuItem
 import erl.bilico.ui.components.CouiPopupMenu
 import erl.bilico.ui.components.MenuEditIcon
+import erl.bilico.ui.components.MenuGridColumnsIcon
 import erl.bilico.ui.components.MenuSettingsIcon
 import erl.bilico.ui.components.NavDynamicFilledIcon
 import erl.bilico.ui.components.NavDynamicOutlineIcon
@@ -78,7 +76,9 @@ import erl.bilico.ui.components.NavHomeFilledIcon
 import erl.bilico.ui.components.NavHomeOutlineIcon
 import erl.bilico.ui.components.NavMeFilledIcon
 import erl.bilico.ui.components.NavMeOutlineIcon
+import erl.bilico.ui.components.buildColumnSelectionMenuItems
 import erl.bilico.ui.components.menuIcon
+import erl.bilico.ui.components.resolveLandscapeEffectiveColumns
 import io.github.suqi8.coui.kmp.basic.Badge
 import io.github.suqi8.coui.kmp.basic.BottomFloatingAccessoryNavigationBar
 import io.github.suqi8.coui.kmp.basic.BottomFloatingAccessoryNavigationBarDefaults
@@ -228,6 +228,41 @@ internal fun RowScope.TabActions(
             MessagesActionButton(nav = nav)
         }
 
+        1 -> {
+            val screenConfig = LocalScreenConfig.current
+            val container = LocalAppContainer.current
+            if (screenConfig.isLandscape && container != null) {
+                val generalColumns by container.settings.feed.dynamicColumns.collectAsStateWithLifecycle()
+                val landscapeColumns by container.settings.feed.landscapeDynamicColumns.collectAsStateWithLifecycle()
+                val activeColumns = resolveLandscapeEffectiveColumns(
+                    savedLandscapeColumns = landscapeColumns,
+                    screenConfig = screenConfig,
+                    portraitFallback = generalColumns,
+                    minCardWidthDp = if (generalColumns <= 1) 420 else 320,
+                )
+                var dynamicMenuExpanded by remember { mutableStateOf(false) }
+                Box {
+                    HighlightedIconButton(
+                        onClick = { dynamicMenuExpanded = true },
+                        modifier = Modifier
+                            .couiTopAppBarActionItem()
+                            .testTag("top_dynamic_columns"),
+                    ) {
+                        Icon(COUIIcons.More, "列数设置", Modifier.size(24.dp))
+                    }
+                    CouiPopupMenu(
+                        show = dynamicMenuExpanded,
+                        onDismiss = { dynamicMenuExpanded = false },
+                        alignment = PopupPositionProvider.Align.End,
+                        items = buildColumnSelectionMenuItems(
+                            currentColumns = activeColumns,
+                            onSelect = container.settings.feed::setLandscapeDynamicColumns,
+                        ),
+                    )
+                }
+            }
+        }
+
         ME_TAB_INDEX -> {
             MeTopBarMoreButton(nav = nav, onEditProfile = onEditProfile)
         }
@@ -338,23 +373,11 @@ internal fun FloatingBottomBar(
         }
     }
 
-    val density = LocalDensity.current
-    val navInsetModifier = if (platformUseCompactNavBarInset) {
-        val bottomInset = if (WindowInsets.navigationBars.getBottom(density) > 0) {
-            BottomFloatingNavigationBarDefaults.MenuToScreenNaviDistance
-        } else {
-            0.dp
-        }
-        Modifier.padding(bottom = bottomInset)
-    } else {
-        Modifier.navigationBarsPadding()
-    }
-
     Box(
         modifier
             .fillMaxWidth()
             .padding(rememberHorizontalSafePadding())
-            .then(navInsetModifier),
+            .padding(bottom = BottomFloatingNavigationBarDefaults.navigationBarPadding()),
         contentAlignment = Alignment.BottomCenter,
     ) {
         // 预先占住右下角融合球槽位坐标，首帧收起时就有精确落点。

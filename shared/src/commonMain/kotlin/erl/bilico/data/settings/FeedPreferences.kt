@@ -66,6 +66,80 @@ enum class RankingSectionStyle(val code: Int, val label: String) {
     }
 }
 
+/** 横屏双指缩放换列时的动效版本：全部支持以双指中点为焦点自适应。 */
+enum class PinchReflowStyle(
+    val code: Int,
+    val label: String,
+    val summary: String,
+) {
+    /** 1. 之前抽动很多的版本（已升级双指中点适应）。 */
+    CLASSIC_BOUNCE(
+        0,
+        "高弹原版（抽动多 · 中点适应）",
+        "围绕双指中点缩放回弹 + 卡片错峰过冲弹簧，锁定手指标的卡片不跑偏",
+    ),
+
+    /** 2. 温柔弹性版本（已升级双指中点适应）。 */
+    GENTLE_ELASTIC(
+        1,
+        "温柔弹性版（中点适应）",
+        "围绕双指中点 ±5% 轻柔跟手，全卡同步低过冲温柔落位并锚定当前卡片",
+    ),
+
+    /** 3. 微跟手同步版本（已升级双指中点适应）。 */
+    MICRO_SYNC(
+        2,
+        "微跟手同步版（中点适应）",
+        "围绕双指中点 ±6% 实时微跟手与轻拖动，换列后无回弹同步平滑落位",
+    ),
+
+    /** 4. 之前安装的零回弹直线版本（已升级双指中点适应）。 */
+    LINEAR_NO_BOUNCE(
+        3,
+        "零回弹直线版（中点适应）",
+        "无外层缩放，临界阻尼直线滑移落位，同时锁定双指中点卡片不跳位置",
+    ),
+
+    /** 5. 焦点中心连续重排：围绕两指焦点像素放射缩放并实时逐卡过渡，文字不拉伸。 */
+    FOCAL_CONTINUOUS(
+        4,
+        "焦点中心连续重排（推荐）",
+        "以两指中点为绝对中心向四周发散/聚拢，逐卡实时跟随手指连续过渡并锁定焦点",
+    ),
+
+    /** 6. dokar3/pinch-zoom-grid 方案：逐卡跟手位移+比例缩放，松手按速度吸附或回弹。 */
+    DOKAR3_CONTINUOUS(
+        5,
+        "dokar3 逐卡跟手重排",
+        "跟随手指进度 0→100% 逐卡位移与等比缩放，松手按捏合速度自动吸附或回弹",
+    ),
+
+    /** 7. aldefy/compose-pinch-grid 方案：防抖死区 + 15% 张开补偿 + 呼吸交叉淡入。 */
+    ALDEFY_BREATH(
+        6,
+        "aldefy 呼吸淡入切换",
+        "带防抖死区与 15% 张开灵敏度补偿，围绕双指中点 ±10% 呼吸缩放并柔淡入换列",
+    ),
+
+    /** 8. iOS UIKit UICollectionViewTransitionLayout 方案：双布局矩形连续插值 + 减速停靠。 */
+    UIKIT_TRANSITION(
+        7,
+        "iOS 官方过渡插值",
+        "复刻 UICollectionViewTransitionLayout，实时插值两套格子坐标与尺寸并减速停稳",
+    ),
+    ;
+
+    val isContinuous: Boolean
+        get() = this == FOCAL_CONTINUOUS || this == DOKAR3_CONTINUOUS || this == UIKIT_TRANSITION
+
+    companion object {
+        fun fromCode(
+            code: Int,
+            default: PinchReflowStyle = FOCAL_CONTINUOUS,
+        ): PinchReflowStyle = entries.firstOrNull { it.code == code } ?: default
+    }
+}
+
 /** 首页顶部分段的排列顺序与隐藏集合；新增分类默认可见并排在末尾。 */
 data class HomeTabsLayout(
     val order: List<String> = emptyList(),
@@ -108,10 +182,43 @@ class FeedPreferences(
     private val _foldableDynamicColumns = MutableStateFlow(DEFAULT_FOLDABLE_DYNAMIC_COLUMNS)
     val foldableDynamicColumns: StateFlow<Int> = _foldableDynamicColumns.asStateFlow()
 
+    private val syncStore = KeyValueStore(context, "bilico")
+
+    /** 横屏下推荐页独立列数（0 表示跟随自适应宽度，1~4 为用户手动缩放/指定值）。 */
+    private val _landscapeFeedColumns = MutableStateFlow(
+        syncStore.getInt(KEY_LANDSCAPE_FEED_COLUMNS.name, 0).coerceIn(0, MAX_COLUMNS),
+    )
+    val landscapeFeedColumns: StateFlow<Int> = _landscapeFeedColumns.asStateFlow()
+
+    /** 横屏下动态页独立列数（0 表示跟随自适应宽度，1~4 为用户手动缩放/指定值）。 */
+    private val _landscapeDynamicColumns = MutableStateFlow(
+        syncStore.getInt(KEY_LANDSCAPE_DYNAMIC_COLUMNS.name, 0).coerceIn(0, MAX_COLUMNS),
+    )
+    val landscapeDynamicColumns: StateFlow<Int> = _landscapeDynamicColumns.asStateFlow()
+
+    /** 横屏下 UP 主个人空间独立列数（0 表示跟随自适应宽度，1~4 为用户手动缩放/指定值）。 */
+    private val _landscapeSpaceColumns = MutableStateFlow(
+        syncStore.getInt(KEY_LANDSCAPE_SPACE_COLUMNS.name, 0).coerceIn(0, MAX_COLUMNS),
+    )
+    val landscapeSpaceColumns: StateFlow<Int> = _landscapeSpaceColumns.asStateFlow()
+
+    /** 横屏下双指缩放换列的灵敏度百分比（20~150，默认 65）。 */
+    private val _pinchZoomSensitivity = MutableStateFlow(
+        syncStore.getInt(KEY_PINCH_ZOOM_SENSITIVITY.name, DEFAULT_PINCH_ZOOM_SENSITIVITY)
+            .coerceIn(MIN_PINCH_ZOOM_SENSITIVITY, MAX_PINCH_ZOOM_SENSITIVITY),
+    )
+    val pinchZoomSensitivity: StateFlow<Int> = _pinchZoomSensitivity.asStateFlow()
+
+    /** 横屏下双指缩放换列的动画风格。 */
+    private val _pinchReflowStyle = MutableStateFlow(
+        PinchReflowStyle.fromCode(
+            syncStore.getInt(KEY_PINCH_REFLOW_STYLE.name, PinchReflowStyle.FOCAL_CONTINUOUS.code),
+        ),
+    )
+    val pinchReflowStyle: StateFlow<PinchReflowStyle> = _pinchReflowStyle.asStateFlow()
+
     private val _refreshCount = MutableStateFlow(DEFAULT_REFRESH_COUNT)
     val refreshCount: StateFlow<Int> = _refreshCount.asStateFlow()
-
-    private val syncStore = KeyValueStore(context, "bilico")
 
     // 启动时同步读出：推荐页的 ViewModel 一创建就要据此决定拉不拉新，等不到异步 restore。
     private val _refreshOnLaunch = MutableStateFlow(
@@ -157,6 +264,17 @@ class FeedPreferences(
             .coerceIn(MIN_COLUMNS, MAX_COLUMNS)
         _foldableDynamicColumns.value = (prefs[KEY_FOLDABLE_DYNAMIC_COLUMNS] ?: DEFAULT_FOLDABLE_DYNAMIC_COLUMNS)
             .coerceIn(MIN_COLUMNS, MAX_COLUMNS)
+        _landscapeFeedColumns.value = (prefs[KEY_LANDSCAPE_FEED_COLUMNS] ?: _landscapeFeedColumns.value)
+            .coerceIn(0, MAX_COLUMNS)
+        _landscapeDynamicColumns.value = (prefs[KEY_LANDSCAPE_DYNAMIC_COLUMNS] ?: _landscapeDynamicColumns.value)
+            .coerceIn(0, MAX_COLUMNS)
+        _landscapeSpaceColumns.value = (prefs[KEY_LANDSCAPE_SPACE_COLUMNS] ?: _landscapeSpaceColumns.value)
+            .coerceIn(0, MAX_COLUMNS)
+        _pinchZoomSensitivity.value = (prefs[KEY_PINCH_ZOOM_SENSITIVITY] ?: _pinchZoomSensitivity.value)
+            .coerceIn(MIN_PINCH_ZOOM_SENSITIVITY, MAX_PINCH_ZOOM_SENSITIVITY)
+        _pinchReflowStyle.value = PinchReflowStyle.fromCode(
+            prefs[KEY_PINCH_REFLOW_STYLE] ?: _pinchReflowStyle.value.code,
+        )
         _refreshCount.value = (prefs[KEY_REFRESH_COUNT] ?: DEFAULT_REFRESH_COUNT)
             .coerceIn(MIN_REFRESH_COUNT, MAX_REFRESH_COUNT)
         _refreshOnLaunch.value = prefs[KEY_REFRESH_ON_LAUNCH] ?: true
@@ -211,6 +329,45 @@ class FeedPreferences(
         if (resolved == _foldableDynamicColumns.value) return
         _foldableDynamicColumns.value = resolved
         scope.launch { context.biliDataStore.edit { it[KEY_FOLDABLE_DYNAMIC_COLUMNS] = resolved } }
+    }
+
+    fun setLandscapeFeedColumns(columns: Int) {
+        val resolved = columns.coerceIn(MIN_COLUMNS, MAX_COLUMNS)
+        if (resolved == _landscapeFeedColumns.value) return
+        _landscapeFeedColumns.value = resolved
+        syncStore.putInt(KEY_LANDSCAPE_FEED_COLUMNS.name, resolved)
+        scope.launch { context.biliDataStore.edit { it[KEY_LANDSCAPE_FEED_COLUMNS] = resolved } }
+    }
+
+    fun setLandscapeDynamicColumns(columns: Int) {
+        val resolved = columns.coerceIn(MIN_COLUMNS, MAX_COLUMNS)
+        if (resolved == _landscapeDynamicColumns.value) return
+        _landscapeDynamicColumns.value = resolved
+        syncStore.putInt(KEY_LANDSCAPE_DYNAMIC_COLUMNS.name, resolved)
+        scope.launch { context.biliDataStore.edit { it[KEY_LANDSCAPE_DYNAMIC_COLUMNS] = resolved } }
+    }
+
+    fun setLandscapeSpaceColumns(columns: Int) {
+        val resolved = columns.coerceIn(MIN_COLUMNS, MAX_COLUMNS)
+        if (resolved == _landscapeSpaceColumns.value) return
+        _landscapeSpaceColumns.value = resolved
+        syncStore.putInt(KEY_LANDSCAPE_SPACE_COLUMNS.name, resolved)
+        scope.launch { context.biliDataStore.edit { it[KEY_LANDSCAPE_SPACE_COLUMNS] = resolved } }
+    }
+
+    fun setPinchZoomSensitivity(percent: Int) {
+        val resolved = percent.coerceIn(MIN_PINCH_ZOOM_SENSITIVITY, MAX_PINCH_ZOOM_SENSITIVITY)
+        if (resolved == _pinchZoomSensitivity.value) return
+        _pinchZoomSensitivity.value = resolved
+        syncStore.putInt(KEY_PINCH_ZOOM_SENSITIVITY.name, resolved)
+        scope.launch { context.biliDataStore.edit { it[KEY_PINCH_ZOOM_SENSITIVITY] = resolved } }
+    }
+
+    fun setPinchReflowStyle(style: PinchReflowStyle) {
+        if (style == _pinchReflowStyle.value) return
+        _pinchReflowStyle.value = style
+        syncStore.putInt(KEY_PINCH_REFLOW_STYLE.name, style.code)
+        scope.launch { context.biliDataStore.edit { it[KEY_PINCH_REFLOW_STYLE] = style.code } }
     }
 
     fun setRefreshCount(count: Int) {
@@ -299,6 +456,9 @@ class FeedPreferences(
         const val MIN_COLUMNS = 1
         const val MAX_COLUMNS = 4
         const val DEFAULT_COLUMNS = 2
+        const val MIN_PINCH_ZOOM_SENSITIVITY = 20
+        const val MAX_PINCH_ZOOM_SENSITIVITY = 150
+        const val DEFAULT_PINCH_ZOOM_SENSITIVITY = 65
         const val MIN_TEXT_SCALE = 1f
         const val MAX_TEXT_SCALE = 1.3f
         const val DEFAULT_TEXT_SCALE = 1f
@@ -316,6 +476,11 @@ class FeedPreferences(
         private val KEY_DYNAMIC_COLUMNS = intPreferencesKey("dynamic_columns")
         private val KEY_FOLDABLE_COLUMNS = intPreferencesKey("foldable_feed_columns")
         private val KEY_FOLDABLE_DYNAMIC_COLUMNS = intPreferencesKey("foldable_dynamic_columns")
+        private val KEY_LANDSCAPE_FEED_COLUMNS = intPreferencesKey("landscape_feed_columns")
+        private val KEY_LANDSCAPE_DYNAMIC_COLUMNS = intPreferencesKey("landscape_dynamic_columns")
+        private val KEY_LANDSCAPE_SPACE_COLUMNS = intPreferencesKey("landscape_space_columns")
+        private val KEY_PINCH_ZOOM_SENSITIVITY = intPreferencesKey("pinch_zoom_sensitivity")
+        private val KEY_PINCH_REFLOW_STYLE = intPreferencesKey("pinch_reflow_style")
         private val KEY_REFRESH_COUNT = intPreferencesKey("feed_refresh_count")
         private val KEY_REFRESH_ON_LAUNCH = booleanPreferencesKey("feed_refresh_on_launch")
         private val KEY_HOME_TABS_ORDER = stringPreferencesKey("feed_home_tabs_order")

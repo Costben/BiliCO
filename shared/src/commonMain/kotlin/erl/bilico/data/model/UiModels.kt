@@ -38,6 +38,7 @@ data class FeedVideo(
     val isPromoted: Boolean = false,
     val dislikeReasons: List<FeedDislikeReason> = emptyList(),
     val dislikeFeedbacks: List<FeedDislikeReason> = emptyList(),
+    val aspect: Float = 0f,
 )
 
 data class VideoPart(
@@ -54,6 +55,7 @@ data class VideoEpisode(
     val cid: Long,
     val title: String,
     val durationSec: Long,
+    val aspect: Float = 0f,
 )
 
 data class VideoCollection(
@@ -275,6 +277,7 @@ data class DynamicVideoCard(
     val aid: Long = 0L,
     val playText: String = "",
     val danmakuText: String = "",
+    val aspect: Float = 0f,
 )
 
 /** 开播动态的直播间预览：封面、主播 uid、高能观众数与分区名。 */
@@ -416,6 +419,7 @@ data class HistoryItem(
     val viewAtSec: Long,
     val progressSec: Int = 0,
     val durationSec: Int = 0,
+    val aspect: Float = 0f,
 )
 
 /** 历史记录条目按需补的播放量 / 弹幕数（接口列表本身不带）。 */
@@ -501,6 +505,7 @@ data class SearchVideo(
     val durationText: String,
     val pubdateText: String,
     val aid: Long = 0L,
+    val aspect: Float = 0f,
 )
 
 data class SearchUser(
@@ -618,6 +623,7 @@ data class LibraryVideo(
     val aid: Long = 0,
     val favType: Int = 2,
     val playCount: Long = 0L,
+    val aspect: Float = 0f,
 )
 
 data class FavoriteFolder(

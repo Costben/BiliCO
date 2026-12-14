@@ -16,6 +16,7 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -60,8 +61,12 @@ import erl.bilico.ui.components.EmptyState
 import erl.bilico.ui.components.ErrorState
 import erl.bilico.ui.components.FullPageRefreshTexts
 import erl.bilico.ui.components.LoadingState
+import erl.bilico.ui.components.PinchColumnsContainer
+import erl.bilico.ui.components.pinchReflowItemScale
+import erl.bilico.ui.components.rememberPinchReflowPlacementSpec
 import erl.bilico.ui.components.RefreshDivider
 import erl.bilico.ui.components.navBottomPadding
+import erl.bilico.ui.components.resolveLandscapeEffectiveColumns
 import erl.bilico.ui.expandOrigin
 import erl.bilico.ui.pageContainerColor
 import erl.bilico.ui.rememberExpandOrigin
@@ -115,6 +120,7 @@ internal fun RecommendFeed(
     val coverAspect by container.settings.feed.coverAspect.collectAsStateWithLifecycle()
     val foldableMode by container.settings.foldableMode.collectAsStateWithLifecycle()
     val generalColumns by container.settings.feed.columns.collectAsStateWithLifecycle()
+    val landscapeFeedColumns by container.settings.feed.landscapeFeedColumns.collectAsStateWithLifecycle()
     val textScale by container.settings.feed.textScale.collectAsStateWithLifecycle()
     val foldableColumns by container.settings.feed.foldableColumns.collectAsStateWithLifecycle()
     val preferredColumns = if (foldableMode && screenConfig.maxScreenWidthDp >= WideScreenMinWidthDp) {
@@ -122,11 +128,11 @@ internal fun RecommendFeed(
     } else {
         generalColumns
     }
-    val columns = adaptiveGridColumns(
+    val columns = resolveLandscapeEffectiveColumns(
+        savedLandscapeColumns = landscapeFeedColumns,
         screenConfig = screenConfig,
-        portraitColumns = preferredColumns,
+        portraitFallback = preferredColumns,
         minCardWidthDp = if (preferredColumns <= 1) 420 else 280,
-        maxColumns = 4,
     )
     val safePadding = rememberHorizontalSafePadding()
     val layoutDirection = LocalLayoutDirection.current
@@ -138,10 +144,11 @@ internal fun RecommendFeed(
     val prefetchDistance = maxOf(6, columns * 3)
     val coverPrefetchCount = maxOf(16, columns * 6)
     val swapCoverCount = maxOf(8, columns * 4)
-    val coverWidthPx = remember(screenWidthDp, density, columns, gridSpacing) {
-        val totalGap = 24.dp + gridSpacing * (columns - 1)
-        val maxPx = if (columns <= 1) 1080 else 640
-        val raw = with(density) { ((screenWidthDp.dp - totalGap) / columns.toFloat()).roundToPx() }
+    val coverWidthPx = remember(screenWidthDp, density, screenConfig.isLandscape, if (screenConfig.isLandscape) 2 else columns, gridSpacing) {
+        val refCols = if (screenConfig.isLandscape) 2 else columns
+        val totalGap = 24.dp + gridSpacing * (refCols - 1)
+        val maxPx = if (!screenConfig.isLandscape && refCols <= 1) 1080 else 640
+        val raw = with(density) { ((screenWidthDp.dp - totalGap) / refCols.toFloat()).roundToPx() }
             .coerceIn(1, maxPx)
         quantizeCoverWidthPx(raw)
     }
@@ -240,6 +247,15 @@ internal fun RecommendFeed(
 
     val rowScrollState = remember(listState) { listState.asRowScrollState() }
     val topBar = LocalTopBarBounds.current
+    val placementSpec = rememberPinchReflowPlacementSpec()
+    PinchColumnsContainer(
+        enabled = screenConfig.isLandscape,
+        columns = columns,
+        onColumnsChange = container.settings.feed::setLandscapeFeedColumns,
+        scrollableState = listState,
+        hudTopOffset = topInset + 8.dp,
+        modifier = Modifier.fillMaxSize(),
+    ) {
     BiliFullPagePullToRefresh(
         isRefreshing = state.isRefreshing,
         onRefreshWithBarrier = { minSpin, postBarrier, barrier ->
@@ -288,7 +304,7 @@ internal fun RecommendFeed(
             val inserted = shown.inserted.coerceIn(0, shown.items.size)
             val freshItems = shown.items.take(inserted).filter { blocks.shouldShowFeedVideo(it) }
             val olderItems = shown.items.drop(inserted).filter { blocks.shouldShowFeedVideo(it) }
-            val card: @Composable (FeedVideo) -> Unit = { video ->
+            val card: @Composable (FeedVideo, Modifier) -> Unit = { video, itemModifier ->
                 val origin = rememberExpandOrigin()
                 SideEffect {
                     origin.attachToRow(rowScrollState, video.bvid, topBar)
@@ -298,7 +314,7 @@ internal fun RecommendFeed(
                     aspect = coverAspect,
                     coverWidthPx = coverWidthPx,
                     coverHeightPx = coverHeightPx,
-                    modifier = Modifier.expandOrigin(origin),
+                    modifier = itemModifier.expandOrigin(origin),
                     columns = columns,
                     textScale = textScale,
                     onOpen = {
@@ -307,6 +323,7 @@ internal fun RecommendFeed(
                                 bvid = video.bvid,
                                 promoted = video.isPromoted,
                                 cover = Formatters.sizedImageUrl(video.cover, coverWidthPx, coverHeightPx),
+                                initialAspect = video.aspect,
                             ),
                             origin,
                         )
@@ -314,11 +331,22 @@ internal fun RecommendFeed(
                     onWatchLater = rememberWatchLaterAction(container, video),
                 )
             }
-            items(
+            itemsIndexed(
                 items = freshItems,
-                key = { it.bvid },
-                contentType = { "feed-card" },
-            ) { card(it) }
+                key = { _, video -> video.bvid },
+                contentType = { _, _ -> "feed-card" },
+            ) { index, video ->
+                card(
+                    video,
+                    Modifier
+                        .pinchReflowItemScale(index, itemKey = video.bvid)
+                        .animateItem(
+                            fadeInSpec = null,
+                            fadeOutSpec = null,
+                            placementSpec = placementSpec,
+                        ),
+                )
+            }
             if (inserted in 1 until shown.items.size) {
                 item(key = RefreshDividerKey, span = { GridItemSpan(maxLineSpan) }) {
                     RefreshDivider(
@@ -329,11 +357,22 @@ internal fun RecommendFeed(
                     )
                 }
             }
-            items(
+            itemsIndexed(
                 items = olderItems,
-                key = { it.bvid },
-                contentType = { "feed-card" },
-            ) { card(it) }
+                key = { _, video -> video.bvid },
+                contentType = { _, _ -> "feed-card" },
+            ) { index, video ->
+                card(
+                    video,
+                    Modifier
+                        .pinchReflowItemScale(index, itemKey = video.bvid)
+                        .animateItem(
+                            fadeInSpec = null,
+                            fadeOutSpec = null,
+                            placementSpec = placementSpec,
+                        ),
+                )
+            }
             if (shown.items.isNotEmpty()) {
                 item(key = "footer", span = { GridItemSpan(maxLineSpan) }) {
                     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -351,5 +390,6 @@ internal fun RecommendFeed(
                 }
             }
         }
+    }
     }
 }

@@ -235,6 +235,8 @@ internal class LocalBackupRepository(private val context: PlatformContext) {
             "feed_ranking_section_arrow",
             "feed_ranking_section_rid",
             "feed_single_row_top_bar",
+            "pinch_zoom_sensitivity",
+            "pinch_reflow_style",
             "player_top_bar_fullscreen_order",
             "player_top_bar_portrait_order",
             "player_top_bar_fullscreen_hidden",

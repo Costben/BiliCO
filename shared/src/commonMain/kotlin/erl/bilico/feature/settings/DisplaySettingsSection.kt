@@ -15,8 +15,10 @@ import erl.bilico.data.settings.DetailPartsLayout
 import erl.bilico.data.settings.TripleLikeStyle
 import erl.bilico.data.settings.FeedPreferences
 import erl.bilico.data.settings.LandscapeSplitLayout
+import erl.bilico.data.settings.PinchReflowStyle
 import erl.bilico.data.settings.PredictiveBackBackdropStyle
 import erl.bilico.data.settings.RankingSectionStyle
+import erl.bilico.feature.video.rememberDraftIntSliderState
 import erl.bilico.ui.accentColorSummary
 import io.github.suqi8.coui.kmp.theme.COUITheme
 
@@ -36,6 +38,8 @@ internal fun displaySettingsSections(
     feedColumns: Int,
     feedTextScale: Float,
     dynamicColumns: Int,
+    pinchZoomSensitivity: Int,
+    pinchReflowStyle: PinchReflowStyle,
     feedRefreshCount: Int,
     feedRefreshOnLaunch: Boolean,
     searchHotGrid: Boolean,
@@ -65,6 +69,8 @@ internal fun displaySettingsSections(
     onFeedColumnsChange: (Int) -> Unit,
     onFeedTextScaleChange: (Float) -> Unit,
     onDynamicColumnsChange: (Int) -> Unit,
+    onPinchZoomSensitivityChange: (Int) -> Unit,
+    onPinchReflowStyleChange: (PinchReflowStyle) -> Unit,
     onFeedRefreshCountChange: (Int) -> Unit,
     onFeedRefreshOnLaunchChange: (Boolean) -> Unit,
     onSearchHotGridChange: (Boolean) -> Unit,
@@ -254,6 +260,49 @@ internal fun displaySettingsSections(
                 modifier = Modifier.testTag("settings_dynamic_columns"),
                 cardListPosition = pos,
                 onSelectedIndexChange = { index -> onDynamicColumnsChange(FeedPreferences.MIN_COLUMNS + index) },
+            )
+        },
+        SettingsEntry(
+            id = "pinch_reflow_style",
+            title = "横屏双指缩放动效",
+            summary = pinchReflowStyle.summary,
+            keywords = "横屏 双指 缩放 捏合 列数 动效 动画 弹性 跟手 直线 pinch zoom",
+        ) { pos ->
+            SettingsDropdownRow(
+                items = PINCH_REFLOW_STYLE_OPTIONS,
+                selectedIndex = pinchReflowStyle.code.coerceIn(0, PINCH_REFLOW_STYLE_OPTIONS.lastIndex),
+                title = "横屏双指缩放动效",
+                summary = pinchReflowStyle.summary,
+                modifier = Modifier.testTag("settings_pinch_reflow_style"),
+                cardListPosition = pos,
+                onSelectedIndexChange = { index ->
+                    onPinchReflowStyleChange(PinchReflowStyle.fromCode(index))
+                },
+            )
+        },
+        SettingsEntry(
+            id = "pinch_zoom_sensitivity",
+            title = "横屏双指缩放灵敏度",
+            summary = "控制推荐页、动态页和 UP 主空间双指捏合切换列数的灵敏度",
+            keywords = "横屏 双指 缩放 捏合 列数 灵敏度 pinch zoom",
+        ) { pos ->
+            val sliderState = rememberDraftIntSliderState(
+                pinchZoomSensitivity.coerceIn(
+                    FeedPreferences.MIN_PINCH_ZOOM_SENSITIVITY,
+                    FeedPreferences.MAX_PINCH_ZOOM_SENSITIVITY,
+                ),
+            )
+            SettingsSliderRow(
+                value = sliderState.draftValue,
+                onValueChange = { sliderState.draftValue = it },
+                onValueChangeFinished = { sliderState.commit(onPinchZoomSensitivityChange) },
+                title = "横屏双指缩放灵敏度",
+                summary = "控制推荐页、动态页和 UP 主空间双指捏合切换列数的灵敏度（越小越稳，越大越快）",
+                valueText = "${sliderState.roundedInt}%",
+                valueRange = FeedPreferences.MIN_PINCH_ZOOM_SENSITIVITY.toFloat()..
+                    FeedPreferences.MAX_PINCH_ZOOM_SENSITIVITY.toFloat(),
+                modifier = Modifier.testTag("settings_pinch_zoom_sensitivity"),
+                cardListPosition = pos,
             )
         },
         SettingsEntry(
@@ -638,6 +687,7 @@ private val PREDICTIVE_BACK_BACKDROP_OPTIONS = PredictiveBackBackdropStyle.entri
 private val RANKING_SECTION_STYLE_OPTIONS = RankingSectionStyle.entries.map { it.label }
 private val DETAIL_PARTS_LAYOUT_OPTIONS = DetailPartsLayout.entries.map { it.label }
 private val TRIPLE_LIKE_STYLE_OPTIONS = TripleLikeStyle.entries.map { it.label }
+private val PINCH_REFLOW_STYLE_OPTIONS = PinchReflowStyle.entries.map { it.label }
 private val COVER_ASPECT_OPTIONS = CoverAspect.entries.map { it.label }
 private val FEED_COLUMN_OPTIONS = (FeedPreferences.MIN_COLUMNS..FeedPreferences.MAX_COLUMNS).map { "${it} 列" }
 private val FEED_REFRESH_COUNT_LABELS = FeedPreferences.REFRESH_COUNT_OPTIONS.map { "${it} 个" }

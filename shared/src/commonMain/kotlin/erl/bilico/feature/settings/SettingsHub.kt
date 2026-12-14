@@ -102,6 +102,8 @@ internal fun rememberSettingsHub(
     val feedColumns by container.settings.feed.columns.collectAsStateWithLifecycle()
     val feedTextScale by container.settings.feed.textScale.collectAsStateWithLifecycle()
     val dynamicColumns by container.settings.feed.dynamicColumns.collectAsStateWithLifecycle()
+    val pinchZoomSensitivity by container.settings.feed.pinchZoomSensitivity.collectAsStateWithLifecycle()
+    val pinchReflowStyle by container.settings.feed.pinchReflowStyle.collectAsStateWithLifecycle()
     val feedRefreshCount by container.settings.feed.refreshCount.collectAsStateWithLifecycle()
     val feedRefreshOnLaunch by container.settings.feed.refreshOnLaunch.collectAsStateWithLifecycle()
     val searchHotGrid by container.settings.searchHotGrid.collectAsStateWithLifecycle()
@@ -172,6 +174,8 @@ internal fun rememberSettingsHub(
                 feedColumns = feedColumns,
                 feedTextScale = feedTextScale,
                 dynamicColumns = dynamicColumns,
+                pinchZoomSensitivity = pinchZoomSensitivity,
+                pinchReflowStyle = pinchReflowStyle,
                 feedRefreshCount = feedRefreshCount,
                 feedRefreshOnLaunch = feedRefreshOnLaunch,
                 searchHotGrid = searchHotGrid,
@@ -201,6 +205,8 @@ internal fun rememberSettingsHub(
                 onFeedColumnsChange = container.settings.feed::setColumns,
                 onFeedTextScaleChange = container.settings.feed::setTextScale,
                 onDynamicColumnsChange = container.settings.feed::setDynamicColumns,
+                onPinchZoomSensitivityChange = container.settings.feed::setPinchZoomSensitivity,
+                onPinchReflowStyleChange = container.settings.feed::setPinchReflowStyle,
                 onFeedRefreshCountChange = container.settings.feed::setRefreshCount,
                 onFeedRefreshOnLaunchChange = container.settings.feed::setRefreshOnLaunch,
                 onSearchHotGridChange = container.settings::setSearchHotGrid,

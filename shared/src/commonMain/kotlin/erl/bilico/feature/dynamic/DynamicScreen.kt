@@ -22,6 +22,7 @@ import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
 import androidx.compose.foundation.lazy.staggeredgrid.items
+import androidx.compose.foundation.lazy.staggeredgrid.itemsIndexed
 import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
@@ -75,9 +76,13 @@ import erl.bilico.ui.components.EmptyState
 import erl.bilico.ui.components.ErrorState
 import erl.bilico.ui.components.FullPageRefreshTexts
 import erl.bilico.ui.components.LoadingState
+import erl.bilico.ui.components.PinchColumnsContainer
+import erl.bilico.ui.components.pinchReflowItemScale
+import erl.bilico.ui.components.rememberPinchReflowPlacementSpec
 import erl.bilico.ui.components.RefreshDivider
 import erl.bilico.ui.components.SkeletonRevealContainer
 import erl.bilico.ui.components.navBottomPadding
+import erl.bilico.ui.components.resolveLandscapeEffectiveColumns
 import erl.bilico.ui.pageContainerColor
 import erl.bilico.ui.topBarScrollPx
 import io.github.suqi8.coui.kmp.basic.Card
@@ -132,17 +137,18 @@ fun DynamicScreen(
     val screenConfig = LocalScreenConfig.current
     val foldableMode by container.settings.foldableMode.collectAsStateWithLifecycle()
     val generalColumns by container.settings.feed.dynamicColumns.collectAsStateWithLifecycle()
+    val landscapeDynamicColumns by container.settings.feed.landscapeDynamicColumns.collectAsStateWithLifecycle()
     val foldableColumns by container.settings.feed.foldableDynamicColumns.collectAsStateWithLifecycle()
     val preferredColumns = if (foldableMode && screenConfig.maxScreenWidthDp >= WideScreenMinWidthDp) {
         foldableColumns
     } else {
         generalColumns
     }
-    val columns = adaptiveGridColumns(
+    val columns = resolveLandscapeEffectiveColumns(
+        savedLandscapeColumns = landscapeDynamicColumns,
         screenConfig = screenConfig,
-        portraitColumns = preferredColumns,
+        portraitFallback = preferredColumns,
         minCardWidthDp = if (preferredColumns <= 1) 420 else 320,
-        maxColumns = 4,
     )
     var viewer by remember { mutableStateOf<Pair<List<DynamicImage>, Int>?>(null) }
     val onWatchLater = rememberDynamicWatchLater(container)
@@ -175,7 +181,20 @@ fun DynamicScreen(
         return
     }
 
-    Box(Modifier.fillMaxSize()) {
+    val activeFilter = DynamicFilters.getOrNull(pagerState.currentPage)?.first
+    val activeScrollState = when (activeFilter) {
+        DynamicFilter.ALL -> scrollStates.all
+        DynamicFilter.VIDEO -> scrollStates.video
+        else -> null
+    }
+    PinchColumnsContainer(
+        enabled = screenConfig.isLandscape && activeFilter != DynamicFilter.LIVE,
+        columns = columns,
+        onColumnsChange = container.settings.feed::setLandscapeDynamicColumns,
+        scrollableState = activeScrollState,
+        hudTopOffset = topInset + feedSegmentRowHeight() + 8.dp,
+        modifier = Modifier.fillMaxSize(),
+    ) {
         HorizontalPager(
             state = pagerState,
             modifier = Modifier.fillMaxSize(),
@@ -212,6 +231,7 @@ fun DynamicScreen(
                         viewModel = viewModel,
                         listState = tabListState,
                         columns = columns,
+                        isLandscape = screenConfig.isLandscape,
                         topInset = topInset,
                         active = pagerState.settledPage == page,
                         onCollapse = onCollapse,
@@ -227,7 +247,7 @@ fun DynamicScreen(
                             when {
                                 articleId > 0L -> nav.push(Route.Article(articleId, headerTitle))
                                 dynId.isNotBlank() -> nav.push(Route.Opus(dynId, headerTitle), origin)
-                                video != null -> nav.push(Route.Video(video.bvid), origin)
+                                video != null -> nav.push(Route.Video(video.bvid, initialAspect = video.aspect), origin)
                             }
                         },
                         onWatchLater = onWatchLater,
@@ -255,6 +275,7 @@ fun DynamicScreen(
                                         commentRootId = reply.rpid,
                                         commentMatchAuthor = reply.authorName,
                                         commentMatchText = reply.contentText,
+                                        initialAspect = video.aspect,
                                     ),
                                     origin,
                                 )
@@ -318,6 +339,7 @@ private fun DynamicContent(
     viewModel: DynamicViewModel,
     listState: LazyStaggeredGridState,
     columns: Int,
+    isLandscape: Boolean,
     topInset: Dp,
     active: Boolean,
     onCollapse: (Float) -> Unit,
@@ -469,6 +491,7 @@ private fun DynamicContent(
                     )
                 },
             ) {
+                val placementSpec = rememberPinchReflowPlacementSpec()
                 LazyVerticalStaggeredGrid(
                     columns = StaggeredGridCells.Fixed(columns),
                     state = listState,
@@ -499,7 +522,7 @@ private fun DynamicContent(
                     val inserted = shown.inserted.coerceIn(0, shown.items.size)
                     val freshItems = shown.items.take(inserted).filter { blocks.shouldShowDynamic(it) }
                     val olderItems = shown.items.drop(inserted).filter { blocks.shouldShowDynamic(it) }
-                    val card: @Composable (DynamicItemUi) -> Unit = { item ->
+                    val card: @Composable (DynamicItemUi, Modifier) -> Unit = { item, itemModifier ->
                         androidx.compose.runtime.CompositionLocalProvider(
                             LocalImageOriginRowKey provides item.id,
                         ) {
@@ -517,15 +540,27 @@ private fun DynamicContent(
                                 onOpenHotReply = onOpenHotReply,
                                 rowScrollState = rowScrollState,
                                 rowKey = item.id,
+                                modifier = itemModifier,
                             )
                         }
                     }
 
-                    items(
+                    itemsIndexed(
                         items = freshItems,
-                        key = { it.id },
-                        contentType = { "dynamic-card" },
-                    ) { card(it) }
+                        key = { _, item -> item.id },
+                        contentType = { _, _ -> "dynamic-card" },
+                    ) { index, item ->
+                        card(
+                            item,
+                            Modifier
+                                .pinchReflowItemScale(index, itemKey = item.id)
+                                .animateItem(
+                                    fadeInSpec = null,
+                                    fadeOutSpec = null,
+                                    placementSpec = placementSpec,
+                                ),
+                        )
+                    }
 
                     if (inserted in 1 until shown.items.size) {
                         item(key = RefreshDividerKey, span = StaggeredGridItemSpan.FullLine) {
@@ -538,11 +573,22 @@ private fun DynamicContent(
                         }
                     }
 
-                    items(
+                    itemsIndexed(
                         items = olderItems,
-                        key = { it.id },
-                        contentType = { "dynamic-card" },
-                    ) { card(it) }
+                        key = { _, item -> item.id },
+                        contentType = { _, _ -> "dynamic-card" },
+                    ) { index, item ->
+                        card(
+                            item,
+                            Modifier
+                                .pinchReflowItemScale(index, itemKey = item.id)
+                                .animateItem(
+                                    fadeInSpec = null,
+                                    fadeOutSpec = null,
+                                    placementSpec = placementSpec,
+                                ),
+                        )
+                    }
 
                     if (shown.items.isNotEmpty()) {
                         item(key = "footer", span = StaggeredGridItemSpan.FullLine) {

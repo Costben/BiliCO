@@ -8,8 +8,10 @@ import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.ScrollableState
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -28,6 +30,8 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
 import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
@@ -46,13 +50,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
-import androidx.compose.ui.input.nestedscroll.NestedScrollSource
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.onSizeChanged
 import erl.bilico.platform.LocalPlatformContext
+import erl.bilico.platform.LocalScreenConfig
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -70,13 +71,18 @@ import erl.bilico.ui.components.BackIconButton
 import erl.bilico.ui.components.CouiMenuItem
 import erl.bilico.ui.components.CouiPopupMenu
 import erl.bilico.ui.components.ErrorState
+import erl.bilico.ui.components.MenuGridColumnsIcon
+import erl.bilico.ui.components.PinchColumnsContainer
 import erl.bilico.ui.components.SearchClearButton
 import erl.bilico.ui.components.SkeletonRevealContainer
 import erl.bilico.ui.components.UserMoreMenu
+import erl.bilico.ui.components.buildColumnSelectionMenuItems
+import erl.bilico.ui.components.menuIcon
+import erl.bilico.ui.components.resolveLandscapeEffectiveColumns
 import erl.bilico.ui.layerBackdropIf
 import erl.bilico.ui.pageContainerColor
 import erl.bilico.ui.pinnedHeight
-import erl.bilico.ui.topBarScrollPx
+import erl.bilico.ui.rememberBarDensity
 import io.github.suqi8.coui.kmp.basic.AppBarBlurOverlayDefaults
 import io.github.suqi8.coui.kmp.basic.HighlightedIconButton
 import io.github.suqi8.coui.kmp.basic.Icon
@@ -96,9 +102,9 @@ import io.github.suqi8.coui.kmp.blur.LocalBackdrop
 import io.github.suqi8.coui.kmp.blur.rememberLayerBackdrop
 import io.github.suqi8.coui.kmp.blur.rememberLayeredBackdrop
 import io.github.suqi8.coui.kmp.icon.COUIIcons
+import io.github.suqi8.coui.kmp.icon.extended.More
 import io.github.suqi8.coui.kmp.icon.extended.Sort
 import io.github.suqi8.coui.kmp.theme.COUITheme
-import io.github.suqi8.coui.kmp.utils.rememberGalleryDensity
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -120,82 +126,102 @@ fun SpaceScreen(
     }
     val state by viewModel.state.collectAsStateWithLifecycle()
     val account by container.session.account.collectAsStateWithLifecycle()
+    val screenConfig = LocalScreenConfig.current
+    val isLandscape = screenConfig.isLandscape
     val preferredOpusColumns by container.settings.feed.columns.collectAsStateWithLifecycle()
-    val opusColumns = erl.bilico.platform.adaptiveGridColumns(
-        screenConfig = erl.bilico.platform.LocalScreenConfig.current,
-        portraitColumns = preferredOpusColumns,
-        minCardWidthDp = if (preferredOpusColumns <= 1) 420 else 280,
-        maxColumns = 4,
+    val landscapeSpaceColumns by container.settings.feed.landscapeSpaceColumns.collectAsStateWithLifecycle()
+    val spaceColumns = resolveLandscapeEffectiveColumns(
+        savedLandscapeColumns = landscapeSpaceColumns,
+        screenConfig = screenConfig,
+        portraitFallback = 2,
+        minCardWidthDp = 280,
     )
+    val opusColumns = if (isLandscape) spaceColumns else preferredOpusColumns
     val currentMid = account?.mid ?: container.session.mid()
     val context = LocalPlatformContext.current
+    val barDensity = rememberBarDensity()
     val density = LocalDensity.current
-    val galleryDensity = rememberGalleryDensity()
     val scope = rememberCoroutineScope()
     var sortMenuVisible by remember { mutableStateOf(false) }
+    var columnsMenuVisible by remember { mutableStateOf(false) }
 
     val pageColor = pageContainerColor()
     val backdrop = rememberLayerBackdrop()
     val firstRowHeight = TwoRowTopAppBarDefaults.FirstRowHeight
     val topBarHeight = pinnedHeight(firstRowHeight)
     val statusBarPx = WindowInsets.statusBars.getTop(density).toFloat()
-    val tabDockedTopPx = statusBarPx + with(galleryDensity) {
+    val tabDockedTopPx = statusBarPx + with(barDensity) {
         (firstRowHeight + TwoRowTopAppBarDefaults.SecondRowGap).toPx()
     }
-    val tabDockedBottomPx = tabDockedTopPx + with(galleryDensity) {
+    val tabDockedBottomPx = tabDockedTopPx + with(barDensity) {
         (TabRowDefaults.TabRowWithContourHeight + TwoRowTopAppBarDefaults.SecondRowBottom).toPx()
     }
-    val gridSpacing = spaceOpusGridSpacing(opusColumns)
-    val opusColWidthPx = rememberOpusColWidthPx(opusColumns, gridSpacing)
+    val gridSpacing = spaceOpusGridSpacing(if (isLandscape) spaceColumns else opusColumns)
+    // 横屏下固定按 2 列基准量化封面宽度，缩放切 1~4 列时图片 URL 不变，彻底消除换列重下闪烁。
+    val videoColWidthPx = rememberOpusColWidthPx(if (isLandscape) 2 else 1, gridSpacing)
+    val opusColWidthPx = rememberOpusColWidthPx(if (isLandscape) 2 else opusColumns, spaceOpusGridSpacing(if (isLandscape) 2 else opusColumns))
 
     val visibleTabs = state.visibleTabs
     val selectedIndex = visibleTabs.indexOf(state.selectedTab).coerceAtLeast(0)
     val pagerState = rememberPagerState(initialPage = selectedIndex) { visibleTabs.size }
 
     val videosListState = rememberLazyListState()
+    val videosGridState = rememberLazyGridState()
     val collectionsListState = rememberLazyListState()
+    val collectionsGridState = rememberLazyGridState()
     val dynamicsListState = rememberLazyListState()
+    val dynamicsGridState = rememberLazyStaggeredGridState()
     val opusGridState = rememberLazyStaggeredGridState()
     val likesListState = rememberLazyListState()
+    val likesGridState = rememberLazyGridState()
 
     val headerTopPad = topBarHeight + SpaceHeaderTopGap
     val headerTopPadPx = with(density) { headerTopPad.toPx() }
     val tabBandTopPx = with(density) { SpaceTabBandTop.toPx() }
-    val rampPx = with(galleryDensity) { TwoRowTopAppBarDefaults.ScrollAlphaRampDistance.toPx() }
+    val rampPx = with(barDensity) { TwoRowTopAppBarDefaults.ScrollAlphaRampDistance.toPx() }
 
     var profileContentHeightPx by remember { mutableIntStateOf(0) }
     var headerCollapsePx by remember { mutableFloatStateOf(0f) }
     var headerTailOffsetPx by remember { mutableFloatStateOf(0f) }
+    var manualCollapsePx by remember { mutableFloatStateOf(0f) }
     val baseHeaderHeightPx = if (profileContentHeightPx > 0) headerTopPadPx + profileContentHeightPx else 0f
     val dockCollapsePx = (baseHeaderHeightPx + tabBandTopPx - tabDockedTopPx).coerceAtLeast(0f)
     val tailCollapsePx = (baseHeaderHeightPx - dockCollapsePx).coerceAtLeast(0f)
     val listContentTop = with(density) { tabDockedBottomPx.toDp() } + 4.dp
+    val headerSpacerDp = with(density) { dockCollapsePx.toDp() }
 
-    fun scrollPxForTab(tab: SpaceTab?): Float = when (tab) {
-        SpaceTab.VIDEOS -> videosListState.topBarScrollPx()
-        SpaceTab.SEASONS -> collectionsListState.topBarScrollPx()
-        SpaceTab.DYNAMICS -> dynamicsListState.topBarScrollPx()
-        SpaceTab.OPUS -> opusGridState.topBarScrollPx()
-        SpaceTab.LIKES -> likesListState.topBarScrollPx()
-        null -> 0f
+    fun activeScrollableState(tab: SpaceTab?): ScrollableState? = when (tab) {
+        SpaceTab.VIDEOS -> if (isLandscape) videosGridState else videosListState
+        SpaceTab.SEASONS -> if (isLandscape && spaceColumns > 1) collectionsGridState else collectionsListState
+        SpaceTab.DYNAMICS -> if (isLandscape && spaceColumns > 1) dynamicsGridState else dynamicsListState
+        SpaceTab.OPUS -> opusGridState
+        SpaceTab.LIKES -> if (isLandscape) likesGridState else likesListState
+        null -> null
     }
 
-    fun isTabScrolling(tab: SpaceTab?): Boolean = when (tab) {
-        SpaceTab.VIDEOS -> videosListState.isScrollInProgress
-        SpaceTab.SEASONS -> collectionsListState.isScrollInProgress
-        SpaceTab.DYNAMICS -> dynamicsListState.isScrollInProgress
-        SpaceTab.OPUS -> opusGridState.isScrollInProgress
-        SpaceTab.LIKES -> likesListState.isScrollInProgress
-        null -> false
+    fun canActiveScroll(tab: SpaceTab?): Boolean = when (val s = activeScrollableState(tab)) {
+        is LazyListState -> s.canScrollForward || s.canScrollBackward
+        is LazyGridState -> s.canScrollForward || s.canScrollBackward
+        is LazyStaggeredGridState -> s.canScrollForward || s.canScrollBackward
+        else -> false
+    }
+
+    fun totalScrollPxForTab(tab: SpaceTab?): Float = when (val s = activeScrollableState(tab)) {
+        is LazyListState -> s.spaceHeaderScrollPx(dockCollapsePx)
+        is LazyGridState -> s.spaceHeaderScrollPx(dockCollapsePx)
+        is LazyStaggeredGridState -> s.spaceHeaderScrollPx(dockCollapsePx)
+        else -> 0f
     }
 
     val barBlurEnabled = BlurEffectsEnabled
     val activeTab = visibleTabs.getOrNull(pagerState.currentPage)
     val scrollAlpha: () -> Float = {
         if (barBlurEnabled) {
-            val listScroll = scrollPxForTab(activeTab)
-            val scrolled = maxOf(headerCollapsePx + headerTailOffsetPx, headerCollapsePx + listScroll)
-            AppBarBlurOverlayDefaults.scrollAlpha(scrolled, density)
+            val scrolled = maxOf(
+                headerCollapsePx + headerTailOffsetPx,
+                totalScrollPxForTab(activeTab),
+            )
+            AppBarBlurOverlayDefaults.scrollAlpha(scrolled, barDensity)
         } else {
             1f
         }
@@ -220,75 +246,60 @@ fun SpaceScreen(
     LaunchedEffect(dockCollapsePx, tailCollapsePx) {
         if (headerCollapsePx > dockCollapsePx) headerCollapsePx = dockCollapsePx
         if (headerTailOffsetPx > tailCollapsePx) headerTailOffsetPx = tailCollapsePx
+        if (manualCollapsePx > dockCollapsePx) manualCollapsePx = dockCollapsePx
     }
 
-    // 吸顶之后继续上滑：把资料卡剩余一截彻底推出屏幕顶部（bottom <= 0）。
-    LaunchedEffect(activeTab, dockCollapsePx, tailCollapsePx) {
-        var prevScrollPx: Float? = null
-        snapshotFlow { scrollPxForTab(activeTab) }.collect { scrollPx ->
-            val prev = prevScrollPx
-            prevScrollPx = scrollPx
-            if (prev == null || scrollPx == prev) return@collect
-            if (headerCollapsePx < dockCollapsePx - 1f || tailCollapsePx <= 0f) return@collect
-            if (scrollPx > prev) {
-                headerTailOffsetPx = maxOf(headerTailOffsetPx, scrollPx).coerceIn(0f, tailCollapsePx)
-            } else if (isTabScrolling(activeTab)) {
-                headerTailOffsetPx = minOf(headerTailOffsetPx, scrollPx).coerceIn(0f, tailCollapsePx)
+    // 切标签时如果之前处于吸顶态且目标列表还在顶部，把 spacer 先对齐到当前吸顶位置。
+    LaunchedEffect(activeTab, isLandscape, spaceColumns, dockCollapsePx) {
+        val targetCollapse = headerCollapsePx.roundToInt()
+        if (targetCollapse > 0 && canActiveScroll(activeTab)) {
+            when (val s = activeScrollableState(activeTab)) {
+                is LazyListState -> if (s.firstVisibleItemIndex == 0 && s.firstVisibleItemScrollOffset == 0 && s.layoutInfo.totalItemsCount > 0) {
+                    s.scrollToItem(0, targetCollapse)
+                }
+                is LazyGridState -> if (s.firstVisibleItemIndex == 0 && s.firstVisibleItemScrollOffset == 0 && s.layoutInfo.totalItemsCount > 0) {
+                    s.scrollToItem(0, targetCollapse)
+                }
+                is LazyStaggeredGridState -> if (s.firstVisibleItemIndex == 0 && s.firstVisibleItemScrollOffset == 0 && s.layoutInfo.totalItemsCount > 0) {
+                    s.scrollToItem(0, targetCollapse)
+                }
             }
         }
     }
 
-    val nestedScrollConnection = remember(dockCollapsePx) {
-        object : NestedScrollConnection {
-            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                if (available.y >= 0f) return Offset.Zero
-                val (next, consumed) = TwoStageHeaderCollapseMath.collapseDelta(
-                    currentCollapsePx = headerCollapsePx,
-                    maxCollapsePx = dockCollapsePx,
-                    deltaY = available.y,
-                )
-                headerCollapsePx = next
-                return Offset(0f, consumed)
-            }
-
-            override fun onPostScroll(
-                consumed: Offset,
-                available: Offset,
-                source: NestedScrollSource,
-            ): Offset {
-                if (available.y <= 0f) return Offset.Zero
-                val (nextCollapse, nextTail, consumedY) = TwoStageHeaderCollapseMath.expandTwoStage(
-                    currentCollapsePx = headerCollapsePx,
-                    currentTailOffsetPx = headerTailOffsetPx,
-                    deltaY = available.y,
-                )
-                headerCollapsePx = nextCollapse
-                headerTailOffsetPx = nextTail
-                return Offset(0f, consumedY)
+    // 直接跟踪列表内置顶部 spacer 的滚动进度，不再反向 offset HorizontalPager，彻底避免跟手卡顿与甩动丢速。
+    LaunchedEffect(activeTab, isLandscape, spaceColumns, dockCollapsePx, tailCollapsePx) {
+        snapshotFlow {
+            val scrollable = canActiveScroll(activeTab)
+            val total = totalScrollPxForTab(activeTab)
+            scrollable to total
+        }.collect { (scrollable, totalScroll) ->
+            if (scrollable || totalScroll > 0f) {
+                headerCollapsePx = totalScroll.coerceIn(0f, dockCollapsePx)
+                headerTailOffsetPx = (totalScroll - dockCollapsePx).coerceIn(0f, tailCollapsePx)
+                manualCollapsePx = headerCollapsePx
+            } else {
+                headerCollapsePx = manualCollapsePx.coerceIn(0f, dockCollapsePx)
+                headerTailOffsetPx = 0f
             }
         }
     }
 
-    // 列表本身滑不动时（内容不足一屏），拖动资料卡也能把它收起来。
+    // 在资料卡区域直接拖拽，或当前页内容不足一屏时拖动空白处，联动滚动或收起资料卡。
     val onHeaderDrag: (Float) -> Unit = { deltaY ->
-        when {
-            deltaY < 0f -> {
-                val (next, _) = TwoStageHeaderCollapseMath.collapseDelta(
-                    currentCollapsePx = headerCollapsePx,
-                    maxCollapsePx = dockCollapsePx,
-                    deltaY = deltaY,
-                )
-                headerCollapsePx = next
-            }
-            deltaY > 0f -> {
-                val (nextCollapse, nextTail, _) = TwoStageHeaderCollapseMath.expandTwoStage(
-                    currentCollapsePx = headerCollapsePx,
-                    currentTailOffsetPx = headerTailOffsetPx,
-                    deltaY = deltaY,
-                )
-                headerCollapsePx = nextCollapse
-                headerTailOffsetPx = nextTail
-            }
+        val scrollable = canActiveScroll(activeTab)
+        val activeState = activeScrollableState(activeTab)
+        if (scrollable && activeState != null) {
+            scope.launch { activeState.scrollBy(-deltaY) }
+        } else {
+            val (next, _) = TwoStageHeaderCollapseMath.collapseDelta(
+                currentCollapsePx = manualCollapsePx,
+                maxCollapsePx = dockCollapsePx,
+                deltaY = deltaY,
+            )
+            manualCollapsePx = next
+            headerCollapsePx = next
+            headerTailOffsetPx = 0f
         }
     }
 
@@ -309,6 +320,7 @@ fun SpaceScreen(
     }
     LaunchedEffect(state.sortOrder) {
         if (videosListState.firstVisibleItemIndex > 0) videosListState.scrollToItem(0)
+        if (videosGridState.firstVisibleItemIndex > 0) videosGridState.scrollToItem(0)
     }
 
     // 在 offset 阶段读取折叠量，避免拖动过程中每帧重组整页。
@@ -325,37 +337,51 @@ fun SpaceScreen(
                 .background(pageColor),
         ) {
             CompositionLocalProvider(LocalBackdrop provides if (BlurEffectsEnabled) backdrop else null) {
-                HorizontalPager(
-                    state = pagerState,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .offset { IntOffset(0, (dockCollapsePx - headerCollapsePx).roundToInt()) }
-                        .nestedScroll(nestedScrollConnection),
-                    beyondViewportPageCount = 1,
-                    key = { visibleTabs[it].name },
-                ) { page ->
-                    val tab = visibleTabs.getOrNull(page) ?: return@HorizontalPager
-                    SpaceTabPage(
-                        tab = tab,
-                        active = pagerState.settledPage == page,
-                        mid = mid,
-                        currentMid = currentMid,
-                        state = state,
-                        profile = state.profile,
-                        opusColumns = opusColumns,
-                        gridSpacing = gridSpacing,
-                        opusColWidthPx = opusColWidthPx,
-                        contentTop = listContentTop,
-                        videosListState = videosListState,
-                        collectionsListState = collectionsListState,
-                        dynamicsListState = dynamicsListState,
-                        opusGridState = opusGridState,
-                        likesListState = likesListState,
-                        onHeaderDrag = onHeaderDrag,
-                        viewModel = viewModel,
-                        nav = nav,
-                        container = container,
-                    )
+                PinchColumnsContainer(
+                    enabled = isLandscape,
+                    columns = spaceColumns,
+                    onColumnsChange = container.settings.feed::setLandscapeSpaceColumns,
+                    scrollableState = activeScrollableState(activeTab),
+                    hudTopOffset = listContentTop + 8.dp,
+                    modifier = Modifier.fillMaxSize(),
+                ) {
+                    HorizontalPager(
+                        state = pagerState,
+                        modifier = Modifier.fillMaxSize(),
+                        beyondViewportPageCount = 1,
+                        key = { visibleTabs[it].name },
+                    ) { page ->
+                        val tab = visibleTabs.getOrNull(page) ?: return@HorizontalPager
+                        SpaceTabPage(
+                            tab = tab,
+                            active = pagerState.settledPage == page,
+                            mid = mid,
+                            currentMid = currentMid,
+                            state = state,
+                            profile = state.profile,
+                            isLandscape = isLandscape,
+                            spaceColumns = spaceColumns,
+                            opusColumns = opusColumns,
+                            gridSpacing = gridSpacing,
+                            videoColWidthPx = videoColWidthPx,
+                            opusColWidthPx = opusColWidthPx,
+                            contentTop = listContentTop,
+                            headerSpacerDp = headerSpacerDp,
+                            videosListState = videosListState,
+                            videosGridState = videosGridState,
+                            collectionsListState = collectionsListState,
+                            collectionsGridState = collectionsGridState,
+                            dynamicsListState = dynamicsListState,
+                            dynamicsGridState = dynamicsGridState,
+                            opusGridState = opusGridState,
+                            likesListState = likesListState,
+                            likesGridState = likesGridState,
+                            onHeaderDrag = onHeaderDrag,
+                            viewModel = viewModel,
+                            nav = nav,
+                            container = container,
+                        )
+                    }
                 }
 
                 // 资料卡整块随折叠位移，吸顶后继续上滑即彻底离开屏幕顶部，不再靠 alpha 淡出。
@@ -530,8 +556,48 @@ fun SpaceScreen(
                                     )
                                 }
                                 val profile = state.profile
+                                val columnExtraItems = if (isLandscape) {
+                                    listOf(
+                                        CouiMenuItem(
+                                            label = "横屏列数",
+                                            icon = menuIcon(MenuGridColumnsIcon),
+                                            summary = "${spaceColumns} 列",
+                                            group = 0,
+                                            children = buildColumnSelectionMenuItems(
+                                                currentColumns = spaceColumns,
+                                                onSelect = container.settings.feed::setLandscapeSpaceColumns,
+                                            ),
+                                        ),
+                                    )
+                                } else {
+                                    emptyList()
+                                }
                                 if (profile != null && profile.mid > 0L && profile.mid != currentMid) {
-                                    UserMoreMenu(mid = profile.mid, name = profile.name, face = profile.face, highlighted = true)
+                                    UserMoreMenu(
+                                        mid = profile.mid,
+                                        name = profile.name,
+                                        face = profile.face,
+                                        highlighted = true,
+                                        extraTopItems = columnExtraItems,
+                                    )
+                                } else if (isLandscape) {
+                                    Box {
+                                        HighlightedIconButton(
+                                            onClick = { columnsMenuVisible = true },
+                                            modifier = Modifier.couiTopAppBarActionItem().testTag("space_columns"),
+                                        ) {
+                                            Icon(COUIIcons.More, "列数设置", Modifier.size(24.dp))
+                                        }
+                                        CouiPopupMenu(
+                                            show = columnsMenuVisible,
+                                            onDismiss = { columnsMenuVisible = false },
+                                            alignment = PopupPositionProvider.Align.End,
+                                            items = buildColumnSelectionMenuItems(
+                                                currentColumns = spaceColumns,
+                                                onSelect = container.settings.feed::setLandscapeSpaceColumns,
+                                            ),
+                                        )
+                                    }
                                 }
                             },
                         )
@@ -540,4 +606,25 @@ fun SpaceScreen(
             }
         }
     }
+}
+
+private fun LazyListState.spaceHeaderScrollPx(dockCollapsePx: Float): Float = when {
+    layoutInfo.totalItemsCount == 0 -> 0f
+    firstVisibleItemIndex == 0 -> firstVisibleItemScrollOffset.toFloat().coerceAtLeast(0f)
+    firstVisibleItemIndex == 1 -> dockCollapsePx + firstVisibleItemScrollOffset.toFloat().coerceAtLeast(0f)
+    else -> Float.MAX_VALUE
+}
+
+private fun LazyGridState.spaceHeaderScrollPx(dockCollapsePx: Float): Float = when {
+    layoutInfo.totalItemsCount == 0 -> 0f
+    firstVisibleItemIndex == 0 -> firstVisibleItemScrollOffset.toFloat().coerceAtLeast(0f)
+    firstVisibleItemIndex == 1 -> dockCollapsePx + firstVisibleItemScrollOffset.toFloat().coerceAtLeast(0f)
+    else -> Float.MAX_VALUE
+}
+
+private fun LazyStaggeredGridState.spaceHeaderScrollPx(dockCollapsePx: Float): Float = when {
+    layoutInfo.totalItemsCount == 0 -> 0f
+    firstVisibleItemIndex == 0 -> firstVisibleItemScrollOffset.toFloat().coerceAtLeast(0f)
+    firstVisibleItemIndex == 1 -> dockCollapsePx + firstVisibleItemScrollOffset.toFloat().coerceAtLeast(0f)
+    else -> Float.MAX_VALUE
 }
