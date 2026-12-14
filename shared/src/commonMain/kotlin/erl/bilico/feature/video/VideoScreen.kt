@@ -390,6 +390,19 @@ fun VideoScreen(
                         )
                     }
                 }
+                is AutoNextTarget.Queue -> {
+                    val queueIndex = nav.playQueue.items.indexOfFirst { it.video.bvid == target.queued.video.bvid }
+                    val next = if (queueIndex >= 0) nav.playQueue.jumpTo(queueIndex) else nav.playQueue.next()
+                    val resolved = next ?: target.queued
+                    nav.replaceTop(
+                        Route.Video(
+                            bvid = resolved.video.bvid,
+                            startSec = resolved.startSec,
+                            cover = resolved.video.cover,
+                            initialAspect = VideoAspectCache.resolve(resolved.video.bvid, resolved.video.aspect),
+                        ),
+                    )
+                }
             }
         },
     )

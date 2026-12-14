@@ -29,8 +29,13 @@ class PlayQueue {
     var playingBvid: String? = null
         private set
 
-    /** 从第一条开始播，返回要打开的那条。 */
-    fun start(list: List<QueuedVideo>): QueuedVideo? {
+    /** 每次新建或清空队列自增，避免跨页异步追加误写入新一轮播放队列。 */
+    var currentGeneration: Int = 0
+        private set
+
+    /** 从指定位置开始播，返回要打开的那条。 */
+    fun start(list: List<QueuedVideo>, startIndex: Int = 0): QueuedVideo? {
+        currentGeneration++
         _items.clear()
         _items.addAll(list)
         if (_items.isEmpty()) {
@@ -38,14 +43,37 @@ class PlayQueue {
             playingBvid = null
             return null
         }
-        index = 0
-        playingBvid = _items[0].video.bvid
-        return _items[0]
+        val resolved = startIndex.coerceIn(0, _items.lastIndex)
+        index = resolved
+        playingBvid = _items[resolved].video.bvid
+        return _items[resolved]
+    }
+
+    /** 追加后续分页里尚未入队的视频，保留现有播放指针。 */
+    fun appendMissing(list: List<QueuedVideo>) {
+        if (list.isEmpty()) return
+        val existing = _items.mapTo(HashSet(_items.size)) { it.video.bvid }
+        list.forEach { item ->
+            if (existing.add(item.video.bvid)) {
+                _items.add(item)
+            }
+        }
     }
 
     /** 播放页确认自己放的就是队列里那条；对不上说明是用户另开的视频，队列作废。 */
     fun sync(bvid: String) {
         if (playingBvid != bvid) clear()
+    }
+
+    fun peekNext(loop: Boolean = false): QueuedVideo? {
+        if (_items.isEmpty()) return null
+        val nextIndex = index + 1
+        val resolvedIndex = when {
+            nextIndex in _items.indices -> nextIndex
+            loop && _items.size > 1 -> 0
+            else -> return null
+        }
+        return _items[resolvedIndex]
     }
 
     fun next(loop: Boolean = false): QueuedVideo? {
@@ -91,6 +119,7 @@ class PlayQueue {
     }
 
     fun clear() {
+        currentGeneration++
         _items.clear()
         index = -1
         playingBvid = null

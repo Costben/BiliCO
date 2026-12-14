@@ -38,6 +38,7 @@ import erl.bilico.data.model.VideoEpisode
 import erl.bilico.data.repository.BlockSnapshot
 import erl.bilico.data.settings.DanmakuSettings
 import erl.bilico.data.settings.SettingsRepository
+import erl.bilico.data.util.VideoAspectCache
 import erl.bilico.di.AppContainer
 import erl.bilico.di.LocalAppContainer
 import erl.bilico.platform.LocalScreenConfig
@@ -541,7 +542,14 @@ internal fun handleVideoPlaybackEnded(
             val queued = nav.playQueue.next(loop = true)
             if (queued != null) {
                 onAutoNavigateVideo?.invoke(queued.video.bvid)
-                nav.replaceTop(Route.Video(queued.video.bvid, queued.startSec))
+                nav.replaceTop(
+                    Route.Video(
+                        bvid = queued.video.bvid,
+                        startSec = queued.startSec,
+                        cover = queued.video.cover,
+                        initialAspect = VideoAspectCache.resolve(queued.video.bvid, queued.video.aspect),
+                    ),
+                )
                 return
             }
             if (playNextCollectionEpisode(liveState, bvid, loop = true, player, viewModel, nav, onAutoNavigateVideo)) return
@@ -571,11 +579,25 @@ internal fun handleVideoPlaybackEnded(
                 }
                 if (viewModel.playNextPart(loop = false)) return
             }
-            val queued = nav.playQueue.next()
-            if (queued != null) {
-                onAutoNavigateVideo?.invoke(queued.video.bvid)
-                nav.replaceTop(Route.Video(queued.video.bvid, queued.startSec))
-                return
+            val nextQueued = nav.playQueue.peekNext()
+            if (nextQueued != null) {
+                if (onPromptAutoNextRecommend != null) {
+                    onPromptAutoNextRecommend(AutoNextTarget.Queue(nextQueued))
+                    return
+                }
+                val queued = nav.playQueue.next()
+                if (queued != null) {
+                    onAutoNavigateVideo?.invoke(queued.video.bvid)
+                    nav.replaceTop(
+                        Route.Video(
+                            bvid = queued.video.bvid,
+                            startSec = queued.startSec,
+                            cover = queued.video.cover,
+                            initialAspect = VideoAspectCache.resolve(queued.video.bvid, queued.video.aspect),
+                        ),
+                    )
+                    return
+                }
             }
             val nextEpisode = resolveNextCollectionEpisode(detail, resolvedBvid, currentCid, loop = false)
             if (nextEpisode != null) {

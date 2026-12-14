@@ -254,7 +254,14 @@ fun WatchLaterScreen(
                 }
                 playAllBusy = false
                 nav.playQueue.start(queue)?.let { first ->
-                    nav.push(Route.Video(first.video.bvid, first.startSec))
+                    nav.push(
+                        Route.Video(
+                            bvid = first.video.bvid,
+                            startSec = first.startSec,
+                            cover = first.video.cover,
+                            initialAspect = first.video.aspect,
+                        ),
+                    )
                 }
             }
         }
@@ -369,7 +376,30 @@ fun WatchLaterScreen(
                             if (swipe.isRevealed) {
                                 scope.launch { swipe.close() }
                             } else {
-                                nav.push(Route.Video(video.bvid, video.progressSec.toLong(), initialAspect = video.aspect))
+                                val currentItems = state.items
+                                val queue = currentItems.mapIndexed { i, item ->
+                                    QueuedVideo(item, if (i == index) item.resumeSec() else 0L)
+                                }
+                                val selected = nav.playQueue.start(queue, startIndex = index)
+                                val generation = nav.playQueue.currentGeneration
+                                if (!state.isEnd && selected != null) {
+                                    scope.launch {
+                                        val all = viewModel.loadAllForPlayback()
+                                        if (nav.playQueue.currentGeneration == generation) {
+                                            nav.playQueue.appendMissing(all.map { QueuedVideo(it, 0L) })
+                                        }
+                                    }
+                                }
+                                val target = selected?.video ?: video
+                                val startSec = selected?.startSec ?: video.resumeSec()
+                                nav.push(
+                                    Route.Video(
+                                        bvid = target.bvid,
+                                        startSec = startSec,
+                                        cover = target.cover,
+                                        initialAspect = target.aspect,
+                                    ),
+                                )
                             }
                         }
                         .padding(8.dp),

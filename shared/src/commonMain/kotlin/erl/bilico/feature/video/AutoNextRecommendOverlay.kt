@@ -61,6 +61,7 @@ import erl.bilico.data.settings.AutoNextPreferences
 import erl.bilico.data.util.Formatters
 import erl.bilico.data.util.VideoAspectCache
 import erl.bilico.di.AppContainer
+import erl.bilico.ui.QueuedVideo
 import erl.bilico.ui.components.LoadingImage
 import erl.bilico.ui.components.PortraitVideoCoverBadge
 import io.github.suqi8.coui.kmp.basic.Icon
@@ -99,6 +100,12 @@ internal sealed interface AutoNextTarget {
     ) : AutoNextTarget {
         override val title: String get() = episode.title
         override val dedupKey: String get() = "ep:${episode.bvid}:${episode.cid}"
+    }
+
+    data class Queue(val queued: QueuedVideo) : AutoNextTarget {
+        override val title: String get() = queued.video.title
+        override val cover: String get() = queued.video.cover
+        override val dedupKey: String get() = "queue:${queued.video.bvid}"
     }
 }
 
@@ -160,6 +167,7 @@ internal fun rememberAutoNextRecommendController(
             is AutoNextTarget.Part -> next.bvid != bvid || next.cid == selectedCid
             is AutoNextTarget.Episode -> next.episode.bvid == bvid &&
                 (next.episode.cid <= 0L || next.episode.cid == selectedCid)
+            is AutoNextTarget.Queue -> next.queued.video.bvid == bvid
         }
         if (!isTop || playbackEndMode != PlaybackEndMode.AUTO_NEXT || alreadyAtTarget) {
             controller.cancel()
@@ -295,6 +303,7 @@ private fun AutoNextRecommendCard(
     val actionVerb = when (target) {
         is AutoNextTarget.Part -> "播下一P"
         is AutoNextTarget.Episode -> "连播下一集"
+        is AutoNextTarget.Queue -> "连播下一条"
         is AutoNextTarget.Recommend -> "连播"
     }
 
@@ -323,6 +332,7 @@ private fun AutoNextRecommendCard(
             val targetPortrait = when (target) {
                 is AutoNextTarget.Recommend -> VideoAspectCache.isPortrait(target.video.bvid, target.video.aspect)
                 is AutoNextTarget.Episode -> VideoAspectCache.isPortrait(target.episode.bvid, target.episode.aspect)
+                is AutoNextTarget.Queue -> VideoAspectCache.isPortrait(target.queued.video.bvid, target.queued.video.aspect)
                 is AutoNextTarget.Part -> false
             }
             PortraitVideoCoverBadge(
