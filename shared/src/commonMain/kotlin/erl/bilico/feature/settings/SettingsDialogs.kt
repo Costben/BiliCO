@@ -28,6 +28,7 @@ import erl.bilico.data.repository.CdnOption
 import erl.bilico.data.session.StoredSession
 import erl.bilico.data.settings.DanmakuSettings
 import erl.bilico.data.settings.HomeTabsLayout
+import erl.bilico.data.settings.HomeTopBarShortcutsLayout
 import erl.bilico.data.settings.PlayerTopBarLayout
 import erl.bilico.di.AppContainer
 import erl.bilico.feature.me.AccountSwitchDialog
@@ -172,6 +173,7 @@ internal fun SettingsDialogsHost(
     topBarLayoutFullscreen: PlayerTopBarLayout,
     topBarLayoutPortrait: PlayerTopBarLayout,
     homeTabsLayout: HomeTabsLayout,
+    homeTopBarShortcuts: HomeTopBarShortcutsLayout,
     sponsorCategories: Set<String>,
     account: Account?,
     sessions: List<StoredSession>,
@@ -180,6 +182,7 @@ internal fun SettingsDialogsHost(
     showDanmakuSettings: Boolean,
     showTopBarSettings: Boolean,
     showHomeTabsSettings: Boolean,
+    showHomeTopBarShortcuts: Boolean,
     showSponsorCategories: Boolean,
     switchAccounts: Boolean,
     confirmLogout: Boolean,
@@ -188,6 +191,7 @@ internal fun SettingsDialogsHost(
     onDismissDanmaku: () -> Unit,
     onDismissTopBar: () -> Unit,
     onDismissHomeTabs: () -> Unit,
+    onDismissHomeTopBarShortcuts: () -> Unit,
     onDismissSponsorCategories: () -> Unit,
     onDismissSwitchAccounts: () -> Unit,
     onDismissLogout: () -> Unit,
@@ -244,6 +248,18 @@ internal fun SettingsDialogsHost(
             onMove = container.settings.feed::moveHomeTab,
             onReset = container.settings.feed::resetHomeTabs,
             onDismiss = onDismissHomeTabs,
+        )
+    }
+
+    if (showHomeTopBarShortcuts) {
+        HomeTopBarShortcutsDialog(
+            layout = homeTopBarShortcuts,
+            onSetLeft = container.settings.feed::setHomeTopBarLeft,
+            onAddRight = container.settings.feed::addHomeTopBarRight,
+            onRemoveRight = container.settings.feed::removeHomeTopBarRight,
+            onMoveRight = container.settings.feed::moveHomeTopBarRight,
+            onReset = container.settings.feed::resetHomeTopBarShortcuts,
+            onDismiss = onDismissHomeTopBarShortcuts,
         )
     }
 

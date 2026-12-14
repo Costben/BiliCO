@@ -202,6 +202,7 @@ fun MainShell(nav: NavState, container: AppContainer) {
     var editProfileOpen by remember { mutableStateOf(false) }
     val homeTabsLayout by container.settings.feed.homeTabs.collectAsStateWithLifecycle()
     val singleRowFeedTopBar by container.settings.feed.singleRowTopBar.collectAsStateWithLifecycle()
+    val homeTopBarShortcuts by container.settings.feed.homeTopBarShortcuts.collectAsStateWithLifecycle()
     val rankingSectionStyle by container.settings.feed.rankingSectionStyle.collectAsStateWithLifecycle()
     val rankingSectionArrow by container.settings.feed.rankingSectionArrow.collectAsStateWithLifecycle()
     val rankingSectionRid by container.settings.feed.rankingSectionRid.collectAsStateWithLifecycle()
@@ -584,7 +585,9 @@ fun MainShell(nav: NavState, container: AppContainer) {
                     feedCollapsed = feedCollapsedFraction,
                     dynamicCollapsed = dynamicCollapsedFraction,
                     avatarUrl = account?.face,
+                    accountMid = account?.mid,
                     onAvatarClick = { nav.setTab(ME_TAB_INDEX) },
+                    topBarShortcuts = homeTopBarShortcuts,
                     searchState = searchState,
                     onQueryChange = searchViewModel::onQueryChange,
                     searchExpanded = searchExpanded,
@@ -608,6 +611,7 @@ fun MainShell(nav: NavState, container: AppContainer) {
                     rankingSectionStyle = rankingSectionStyle,
                     rankingSectionArrow = rankingSectionArrow,
                     singleRowFeedTopBar = singleRowFeedTopBar,
+                    onFeedRefresh = { feedRefreshTick++ },
                     panelAlpha = {
                         if (shellBlurEnabled) {
                             panelAlpha.value * AppBarBlurOverlayDefaults.scrollAlpha(searchListState.topBarScrollPx(), searchBarDensity)

@@ -312,6 +312,14 @@ class FeedPreferences(
     )
     val singleRowTopBar: StateFlow<Boolean> = _singleRowTopBar.asStateFlow()
 
+    private val _homeTopBarShortcuts = MutableStateFlow(
+        HomeTopBarShortcutsLayout.parse(
+            leftRaw = syncStore.getString(KEY_HOME_TOP_BAR_LEFT.name),
+            rightRaw = syncStore.getString(KEY_HOME_TOP_BAR_RIGHT.name),
+        ),
+    )
+    val homeTopBarShortcuts: StateFlow<HomeTopBarShortcutsLayout> = _homeTopBarShortcuts.asStateFlow()
+
     suspend fun restore() {
         val prefs = context.biliDataStore.data.first()
         _coverAspect.value = CoverAspect.fromCode(prefs[KEY_COVER_ASPECT] ?: CoverAspect.WIDE.code)
@@ -352,6 +360,10 @@ class FeedPreferences(
         _rankingSectionArrow.value = prefs[KEY_RANKING_SECTION_ARROW] ?: true
         _rankingSectionRid.value = prefs[KEY_RANKING_SECTION_RID] ?: 0
         _singleRowTopBar.value = prefs[KEY_SINGLE_ROW_TOP_BAR] ?: false
+        _homeTopBarShortcuts.value = HomeTopBarShortcutsLayout.parse(
+            leftRaw = prefs[KEY_HOME_TOP_BAR_LEFT],
+            rightRaw = prefs[KEY_HOME_TOP_BAR_RIGHT],
+        )
     }
 
     fun setCoverAspect(aspect: CoverAspect) {
@@ -531,6 +543,42 @@ class FeedPreferences(
         scope.launch { context.biliDataStore.edit { it[KEY_SINGLE_ROW_TOP_BAR] = enabled } }
     }
 
+    fun setHomeTopBarLeft(shortcut: HomeTopBarShortcut?) {
+        updateHomeTopBarShortcuts(_homeTopBarShortcuts.value.withLeft(shortcut))
+    }
+
+    fun addHomeTopBarRight(shortcut: HomeTopBarShortcut) {
+        updateHomeTopBarShortcuts(_homeTopBarShortcuts.value.addRight(shortcut))
+    }
+
+    fun removeHomeTopBarRight(shortcut: HomeTopBarShortcut) {
+        updateHomeTopBarShortcuts(_homeTopBarShortcuts.value.removeRight(shortcut))
+    }
+
+    fun moveHomeTopBarRight(from: Int, to: Int) {
+        updateHomeTopBarShortcuts(_homeTopBarShortcuts.value.moveRight(from, to))
+    }
+
+    fun resetHomeTopBarShortcuts() {
+        updateHomeTopBarShortcuts(HomeTopBarShortcutsLayout())
+    }
+
+    private fun updateHomeTopBarShortcuts(next: HomeTopBarShortcutsLayout) {
+        val normalized = next.normalized()
+        if (normalized == _homeTopBarShortcuts.value) return
+        _homeTopBarShortcuts.value = normalized
+        val leftRaw = normalized.left?.id.orEmpty()
+        val rightRaw = normalized.right.joinToString(",") { it.id }
+        syncStore.putString(KEY_HOME_TOP_BAR_LEFT.name, leftRaw)
+        syncStore.putString(KEY_HOME_TOP_BAR_RIGHT.name, rightRaw)
+        scope.launch {
+            context.biliDataStore.edit {
+                it[KEY_HOME_TOP_BAR_LEFT] = leftRaw
+                it[KEY_HOME_TOP_BAR_RIGHT] = rightRaw
+            }
+        }
+    }
+
     private fun parseHomeTabIds(raw: String?): List<String> =
         raw?.split(',')
             ?.mapNotNull { HomeTabType.fromId(it.trim())?.id }
@@ -577,5 +625,7 @@ class FeedPreferences(
         private val KEY_RANKING_SECTION_ARROW = booleanPreferencesKey("feed_ranking_section_arrow")
         private val KEY_RANKING_SECTION_RID = intPreferencesKey("feed_ranking_section_rid")
         private val KEY_SINGLE_ROW_TOP_BAR = booleanPreferencesKey("feed_single_row_top_bar")
+        private val KEY_HOME_TOP_BAR_LEFT = stringPreferencesKey("feed_home_top_bar_left")
+        private val KEY_HOME_TOP_BAR_RIGHT = stringPreferencesKey("feed_home_top_bar_right")
     }
 }

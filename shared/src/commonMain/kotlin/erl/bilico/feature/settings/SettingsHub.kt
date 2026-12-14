@@ -111,6 +111,7 @@ internal fun rememberSettingsHub(
     val searchHotGrid by container.settings.searchHotGrid.collectAsStateWithLifecycle()
     val searchResultGrid by container.settings.searchResultGrid.collectAsStateWithLifecycle()
     val homeTabsLayout by container.settings.feed.homeTabs.collectAsStateWithLifecycle()
+    val homeTopBarShortcuts by container.settings.feed.homeTopBarShortcuts.collectAsStateWithLifecycle()
     val singleRowTopBar by container.settings.feed.singleRowTopBar.collectAsStateWithLifecycle()
     val rankingSectionStyle by container.settings.feed.rankingSectionStyle.collectAsStateWithLifecycle()
     val rankingSectionArrow by container.settings.feed.rankingSectionArrow.collectAsStateWithLifecycle()
@@ -144,6 +145,7 @@ internal fun rememberSettingsHub(
     var showDanmakuSettings by remember { mutableStateOf(false) }
     var showTopBarSettings by remember { mutableStateOf(false) }
     var showHomeTabsSettings by remember { mutableStateOf(false) }
+    var showHomeTopBarShortcuts by remember { mutableStateOf(false) }
     var showSponsorCategories by remember { mutableStateOf(false) }
     var confirmLogout by remember { mutableStateOf(false) }
     var switchAccounts by remember { mutableStateOf(false) }
@@ -157,6 +159,7 @@ internal fun rememberSettingsHub(
         else -> "暂无缓存视频"
     }
     val homeTabsSummary = homeTabsLayout.visibleTabs().joinToString(" · ") { it.label }
+    val homeTopBarShortcutsSummary = homeTopBarShortcuts.summaryText()
     val cacheSummary = if (cacheCleared > 0) "已清除" else "只清本地图片，不影响账号"
 
     val groups = buildList {
@@ -181,6 +184,7 @@ internal fun rememberSettingsHub(
                 searchHotGrid = searchHotGrid,
                 searchResultGrid = searchResultGrid,
                 homeTabsSummary = homeTabsSummary,
+                homeTopBarShortcutsSummary = homeTopBarShortcutsSummary,
                 singleRowTopBar = singleRowTopBar,
                 rankingSectionStyle = rankingSectionStyle,
                 rankingSectionArrow = rankingSectionArrow,
@@ -210,6 +214,7 @@ internal fun rememberSettingsHub(
                 onSearchHotGridChange = container.settings::setSearchHotGrid,
                 onSearchResultGridChange = container.settings::setSearchResultGrid,
                 onOpenHomeTabs = { showHomeTabsSettings = true },
+                onOpenHomeTopBarShortcuts = { showHomeTopBarShortcuts = true },
                 onSingleRowTopBarChange = container.settings.feed::setSingleRowTopBar,
                 onRankingSectionStyleChange = container.settings.feed::setRankingSectionStyle,
                 onRankingSectionArrowChange = container.settings.feed::setRankingSectionArrow,
@@ -667,6 +672,7 @@ internal fun rememberSettingsHub(
                 topBarLayoutFullscreen = topBarLayoutFullscreen,
                 topBarLayoutPortrait = topBarLayoutPortrait,
                 homeTabsLayout = homeTabsLayout,
+                homeTopBarShortcuts = homeTopBarShortcuts,
                 sponsorCategories = sponsorCategories,
                 account = account,
                 sessions = sessions,
@@ -675,6 +681,7 @@ internal fun rememberSettingsHub(
                 showDanmakuSettings = showDanmakuSettings,
                 showTopBarSettings = showTopBarSettings,
                 showHomeTabsSettings = showHomeTabsSettings,
+                showHomeTopBarShortcuts = showHomeTopBarShortcuts,
                 showSponsorCategories = showSponsorCategories,
                 switchAccounts = switchAccounts,
                 confirmLogout = confirmLogout,
@@ -683,6 +690,7 @@ internal fun rememberSettingsHub(
                 onDismissDanmaku = { showDanmakuSettings = false },
                 onDismissTopBar = { showTopBarSettings = false },
                 onDismissHomeTabs = { showHomeTabsSettings = false },
+                onDismissHomeTopBarShortcuts = { showHomeTopBarShortcuts = false },
                 onDismissSponsorCategories = { showSponsorCategories = false },
                 onDismissSwitchAccounts = { switchAccounts = false },
                 onDismissLogout = { confirmLogout = false },

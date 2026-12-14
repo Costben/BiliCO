@@ -28,8 +28,9 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
-import erl.bilico.ui.FeedAvatar
-import erl.bilico.ui.MessagesActionButton
+import erl.bilico.data.settings.HomeTopBarShortcut
+import erl.bilico.data.settings.HomeTopBarShortcutsLayout
+import erl.bilico.ui.HomeTopBarShortcutButton
 import erl.bilico.ui.NavState
 import erl.bilico.ui.TitleRowHeight
 import erl.bilico.ui.components.SearchClearButton
@@ -67,7 +68,10 @@ internal fun FeedTitleRow(
     onSearchCancel: () -> Unit,
     onSearchSubmit: (String) -> Unit,
     avatarUrl: String?,
+    accountMid: Long?,
     onAvatarClick: () -> Unit,
+    topBarShortcuts: HomeTopBarShortcutsLayout,
+    onFeedRefresh: () -> Unit,
     nav: NavState,
     collapsed: () -> Float,
     showingResults: Boolean,
@@ -80,7 +84,14 @@ internal fun FeedTitleRow(
     val density = LocalDensity.current
     val titleHeightPx = with(density) { TitleRowHeight.toPx() }
     // 搜索展开时会瞬间收起右侧搜索/消息按钮，导致父容器宽度变宽；锁住标签栏常态宽度，防止淡出瞬间向右拉宽。
-    var restingTabsWidthPx by remember { mutableIntStateOf(0) }
+    var restingTabsWidthPx by remember(topBarShortcuts.left) { mutableIntStateOf(0) }
+    val showMorphingSearchButton = topBarShortcuts.right.firstOrNull() == HomeTopBarShortcut.SEARCH
+    val trailingRightShortcuts = if (showMorphingSearchButton) {
+        topBarShortcuts.right.drop(1)
+    } else {
+        topBarShortcuts.right
+    }
+    val leftShortcut = topBarShortcuts.left
     SearchTopAppBar(
         searchState = searchState,
         onQueryChange = onQueryChange,
@@ -93,6 +104,7 @@ internal fun FeedTitleRow(
         onSortMenuOpen = onSortMenuOpen,
         panelAlpha = panelAlpha,
         collapsed = collapsed,
+        showSearchButton = showMorphingSearchButton,
         titleContent = {
             if (inlineTabs != null) {
                 Row(
@@ -101,11 +113,19 @@ internal fun FeedTitleRow(
                         .height(TitleRowHeight),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    FeedAvatar(
-                        url = avatarUrl,
-                        onClick = onAvatarClick,
-                    )
-                    Spacer(Modifier.width(TopAppBarDefaults.NavigationIconGap))
+                    if (leftShortcut != null) {
+                        HomeTopBarShortcutButton(
+                            shortcut = leftShortcut,
+                            nav = nav,
+                            avatarUrl = avatarUrl,
+                            accountMid = accountMid,
+                            onAvatarClick = onAvatarClick,
+                            onSearchOpen = onSearchOpen,
+                            onFeedRefresh = onFeedRefresh,
+                            enabled = !searchExpanded,
+                        )
+                        Spacer(Modifier.width(TopAppBarDefaults.NavigationIconGap))
+                    }
                     Box(
                         modifier = if (searchExpanded && restingTabsWidthPx > 0) {
                             Modifier
@@ -129,23 +149,44 @@ internal fun FeedTitleRow(
                         .height(TitleRowHeight)
                         .clipToBounds(),
                 ) {
-                    FeedAvatar(
-                        url = avatarUrl,
-                        onClick = onAvatarClick,
-                        modifier = Modifier
-                            .align(Alignment.CenterStart)
-                            .graphicsLayer {
-                                translationY = -collapsed() * titleHeightPx / 2f
-                            },
-                    )
+                    if (leftShortcut != null) {
+                        HomeTopBarShortcutButton(
+                            shortcut = leftShortcut,
+                            nav = nav,
+                            avatarUrl = avatarUrl,
+                            accountMid = accountMid,
+                            onAvatarClick = onAvatarClick,
+                            onSearchOpen = onSearchOpen,
+                            onFeedRefresh = onFeedRefresh,
+                            enabled = !searchExpanded && collapsed() < 0.95f,
+                            modifier = Modifier
+                                .align(Alignment.CenterStart)
+                                .graphicsLayer {
+                                    translationY = -collapsed() * titleHeightPx / 2f
+                                },
+                        )
+                    }
                 }
             }
         },
-        extraActions = {
-            MessagesActionButton(
-                nav = nav,
-                enabled = !searchExpanded,
-            )
+        extraActions = if (trailingRightShortcuts.isEmpty()) {
+            null
+        } else {
+            {
+                trailingRightShortcuts.forEach { shortcut ->
+                    HomeTopBarShortcutButton(
+                        shortcut = shortcut,
+                        nav = nav,
+                        avatarUrl = avatarUrl,
+                        accountMid = accountMid,
+                        onAvatarClick = onAvatarClick,
+                        onSearchOpen = onSearchOpen,
+                        onFeedRefresh = onFeedRefresh,
+                        enabled = !searchExpanded,
+                        wrapAvatarInActionSlot = true,
+                    )
+                }
+            }
         },
         modifier = modifier,
     )
@@ -166,6 +207,7 @@ internal fun SearchTopAppBar(
     panelAlpha: () -> Float,
     modifier: Modifier = Modifier,
     collapsed: () -> Float = { 0f },
+    showSearchButton: Boolean = true,
     titleContent: (@Composable () -> Unit)? = null,
     extraActions: (@Composable RowScope.() -> Unit)? = null,
 ) {
@@ -225,6 +267,7 @@ internal fun SearchTopAppBar(
                     onSearch = onSearchSubmit,
                     onCancel = onSearchCancel,
                     enabled = searchExpanded || collapsed() < 0.95f,
+                    showSearchButton = showSearchButton,
                     searchButtonContentDescription = "搜索",
                     gradientColor = Color.Transparent,
                     titleContent = titleContent,

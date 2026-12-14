@@ -48,6 +48,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
@@ -60,6 +61,8 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import erl.bilico.data.settings.HomeTabType
+import erl.bilico.data.settings.HomeTopBarShortcut
+import erl.bilico.data.settings.HomeTopBarShortcutsLayout
 import erl.bilico.data.settings.RankingSectionStyle
 import erl.bilico.data.util.Formatters
 import erl.bilico.di.LocalAppContainer
@@ -93,6 +96,19 @@ import io.github.suqi8.coui.kmp.basic.couiTopAppBarActionItem
 import io.github.suqi8.coui.kmp.basic.scrollToTopOnTap
 import io.github.suqi8.coui.kmp.icon.COUIIcons
 import io.github.suqi8.coui.kmp.icon.basic.Search
+import io.github.suqi8.coui.kmp.icon.extended.Blocklist
+import io.github.suqi8.coui.kmp.icon.extended.Contacts
+import io.github.suqi8.coui.kmp.icon.extended.Email
+import io.github.suqi8.coui.kmp.icon.extended.More
+import io.github.suqi8.coui.kmp.icon.extended.Playlist
+import io.github.suqi8.coui.kmp.icon.extended.Settings
+import io.github.suqi8.coui.kmp.icon.line.AccountCircle
+import io.github.suqi8.coui.kmp.icon.line.ActionStar
+import io.github.suqi8.coui.kmp.icon.line.Bookmark
+import io.github.suqi8.coui.kmp.icon.line.Download
+import io.github.suqi8.coui.kmp.icon.line.History
+import io.github.suqi8.coui.kmp.icon.line.NavFollow
+import io.github.suqi8.coui.kmp.icon.line.WebRefresh
 import io.github.suqi8.coui.kmp.icon.extended.Add
 import io.github.suqi8.coui.kmp.icon.extended.Contacts
 import io.github.suqi8.coui.kmp.icon.extended.Email
@@ -110,6 +126,7 @@ private const val BottomBarDoubleTapMillis = 300L
 internal fun FeedAvatar(
     url: String?,
     onClick: () -> Unit,
+    enabled: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
     val sizePx = with(LocalDensity.current) { AvatarSize.roundToPx() }
@@ -119,7 +136,7 @@ internal fun FeedAvatar(
             .size(AvatarSize)
             .clip(CircleShape)
             .background(COUITheme.colorScheme.surfaceContainerHigh)
-            .clickable(onClick = onClick)
+            .clickable(enabled = enabled, onClick = onClick)
             .testTag("top_avatar"),
         contentAlignment = Alignment.Center,
     ) {
@@ -166,6 +183,96 @@ internal fun MessagesActionButton(
                     .align(Alignment.TopEnd)
                     .offset(x = 2.dp, y = (-2).dp),
             )
+        }
+    }
+}
+
+internal fun HomeTopBarShortcut.iconVector(): ImageVector = when (this) {
+    HomeTopBarShortcut.AVATAR -> COUIIcons.Contacts
+    HomeTopBarShortcut.SEARCH -> COUIIcons.Basic.Search
+    HomeTopBarShortcut.MESSAGES -> COUIIcons.Email
+    HomeTopBarShortcut.HISTORY -> COUIIcons.Line.History
+    HomeTopBarShortcut.FAVORITES -> COUIIcons.Line.ActionStar
+    HomeTopBarShortcut.WATCH_LATER -> COUIIcons.Playlist
+    HomeTopBarShortcut.DOWNLOADS -> COUIIcons.Line.Download
+    HomeTopBarShortcut.BANGUMI_FOLLOW -> COUIIcons.Line.Bookmark
+    HomeTopBarShortcut.FOLLOWING -> COUIIcons.Line.NavFollow
+    HomeTopBarShortcut.SPACE -> COUIIcons.Line.AccountCircle
+    HomeTopBarShortcut.BLOCK_MANAGER -> COUIIcons.Blocklist
+    HomeTopBarShortcut.SETTINGS -> COUIIcons.Settings
+    HomeTopBarShortcut.REFRESH -> COUIIcons.Line.WebRefresh
+}
+
+@Composable
+internal fun HomeTopBarShortcutButton(
+    shortcut: HomeTopBarShortcut,
+    nav: NavState,
+    avatarUrl: String?,
+    accountMid: Long?,
+    onAvatarClick: () -> Unit,
+    onSearchOpen: () -> Unit,
+    onFeedRefresh: () -> Unit,
+    enabled: Boolean = true,
+    wrapAvatarInActionSlot: Boolean = false,
+    modifier: Modifier = Modifier,
+) {
+    when (shortcut) {
+        HomeTopBarShortcut.AVATAR -> {
+            if (wrapAvatarInActionSlot) {
+                Box(
+                    modifier = modifier.size(40.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    FeedAvatar(
+                        url = avatarUrl,
+                        onClick = onAvatarClick,
+                        enabled = enabled,
+                    )
+                }
+            } else {
+                FeedAvatar(
+                    url = avatarUrl,
+                    onClick = onAvatarClick,
+                    enabled = enabled,
+                    modifier = modifier,
+                )
+            }
+        }
+
+        HomeTopBarShortcut.MESSAGES -> {
+            MessagesActionButton(
+                nav = nav,
+                enabled = enabled,
+                modifier = modifier,
+            )
+        }
+
+        else -> {
+            val onClick: () -> Unit = when (shortcut) {
+                HomeTopBarShortcut.SEARCH -> onSearchOpen
+                HomeTopBarShortcut.HISTORY -> { { nav.push(Route.History) } }
+                HomeTopBarShortcut.FAVORITES -> { { nav.push(Route.Favorites) } }
+                HomeTopBarShortcut.WATCH_LATER -> { { nav.push(Route.WatchLater) } }
+                HomeTopBarShortcut.DOWNLOADS -> { { nav.push(Route.Downloads) } }
+                HomeTopBarShortcut.BANGUMI_FOLLOW -> { { nav.push(Route.BangumiFollow) } }
+                HomeTopBarShortcut.FOLLOWING -> { { nav.push(Route.Following) } }
+                HomeTopBarShortcut.SPACE -> {
+                    { accountMid?.let { nav.push(Route.Space(it)) } ?: nav.push(Route.Login) }
+                }
+                HomeTopBarShortcut.BLOCK_MANAGER -> { { nav.push(Route.BlockManager) } }
+                HomeTopBarShortcut.SETTINGS -> { { nav.push(Route.Settings) } }
+                HomeTopBarShortcut.REFRESH -> onFeedRefresh
+                HomeTopBarShortcut.AVATAR, HomeTopBarShortcut.MESSAGES -> { {} }
+            }
+            HighlightedIconButton(
+                onClick = onClick,
+                enabled = enabled,
+                modifier = modifier
+                    .couiTopAppBarActionItem()
+                    .testTag("top_shortcut_${shortcut.id}"),
+            ) {
+                Icon(shortcut.iconVector(), shortcut.label, Modifier.size(24.dp))
+            }
         }
     }
 }
@@ -512,7 +619,9 @@ internal fun MainTitleRow(
     feedCollapsed: () -> Float,
     dynamicCollapsed: () -> Float,
     avatarUrl: String?,
+    accountMid: Long?,
     onAvatarClick: () -> Unit,
+    topBarShortcuts: HomeTopBarShortcutsLayout,
     searchState: SearchUiState,
     onQueryChange: (String) -> Unit,
     searchExpanded: Boolean,
@@ -534,6 +643,7 @@ internal fun MainTitleRow(
     rankingSectionStyle: RankingSectionStyle,
     rankingSectionArrow: Boolean,
     singleRowFeedTopBar: Boolean,
+    onFeedRefresh: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val feedNeedsTwoRow = feedTabs.size > 1 && !singleRowFeedTopBar
@@ -579,7 +689,10 @@ internal fun MainTitleRow(
                 onSearchCancel = onSearchCancel,
                 onSearchSubmit = onSearchSubmit,
                 avatarUrl = avatarUrl,
+                accountMid = accountMid,
                 onAvatarClick = onAvatarClick,
+                topBarShortcuts = topBarShortcuts,
+                onFeedRefresh = onFeedRefresh,
                 nav = nav,
                 collapsed = { if (tab == 0 && feedNeedsTwoRow) collapsed() else feedCollapsed() },
                 showingResults = showingResults,

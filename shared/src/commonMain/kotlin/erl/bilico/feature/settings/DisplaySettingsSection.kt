@@ -41,6 +41,7 @@ internal fun displaySettingsSections(
     searchHotGrid: Boolean,
     searchResultGrid: Boolean,
     homeTabsSummary: String,
+    homeTopBarShortcutsSummary: String,
     singleRowTopBar: Boolean,
     rankingSectionStyle: RankingSectionStyle,
     rankingSectionArrow: Boolean,
@@ -70,6 +71,7 @@ internal fun displaySettingsSections(
     onSearchHotGridChange: (Boolean) -> Unit,
     onSearchResultGridChange: (Boolean) -> Unit,
     onOpenHomeTabs: () -> Unit,
+    onOpenHomeTopBarShortcuts: () -> Unit,
     onSingleRowTopBarChange: (Boolean) -> Unit,
     onRankingSectionStyleChange: (RankingSectionStyle) -> Unit,
     onRankingSectionArrowChange: (Boolean) -> Unit,
@@ -355,6 +357,20 @@ internal fun displaySettingsSections(
                 modifier = Modifier.testTag("settings_home_tabs"),
                 cardListPosition = pos,
                 onClick = onOpenHomeTabs,
+            )
+        },
+        SettingsEntry(
+            id = "home_top_bar_shortcuts",
+            title = "首页顶栏快捷入口",
+            summary = homeTopBarShortcutsSummary,
+            keywords = "首页 顶栏 快捷 入口 图标 左侧 右侧 头像 搜索 消息 历史 收藏 稍后再看 缓存 设置",
+        ) { pos ->
+            SettingsArrowRow(
+                title = "首页顶栏快捷入口",
+                summary = homeTopBarShortcutsSummary,
+                modifier = Modifier.testTag("settings_home_top_bar_shortcuts"),
+                cardListPosition = pos,
+                onClick = onOpenHomeTopBarShortcuts,
             )
         },
         SettingsEntry(
