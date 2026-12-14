@@ -29,6 +29,7 @@ internal fun playerSettingsSections(
     autoPip: Boolean,
     autoRotateMode: Int,
     iosFullscreenMode: IosFullscreenMode,
+    portraitVideoAutoExpand: Boolean,
     longPressSpeed: Int,
     adjustableLongPressSpeed: Boolean,
     swipeDownLockLongPressSpeed: Boolean,
@@ -55,6 +56,7 @@ internal fun playerSettingsSections(
     onAutoPipChange: (Boolean) -> Unit,
     onAutoRotateModeChange: (Int) -> Unit,
     onIosFullscreenModeChange: (IosFullscreenMode) -> Unit,
+    onPortraitVideoAutoExpandChange: (Boolean) -> Unit,
     onLongPressSpeedChange: (Int) -> Unit,
     onAdjustableLongPressSpeedChange: (Boolean) -> Unit,
     onSwipeDownLockLongPressSpeedChange: (Boolean) -> Unit,
@@ -303,6 +305,21 @@ internal fun playerSettingsSections(
                 title = "全屏横屏方式",
                 summary = iosFullscreenMode.label,
                 modifier = Modifier.testTag("settings_ios_fullscreen_mode"),
+                cardListPosition = pos,
+            )
+        },
+        SettingsEntry(
+            id = "portrait_video_auto_expand",
+            title = "竖屏视频自动展开",
+            summary = "关闭时先保持横屏框、下拉再展开；开启后像 PiliPlus 一样直接以竖屏高度展示",
+            keywords = "竖屏 视频 自动展开 高度 PiliPlus 下拉 上滑",
+        ) { pos ->
+            SettingsSwitchRow(
+                checked = portraitVideoAutoExpand,
+                onCheckedChange = onPortraitVideoAutoExpandChange,
+                title = "竖屏视频自动展开",
+                summary = "关闭时先保持横屏框、下拉再展开；开启后像 PiliPlus 一样直接以竖屏高度展示",
+                modifier = Modifier.testTag("settings_portrait_video_auto_expand"),
                 cardListPosition = pos,
             )
         },

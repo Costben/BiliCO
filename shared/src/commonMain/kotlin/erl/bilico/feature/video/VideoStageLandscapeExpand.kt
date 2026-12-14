@@ -21,6 +21,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import erl.bilico.data.util.isPortraitVideoAspect
 import kotlin.math.min
 import kotlin.math.roundToInt
 
@@ -49,12 +50,14 @@ internal fun computeDetailBottomShiftPx(
     minSlotPx: Float,
     playing: Boolean,
     rawSlotHeight: Float,
+    expandPortraitInitially: Boolean = false,
 ): Float {
     if (portW <= 0 || portH <= 0) return 0f
     val sixteenNine = min(portW * 9f / 16f, portH * 0.7f)
     val full = maxOf(sixteenNine, min(portW / aspect, portH * 0.7f))
+    val initial = if (expandPortraitInitially && isPortraitVideoAspect(aspect)) full else sixteenNine
     val floor = computePortraitSlotFloor(portW, portH, aspect, minSlotPx, playing)
-    val videoH = (rawSlotHeight.takeIf { it > 0f } ?: sixteenNine).coerceIn(floor, full)
+    val videoH = (rawSlotHeight.takeIf { it > 0f } ?: initial).coerceIn(floor, full)
     val detailTop = (videoH - minSlotPx).roundToInt().coerceAtLeast(0)
     val detailMeasureTop = (floor - minSlotPx).roundToInt().coerceAtLeast(0)
     return (detailTop - detailMeasureTop).coerceAtLeast(0).toFloat()

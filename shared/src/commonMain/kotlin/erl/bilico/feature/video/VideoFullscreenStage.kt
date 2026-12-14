@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import erl.bilico.data.settings.StatusBarPillSettings
+import erl.bilico.data.util.isPortraitVideoAspect
 import erl.bilico.di.LocalAppContainer
 import erl.bilico.platform.LocalPlatformContext
 import erl.bilico.platform.LocalScreenConfig
@@ -128,12 +129,25 @@ internal fun VideoFullscreenStage(
     val currentAspect by rememberUpdatedState(aspect)
     val currentSurfaceViewPlayer by rememberUpdatedState(stageSurfaceViewPlayer)
 
+    val settings = LocalAppContainer.current?.settings
+    val portraitVideoAutoExpand = settings?.portraitVideoAutoExpand?.collectAsStateWithLifecycle()?.value ?: false
+    val currentPortraitVideoAutoExpand by rememberUpdatedState(portraitVideoAutoExpand)
+
     val slotMetrics = remember { FloatArray(2) }
     val slotFloor = remember { FloatArray(1) }
     val slotHeight = remember { mutableFloatStateOf(0f) }
     var slotDragged by remember { mutableStateOf(false) }
-    LaunchedEffect(aspect) {
-        if (!slotDragged) slotHeight.floatValue = 0f
+    var lastKnownPortrait by remember { mutableStateOf<Boolean?>(null) }
+    val knownPortrait = if (videoAspect > 0f) isPortraitVideoAspect(videoAspect) else null
+    LaunchedEffect(aspect, portraitVideoAutoExpand) {
+        val orientationChanged = knownPortrait != null && lastKnownPortrait != null && knownPortrait != lastKnownPortrait
+        if (knownPortrait != null) lastKnownPortrait = knownPortrait
+        if (orientationChanged && portraitVideoAutoExpand) {
+            slotDragged = false
+            slotHeight.floatValue = 0f
+        } else if (!slotDragged) {
+            slotHeight.floatValue = 0f
+        }
     }
     val minSlotPx = with(LocalDensity.current) { CollapsedBarHeight.toPx() }
     val barFadePx = with(LocalDensity.current) { 56.dp.toPx() }
@@ -160,7 +174,6 @@ internal fun VideoFullscreenStage(
     val frameHolder = rememberStageFrameHolder()
     val currentOnScreenLockedChange by rememberUpdatedState(onScreenLockedChange)
 
-    val settings = LocalAppContainer.current?.settings
     val rawAllowLandscape = settings?.allowLandscape?.collectAsStateWithLifecycle()?.value ?: false
     val foldableMode = settings?.foldableMode?.collectAsStateWithLifecycle()?.value ?: false
     val isWideScreen = screenConfig.maxScreenWidthDp >= WideScreenMinWidthDp
@@ -481,7 +494,15 @@ internal fun VideoFullscreenStage(
             if (!currentPortraitResizable || !currentFreezeDetailHeight || currentLandscapeForLayer) {
                 0f
             } else {
-                computeDetailBottomShiftPx(portraitWidth, portraitHeight, currentAspect, minSlotPx, currentPlaying, slotHeight.floatValue)
+                computeDetailBottomShiftPx(
+                    portraitWidth,
+                    portraitHeight,
+                    currentAspect,
+                    minSlotPx,
+                    currentPlaying,
+                    slotHeight.floatValue,
+                    currentPortraitVideoAutoExpand,
+                )
             }
         }
     }
@@ -827,7 +848,7 @@ internal fun VideoFullscreenStage(
         val videoH = if (portraitResizable) {
             val sixteenNine = min(portW * 9f / 16f, portH * 0.7f)
             val full = maxOf(sixteenNine, min(portW / aspect, portH * 0.7f))
-            val initial = sixteenNine
+            val initial = if (portraitVideoAutoExpand && isPortraitVideoAspect(aspect)) full else sixteenNine
             slotMetrics[0] = full
             val floor = computePortraitSlotFloor(portW, portH, aspect, minSlotPx, playing)
             slotFloor[0] = floor

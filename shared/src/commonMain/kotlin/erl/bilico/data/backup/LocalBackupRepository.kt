@@ -215,6 +215,7 @@ internal class LocalBackupRepository(private val context: PlatformContext) {
             SettingsKeys.KEY_SKIPPED_UPDATE.name,
             SettingsKeys.KEY_SHOW_VIDEO_DISLIKE.name,
             SettingsKeys.KEY_TRIPLE_LIKE_STYLE.name,
+            SettingsKeys.KEY_PORTRAIT_VIDEO_AUTO_EXPAND.name,
             SettingsKeys.KEY_RELATED_VIDEO_CARD_FRAME.name,
             SettingsKeys.KEY_DETAIL_SHOW_CHAPTERS.name,
             SettingsKeys.KEY_DETAIL_CHAPTER_THUMBNAILS.name,
