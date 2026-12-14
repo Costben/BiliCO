@@ -185,7 +185,7 @@ fun HistoryScreen(
                 if (item.isPgc) {
                     nav.push(Route.Pgc(item.seasonId, item.epId, item.progressSec.toLong()))
                 } else {
-                    nav.push(Route.Video(item.bvid, item.progressSec.toLong(), item.cid))
+                    nav.push(Route.Video(item.bvid, item.progressSec.toLong(), item.cid, initialAspect = item.aspect))
                 }
             }
         }

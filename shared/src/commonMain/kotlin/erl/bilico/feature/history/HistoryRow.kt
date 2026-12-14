@@ -1,6 +1,7 @@
 package erl.bilico.feature.history
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -27,8 +28,10 @@ import erl.bilico.data.model.HistoryBusiness
 import erl.bilico.data.model.HistoryItem
 import erl.bilico.data.model.HistoryStat
 import erl.bilico.data.util.Formatters
+import erl.bilico.data.util.VideoAspectCache
 import erl.bilico.ui.components.CoverImage
 import erl.bilico.ui.components.DanmakuStatIcon
+import erl.bilico.ui.components.PortraitVideoBadgePill
 import erl.bilico.ui.components.StatLabel
 import io.github.suqi8.coui.kmp.basic.Card
 import io.github.suqi8.coui.kmp.basic.Text
@@ -80,23 +83,37 @@ internal fun HistoryRow(
                             .background(scheme.primary),
                     )
                 }
-                if (item.badge.isNotBlank()) {
-                    val badgeBg = if (item.businessType == HistoryBusiness.LIVE && item.liveStatus == 1) {
-                        scheme.primary
-                    } else {
-                        Color.Black.copy(alpha = 0.65f)
-                    }
-                    Text(
-                        text = item.badge,
-                        fontSize = 10.sp,
-                        color = Color.White,
+                val showPortraitBadge = !item.isPgc &&
+                    item.businessType == HistoryBusiness.VIDEO &&
+                    VideoAspectCache.isPortrait(item.bvid, item.aspect)
+                if (showPortraitBadge || item.badge.isNotBlank()) {
+                    Row(
                         modifier = Modifier
                             .align(Alignment.TopEnd)
-                            .padding(4.dp)
-                            .clip(SquircleShape(5.dp))
-                            .background(badgeBg)
-                            .padding(horizontal = 5.dp, vertical = 1.dp),
-                    )
+                            .padding(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (showPortraitBadge) {
+                            PortraitVideoBadgePill(iconSize = 11.dp, cornerRadius = 4.dp)
+                        }
+                        if (item.badge.isNotBlank()) {
+                            val badgeBg = if (item.businessType == HistoryBusiness.LIVE && item.liveStatus == 1) {
+                                scheme.primary
+                            } else {
+                                Color.Black.copy(alpha = 0.65f)
+                            }
+                            Text(
+                                text = item.badge,
+                                fontSize = 10.sp,
+                                color = Color.White,
+                                modifier = Modifier
+                                    .clip(SquircleShape(5.dp))
+                                    .background(badgeBg)
+                                    .padding(horizontal = 5.dp, vertical = 1.dp),
+                            )
+                        }
+                    }
                 }
             }
 

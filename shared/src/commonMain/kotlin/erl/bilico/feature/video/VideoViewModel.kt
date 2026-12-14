@@ -340,6 +340,14 @@ class VideoViewModel(
         lastHeartbeatAt = 0L
     }
 
+    fun preserveResumePosition(positionMs: Long) {
+        val pos = positionMs.coerceAtLeast(0L)
+        if (pos > 0L) {
+            initialResumeSettled = true
+            _state.update { it.copy(resumePositionMs = pos) }
+        }
+    }
+
     /** 界面每 500ms 调一次，内部按 15 秒节流。 */
     fun reportHeartbeat(playedSec: Long, isPlaying: Boolean) {
         val detail = _state.value.detail ?: return

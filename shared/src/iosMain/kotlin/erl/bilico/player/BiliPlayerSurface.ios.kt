@@ -25,8 +25,11 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.viewinterop.UIKitInteropProperties
 import androidx.compose.ui.viewinterop.UIKitView
 import erl.bilico.ui.LocalNavEntry
+import erl.bilico.ui.LocalNavState
 import erl.bilico.ui.LocalRouteIsTop
 import erl.bilico.ui.LocalRouteKeepSurface
+import erl.bilico.ui.Route
+import erl.bilico.ui.isPlayback
 import kotlin.math.PI
 import kotlin.math.max
 import kotlin.math.min
@@ -271,27 +274,47 @@ actual fun BiliPlayerSurface(
     val isTop = LocalRouteIsTop.current
     val keepSurface = LocalRouteKeepSurface.current
     val navEntry = LocalNavEntry.current
+    val nav = LocalNavState.current
     val exitingOrPreviewing = navEntry != null && (navEntry.exiting || navEntry.previewing)
-    var wasExitingOrPreviewing by remember(player) { mutableStateOf(false) }
+    val otherPlaybackExiting = nav != null && navEntry != null && nav.stack.any {
+        it !== navEntry && it.route.isPlayback() && it.exiting
+    }
+    val surfaceInactive = !isTop && !keepSurface
+    val freezeForTransition = exitingOrPreviewing || surfaceInactive || otherPlaybackExiting
+    val routeBvid = (navEntry?.route as? Route.Video)?.bvid
+    var frozenBvid by remember(player) { mutableStateOf(routeBvid) }
+    var wasFrozen by remember(player) { mutableStateOf(false) }
     var frozenFrame by remember(player) { mutableStateOf<ImageBitmap?>(null) }
-    if (exitingOrPreviewing && !wasExitingOrPreviewing) {
-        wasExitingOrPreviewing = true
-        frozenFrame = player.captureCurrentFrame()
-    } else if (!exitingOrPreviewing && wasExitingOrPreviewing) {
-        wasExitingOrPreviewing = false
+    if (frozenBvid != routeBvid) {
+        frozenBvid = routeBvid
+        wasFrozen = false
         frozenFrame = null
     }
-    val hasSnapshotFallback = exitingOrPreviewing && frozenFrame != null
+    if (freezeForTransition && !wasFrozen) {
+        wasFrozen = true
+        frozenFrame = player.captureCurrentFrame()
+    } else if (!freezeForTransition && wasFrozen) {
+        wasFrozen = false
+        if (!player.suppressSurfaceUntilMediaReset) {
+            frozenFrame = null
+        }
+    }
+    if (!freezeForTransition && !player.suppressSurfaceUntilMediaReset && frozenFrame != null) {
+        frozenFrame = null
+    }
+    val hasSnapshotFallback = frozenFrame != null && (freezeForTransition || player.suppressSurfaceUntilMediaReset)
     val playerLayer = remember(player) {
         AVPlayerLayer.playerLayerWithPlayer(player.avPlayer)
     }
-    LaunchedEffect(player, playerLayer, keepSurface, isTop) {
-        if (keepSurface || isTop) {
+    LaunchedEffect(player, playerLayer, keepSurface, isTop, otherPlaybackExiting) {
+        if ((keepSurface || isTop) && !otherPlaybackExiting) {
             IosMediaSession.attachPlayerLayer(player, playerLayer)
         }
     }
     DisposableEffect(player, playerLayer) {
-        IosMediaSession.attachPlayerLayer(player, playerLayer)
+        if ((keepSurface || isTop) && !otherPlaybackExiting) {
+            IosMediaSession.attachPlayerLayer(player, playerLayer)
+        }
         onDispose {
             IosMediaSession.detachPlayerLayer(playerLayer)
         }
@@ -308,7 +331,7 @@ actual fun BiliPlayerSurface(
     ) {
         val surfaceWidth = with(density) { surfaceSizePx.width.toDp().value.toDouble() }
         val surfaceHeight = with(density) { surfaceSizePx.height.toDp().value.toDouble() }
-        val unmountNativeSurface = exitingOrPreviewing || player.suppressSurfaceUntilMediaReset
+        val unmountNativeSurface = freezeForTransition || player.suppressSurfaceUntilMediaReset
         var containerView by remember(player) { mutableStateOf<PlayerContainerView?>(null) }
         DisposableEffect(player, containerView, isTop, unmountNativeSurface) {
             val view = containerView

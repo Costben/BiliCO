@@ -189,6 +189,13 @@ object PlaybackBridge {
         loadedRouteBvid = bvid
     }
 
+    fun isRouteMediaOwned(player: BiliPlayer, bvid: String): Boolean {
+        val ownedByPlayer = loadedRoutePlayer == null || loadedRoutePlayer === player
+        val ownedByBvid = loadedRouteBvid == bvid
+        val matchesActiveMedia = bvid.isNotEmpty() && activeMediaId.startsWith("$bvid/")
+        return ownedByPlayer && ownedByBvid && matchesActiveMedia
+    }
+
     fun forgetRouteOwner(player: BiliPlayer) {
         if (loadedRoutePlayer === player) {
             loadedRoutePlayer = null

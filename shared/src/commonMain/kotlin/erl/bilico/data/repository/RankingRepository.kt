@@ -7,6 +7,7 @@ import erl.bilico.data.network.BuvidManager
 import erl.bilico.data.network.WbiKeyManager
 import erl.bilico.data.network.WbiUtils
 import erl.bilico.data.util.Formatters
+import erl.bilico.data.util.VideoAspectCache
 import erl.bilico.platform.ioDispatcher
 import kotlinx.coroutines.withContext
 
@@ -49,6 +50,8 @@ class RankingRepository(
         if (bvid.isBlank()) return null
         val view = stat?.view ?: 0L
         val danmaku = stat?.danmaku ?: 0L
+        val resolvedAspect = dimension?.aspectRatio() ?: 0f
+        VideoAspectCache.record(bvid, resolvedAspect)
         return FeedVideo(
             bvid = bvid,
             aid = aid,
@@ -64,6 +67,7 @@ class RankingRepository(
             playCountText = Formatters.formatStat(view),
             danmakuText = Formatters.formatStat(danmaku),
             durationText = Formatters.formatDuration(duration.toLong()),
+            aspect = resolvedAspect,
         )
     }
 }

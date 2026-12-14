@@ -6,6 +6,7 @@ import erl.bilico.data.network.BiliApi
 import erl.bilico.data.network.BuvidManager
 import erl.bilico.data.session.SessionRepository
 import erl.bilico.data.util.Formatters
+import erl.bilico.data.util.VideoAspectCache
 import erl.bilico.platform.ioDispatcher
 import kotlinx.coroutines.withContext
 
@@ -70,6 +71,8 @@ class FavoriteRepository(
                 val list = response.data?.medias.orEmpty().mapNotNull { media ->
                     val bvid = media.bvid.ifBlank { media.bvId }
                     if (bvid.isBlank()) return@mapNotNull null
+                    val resolvedAspect = media.dimension?.aspectRatio() ?: 0f
+                    VideoAspectCache.record(bvid, resolvedAspect)
                     LibraryVideo(
                         bvid = bvid,
                         title = Formatters.decodeHtmlEntities(media.title),
@@ -80,6 +83,7 @@ class FavoriteRepository(
                         durationSec = media.duration,
                         aid = media.id,
                         favType = media.type.takeIf { it > 0 } ?: 2,
+                        aspect = resolvedAspect,
                     )
                 }
                 list to (response.data?.has_more == true)

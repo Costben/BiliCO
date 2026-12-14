@@ -7,6 +7,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.ViewModelStoreOwner
 import kotlinx.coroutines.Job
 
 class NavEntry(
@@ -50,6 +52,12 @@ class NavEntry(
     /** 当前正在驱动该页进退场动画的协程；打断时先取消旧任务再切状态。 */
     var transitionJob: Job? = null
 
+    /** 每个页面独立持有 ViewModelStore，避免同路由类型压栈时互相覆盖状态。 */
+    private val pageViewModelStore = ViewModelStore()
+    val viewModelStoreOwner: ViewModelStoreOwner = object : ViewModelStoreOwner {
+        override val viewModelStore: ViewModelStore get() = pageViewModelStore
+    }
+
     /**
      * 这一页从栈里彻底丢掉时执行（最小化不算，收进球的页面还在）。
      * 播放页用它释放播放器：一台准备好的播放器会占住几十 MB 的加载缓冲，不释放就得等 Activity 销毁。
@@ -60,6 +68,7 @@ class NavEntry(
         val callback = onDiscard
         onDiscard = null
         callback?.invoke()
+        pageViewModelStore.clear()
     }
 
     val activeOrigin: ExpandOrigin? get() = orbOverrideOrigin ?: origin

@@ -370,6 +370,7 @@ data class ArchiveMajor(
     @SerialName("duration_text") val durationText: String = "",
     @SerialName("jump_url") val jumpUrl: String = "",
     val stat: ArchiveStat? = null,
+    val dimension: VideoDimension? = null,
 )
 
 @Serializable

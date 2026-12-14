@@ -59,8 +59,10 @@ import erl.bilico.data.model.PlaybackEndMode
 import erl.bilico.data.model.VideoEpisode
 import erl.bilico.data.settings.AutoNextPreferences
 import erl.bilico.data.util.Formatters
+import erl.bilico.data.util.VideoAspectCache
 import erl.bilico.di.AppContainer
 import erl.bilico.ui.components.LoadingImage
+import erl.bilico.ui.components.PortraitVideoCoverBadge
 import io.github.suqi8.coui.kmp.basic.Icon
 import io.github.suqi8.coui.kmp.basic.Text
 import io.github.suqi8.coui.kmp.icon.COUIIcons
@@ -317,6 +319,17 @@ private fun AutoNextRecommendCard(
                 url = Formatters.sizedImageUrl(target.cover, coverWidthPx, coverHeightPx),
                 contentDescription = target.title,
                 modifier = Modifier.fillMaxSize(),
+            )
+            val targetPortrait = when (target) {
+                is AutoNextTarget.Recommend -> VideoAspectCache.isPortrait(target.video.bvid, target.video.aspect)
+                is AutoNextTarget.Episode -> VideoAspectCache.isPortrait(target.episode.bvid, target.episode.aspect)
+                is AutoNextTarget.Part -> false
+            }
+            PortraitVideoCoverBadge(
+                isPortrait = targetPortrait,
+                edgePadding = 3.dp,
+                iconSize = 10.dp,
+                cornerRadius = 4.dp,
             )
             Box(
                 modifier = Modifier

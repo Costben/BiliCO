@@ -302,6 +302,7 @@ internal fun HotFeedSection(
                             Route.Video(
                                 bvid = video.bvid,
                                 cover = Formatters.sizedImageUrl(video.cover, coverWidthPx, coverHeightPx),
+                                initialAspect = video.aspect,
                             ),
                             origin,
                         )

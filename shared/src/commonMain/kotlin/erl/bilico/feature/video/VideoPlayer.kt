@@ -285,7 +285,6 @@ internal fun VideoPlayer(
         isPlaying = isPlaying,
     )
     val isTop = LocalRouteIsTop.current
-    val keepSurface = LocalRouteKeepSurface.current
     val minimized = LocalRouteMinimized.current
     val frozenVideo = LocalStageFrozenVideo.current
     val stagePlayerVisible = LocalStagePlayerVisible.current
@@ -330,7 +329,7 @@ internal fun VideoPlayer(
                 .fillMaxSize()
                 .layerBackdropIf(captureMenuBackdrop, menuBackdrop),
         ) {
-            if (!minimized && !frozenVideo && stagePlayerVisible && !audioOnly && keepSurface) {
+            if (!minimized && !frozenVideo && stagePlayerVisible && !audioOnly) {
                 Box(
                     modifier = Modifier.fillMaxSize().clipToBounds(),
                     contentAlignment = Alignment.Center,

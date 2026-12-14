@@ -18,6 +18,8 @@ import erl.bilico.data.session.SessionRepository
 import erl.bilico.data.settings.FeedPreferences
 import erl.bilico.data.settings.SettingsRepository
 import erl.bilico.data.util.Formatters
+import erl.bilico.data.util.VideoAspectCache
+import erl.bilico.data.util.parseStoryUriAspect
 import erl.bilico.platform.ioDispatcher
 import erl.bilico.platform.logWarn
 import kotlinx.coroutines.flow.first
@@ -168,7 +170,10 @@ class FeedRepository(
                     if (item.adInfo != null) {
                         includePromoted
                     } else {
-                        item.cardGoto == "av" || item.goto == "av"
+                        item.cardGoto == "av" ||
+                            item.goto == "av" ||
+                            item.cardGoto == "vertical_av" ||
+                            item.goto == "vertical_av"
                     }
                 }
                 .mapNotNull { it.toFeedVideo() }
@@ -496,6 +501,14 @@ class FeedRepository(
         val legacyFeedback = threePoint?.feedbacks.orEmpty()
             .map { FeedDislikeReason(id = it.id, name = it.name, toast = it.toast, isFeedback = true) }
 
+        val isVerticalCard = cardGoto == "vertical_av" ||
+            goto == "vertical_av" ||
+            uri.startsWith("bilibili://story/")
+        val resolvedAspect = dimension?.aspectRatio()?.takeIf { it > 0f }
+            ?: parseStoryUriAspect(uri).takeIf { it > 0f }
+            ?: if (isVerticalCard) 9f / 16f else 0f
+        VideoAspectCache.record(resolvedBvid, resolvedAspect)
+
         return FeedVideo(
             bvid = resolvedBvid,
             aid = aidValue,
@@ -519,6 +532,7 @@ class FeedRepository(
             tid = args?.tid ?: 0,
             dislikeReasons = v2Dislike.ifEmpty { legacyDislike },
             dislikeFeedbacks = v2Feedback.ifEmpty { legacyFeedback },
+            aspect = resolvedAspect,
         )
     }
 
@@ -527,6 +541,9 @@ class FeedRepository(
         val cover = pic?.takeIf { it.isNotBlank() } ?: return null
         val viewCount = stat?.view ?: 0L
         val seconds = (duration ?: 0).toLong().coerceAtLeast(0L)
+        val resolvedAspect = dimension?.aspectRatio()?.takeIf { it > 0f }
+            ?: if (goto == "vertical_av") 9f / 16f else 0f
+        VideoAspectCache.record(videoBvid, resolvedAspect)
         return FeedVideo(
             bvid = videoBvid,
             aid = id,
@@ -544,6 +561,7 @@ class FeedRepository(
             durationText = Formatters.formatDuration(seconds),
             isFollowed = isFollowed == 1,
             isPromoted = businessInfo != null,
+            aspect = resolvedAspect,
         )
     }
 

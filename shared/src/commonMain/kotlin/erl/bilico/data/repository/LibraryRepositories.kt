@@ -7,6 +7,7 @@ import erl.bilico.data.network.BiliApi
 import erl.bilico.data.network.BuvidManager
 import erl.bilico.data.session.SessionRepository
 import erl.bilico.data.util.Formatters
+import erl.bilico.data.util.VideoAspectCache
 import erl.bilico.platform.ioDispatcher
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -35,6 +36,8 @@ class WatchLaterRepository(
                 val data = response.data
                 val items = data?.list.orEmpty().mapNotNull { item ->
                     if (item.bvid.isBlank()) return@mapNotNull null
+                    val resolvedAspect = item.dimension?.aspectRatio() ?: 0f
+                    VideoAspectCache.record(item.bvid, resolvedAspect)
                     LibraryVideo(
                         bvid = item.bvid,
                         title = Formatters.decodeHtmlEntities(item.title),
@@ -48,6 +51,7 @@ class WatchLaterRepository(
                         durationSec = item.duration,
                         progressSec = item.progress,
                         aid = item.aid,
+                        aspect = resolvedAspect,
                     )
                 }
                 items to (pn * PAGE_SIZE < (data?.count ?: 0))

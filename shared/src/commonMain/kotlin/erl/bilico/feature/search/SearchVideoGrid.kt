@@ -40,6 +40,8 @@ import androidx.compose.ui.unit.sp
 import erl.bilico.data.model.SearchVideo
 import erl.bilico.data.settings.CoverAspect
 import erl.bilico.data.util.Formatters
+import erl.bilico.data.util.VideoAspectCache
+import erl.bilico.ui.components.PortraitVideoCoverBadge
 import erl.bilico.ui.NavState
 import erl.bilico.ui.Route
 import erl.bilico.ui.RowScrollState
@@ -191,6 +193,7 @@ internal fun LazyGridScope.searchVideoGridItems(
                         Route.Video(
                             bvid = video.bvid,
                             cover = Formatters.sizedImageUrl(video.cover, coverWidthPx, coverHeightPx),
+                            initialAspect = VideoAspectCache.resolve(video.bvid, video.aspect),
                         ),
                         origin,
                     )
@@ -239,6 +242,12 @@ private fun SearchVideoGridCard(
                         .clip(SearchGridCoverShape),
                 ) {
                     CoverImage(url = coverUrl, modifier = Modifier.fillMaxSize())
+                    PortraitVideoCoverBadge(
+                        isPortrait = VideoAspectCache.isPortrait(video.bvid, video.aspect),
+                        edgePadding = 5.dp,
+                        iconSize = 12.dp,
+                        cornerRadius = 5.dp,
+                    )
                     SearchVideoCoverBadges(playText = video.playText, durationText = video.durationText)
                 }
                 Column(

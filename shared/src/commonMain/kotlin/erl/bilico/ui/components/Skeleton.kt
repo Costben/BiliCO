@@ -1,6 +1,8 @@
 package erl.bilico.ui.components
 
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
@@ -26,9 +28,11 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.util.lerp
 import erl.bilico.ui.LocalRouteIsTop
 import erl.bilico.ui.LocalRouteTransition
 import io.github.suqi8.coui.kmp.theme.COUITheme
@@ -98,6 +102,7 @@ internal fun SkeletonRevealContainer(
     resetKey: Any?,
     modifier: Modifier = Modifier,
     fillMaxSize: Boolean = true,
+    expandOnReveal: Boolean = false,
     skeleton: @Composable () -> Unit,
     content: @Composable () -> Unit,
 ) {
@@ -108,32 +113,63 @@ internal fun SkeletonRevealContainer(
         } else if (revealAlpha.value < 1f) {
             revealAlpha.animateTo(
                 targetValue = 1f,
-                animationSpec = tween(durationMillis = SKELETON_REVEAL_DURATION_MS, easing = LinearOutSlowInEasing),
+                animationSpec = tween(
+                    durationMillis = if (expandOnReveal) 260 else SKELETON_REVEAL_DURATION_MS,
+                    easing = if (expandOnReveal) FastOutSlowInEasing else LinearOutSlowInEasing,
+                ),
             )
         }
     }
 
     val crossfading = !showSkeleton && revealAlpha.value < 0.999f
-    Box(modifier) {
-        when {
-            showSkeleton -> skeleton()
-            crossfading -> {
-                val alphaValue = revealAlpha.value.coerceIn(0f, 1f)
-                Box(
-                    (if (fillMaxSize) Modifier.fillMaxSize() else Modifier.fillMaxWidth())
-                        .graphicsLayer { alpha = alphaValue },
-                ) {
-                    content()
+    val alphaValue = revealAlpha.value.coerceIn(0f, 1f)
+    Box(
+        modifier = if (expandOnReveal && !fillMaxSize) {
+            modifier.animateContentSize(tween(durationMillis = 260, easing = FastOutSlowInEasing))
+        } else {
+            modifier
+        },
+    ) {
+        if (!showSkeleton) {
+            val baseModifier = if (fillMaxSize) Modifier.fillMaxSize() else Modifier.fillMaxWidth()
+            val contentModifier = if (crossfading) {
+                val expandScale = if (expandOnReveal) lerp(0.975f, 1f, alphaValue) else 1f
+                baseModifier.graphicsLayer {
+                    alpha = alphaValue
+                    if (expandOnReveal) {
+                        transformOrigin = TransformOrigin(0.5f, 0f)
+                        scaleX = expandScale
+                        scaleY = expandScale
+                        translationY = (1f - alphaValue) * 10.dp.toPx()
+                    }
                 }
-                Box(
-                    (if (fillMaxSize) Modifier.fillMaxSize() else Modifier.matchParentSize())
-                        .clipToBounds()
-                        .graphicsLayer { alpha = 1f - alphaValue },
-                ) {
-                    skeleton()
-                }
+            } else {
+                baseModifier
             }
-            else -> content()
+            Box(contentModifier) {
+                content()
+            }
+        }
+        // 保持同一槽位挂载 skeleton，避免显隐交接时重建并重播展开动画。
+        if (showSkeleton || crossfading) {
+            val skeletonModifier = if (crossfading) {
+                (if (fillMaxSize) Modifier.fillMaxSize() else Modifier.matchParentSize())
+                    .clipToBounds()
+                    .graphicsLayer {
+                        alpha = 1f - alphaValue
+                        if (expandOnReveal) {
+                            transformOrigin = TransformOrigin(0.5f, 0f)
+                            val outScale = lerp(1f, 0.985f, alphaValue)
+                            scaleX = outScale
+                            scaleY = outScale
+                        }
+                    }
+            } else {
+                Modifier
+            }
+            Box(skeletonModifier) {
+                skeleton()
+            }
         }
     }
 }

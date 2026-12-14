@@ -49,6 +49,7 @@ import coil3.compose.AsyncImage
 import erl.bilico.data.model.FeedVideo
 import erl.bilico.data.settings.CoverAspect
 import erl.bilico.data.util.Formatters
+import erl.bilico.data.util.VideoAspectCache
 import erl.bilico.ui.components.Avatar
 import erl.bilico.ui.components.CouiMenuItem
 import erl.bilico.ui.components.CouiPopupMenu
@@ -61,6 +62,7 @@ import erl.bilico.ui.components.MenuReportIcon
 import erl.bilico.ui.components.MenuShareIcon
 import erl.bilico.ui.components.MenuWatchLaterIcon
 import erl.bilico.ui.components.OfficialVerifyBadge
+import erl.bilico.ui.components.PortraitVideoCoverBadge
 import erl.bilico.ui.components.menuIcon
 import io.github.suqi8.coui.kmp.basic.Card
 import io.github.suqi8.coui.kmp.basic.Icon
@@ -213,6 +215,12 @@ internal fun FeedCard(
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
+            )
+            PortraitVideoCoverBadge(
+                isPortrait = VideoAspectCache.isPortrait(video.bvid, video.aspect),
+                edgePadding = metrics.edgeInset + 2.dp,
+                iconSize = (metrics.chipIconSize + 3.dp).coerceAtLeast(11.dp),
+                cornerRadius = 4.dp,
             )
             // 底部一行：整数化紧凑格式 + 仅在窄屏多列才默认隐藏弹幕；宽屏/平板每张卡片足够宽时展示弹幕，放不下再由 CoverBottomBadges 自动回退为「播放+时长」。
             val estimatedCardWidthDp = LocalScreenConfig.current.screenWidthDp / columns.coerceAtLeast(1)

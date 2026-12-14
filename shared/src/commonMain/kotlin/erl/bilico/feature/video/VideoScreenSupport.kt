@@ -52,7 +52,6 @@ import erl.bilico.player.BiliPlayerListener
 import erl.bilico.player.PlaybackBridge
 import erl.bilico.player.PlayerStates
 import erl.bilico.player.hasPlayIntent
-import erl.bilico.ui.ExpandOrigin
 import erl.bilico.ui.NavState
 import erl.bilico.ui.Route
 import io.github.suqi8.coui.kmp.basic.Text
@@ -93,54 +92,6 @@ internal fun submitDanmaku(
                 }
                 .onFailure { viewModel.showMessage(it.message ?: "发送弹幕失败") }
         }
-    }
-}
-
-internal data class SplitVideoHistoryEntry(
-    val route: Route.Video,
-    val cachedState: VideoUiState?,
-)
-
-@Stable
-internal class SplitVideoHistoryController(
-    val entries: androidx.compose.runtime.snapshots.SnapshotStateList<SplitVideoHistoryEntry>,
-) {
-    var restoredState by mutableStateOf<VideoUiState?>(null)
-
-    fun pushOrOpen(
-        windowLandscape: Boolean,
-        nav: NavState,
-        currentBvid: String,
-        currentCid: Long,
-        positionMs: Long,
-        offline: Boolean,
-        promoted: Boolean,
-        cachedState: VideoUiState?,
-        onBeforeSwitch: (Long) -> Unit,
-        nextRoute: Route.Video,
-        origin: ExpandOrigin? = null,
-    ) {
-        if (!windowLandscape) {
-            nav.push(nextRoute, origin)
-            return
-        }
-        val posSec = positionMs / 1000L
-        onBeforeSwitch(posSec)
-        entries.add(
-            SplitVideoHistoryEntry(
-                route = Route.Video(currentBvid, posSec, currentCid, offline = offline, promoted = promoted),
-                cachedState = cachedState,
-            ),
-        )
-        nav.replaceTop(nextRoute)
-    }
-
-    fun popToPrevious(nav: NavState, positionMs: Long, onBeforeSwitch: (Long) -> Unit): Boolean {
-        val prev = entries.removeLastOrNull() ?: return false
-        onBeforeSwitch(positionMs / 1000L)
-        restoredState = prev.cachedState
-        nav.replaceTop(prev.route)
-        return true
     }
 }
 
@@ -384,6 +335,7 @@ internal fun BindPlayerEvents(
     player: BiliPlayer,
     viewModel: VideoViewModel,
     container: AppContainer,
+    bvid: String,
     onPlayingChanged: (Boolean) -> Unit,
     onBufferingChanged: (Boolean) -> Unit,
     onPlayIntentChanged: (Boolean) -> Unit = {},
@@ -400,13 +352,16 @@ internal fun BindPlayerEvents(
     val currentOnEnded by rememberUpdatedState(onPlaybackEnded)
     val currentOnLeaveEnded by rememberUpdatedState(onPlaybackLeaveEnded)
     val currentViewModel by rememberUpdatedState(viewModel)
+    val currentBvid by rememberUpdatedState(bvid)
 
-    DisposableEffect(player) {
+    fun ownsCurrentMedia(): Boolean = PlaybackBridge.isRouteMediaOwned(player, currentBvid)
+
+    DisposableEffect(player, bvid) {
         currentOnPlaying(player.isPlaying)
         currentOnBuffering(player.playbackState == PlayerStates.STATE_BUFFERING)
         currentOnPlayIntent(player.hasPlayIntent)
         val initialSize = player.videoSize
-        if (initialSize.width > 0 && initialSize.height > 0) {
+        if (ownsCurrentMedia() && initialSize.width > 0 && initialSize.height > 0) {
             currentOnAspect(initialSize.width.toFloat() / initialSize.height.toFloat())
         }
         val listener = object : BiliPlayerListener {
@@ -420,7 +375,7 @@ internal fun BindPlayerEvents(
             }
 
             override fun onVideoSizeChanged(width: Int, height: Int) {
-                if (width > 0 && height > 0) {
+                if (ownsCurrentMedia() && width > 0 && height > 0) {
                     currentOnAspect(width.toFloat() / height.toFloat())
                 }
             }

@@ -30,6 +30,7 @@ data class RecommendItem(
     @SerialName("is_followed") val isFollowed: Int = 0,
     /** 商业推广信息；非空表示这条推荐是推广内容。 */
     @SerialName("business_info") val businessInfo: kotlinx.serialization.json.JsonElement? = null,
+    val dimension: VideoDimension? = null,
 )
 
 @Serializable
@@ -81,6 +82,7 @@ data class AppFeedItem(
     @SerialName("three_point") val threePoint: AppFeedThreePoint? = null,
     @SerialName("three_point_v2") val threePointV2: List<AppFeedThreePointV2> = emptyList(),
     @SerialName("ad_info") val adInfo: kotlinx.serialization.json.JsonElement? = null,
+    val dimension: VideoDimension? = null,
 )
 
 @Serializable

@@ -369,7 +369,7 @@ fun WatchLaterScreen(
                             if (swipe.isRevealed) {
                                 scope.launch { swipe.close() }
                             } else {
-                                nav.push(Route.Video(video.bvid, video.progressSec.toLong()))
+                                nav.push(Route.Video(video.bvid, video.progressSec.toLong(), initialAspect = video.aspect))
                             }
                         }
                         .padding(8.dp),

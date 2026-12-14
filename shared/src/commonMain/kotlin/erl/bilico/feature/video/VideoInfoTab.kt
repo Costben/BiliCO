@@ -4,6 +4,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -175,6 +176,7 @@ internal fun VideoInfoTab(
         showSkeleton = detail == null && isLoading,
         resetKey = bvid,
         modifier = modifier,
+        expandOnReveal = true,
         skeleton = {
             VideoInfoSkeleton(
                 topInset = topInset,
@@ -472,6 +474,7 @@ internal fun VideoSplitSummaryPanel(
         showSkeleton = detail == null && isLoading,
         resetKey = bvid,
         modifier = modifier,
+        expandOnReveal = true,
         skeleton = { VideoSplitSummarySkeleton(bottomInset = bottomInset) },
     ) {
         when {
@@ -491,8 +494,9 @@ internal fun VideoSplitSummaryPanel(
                     .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Start)),
             ) {
                 val compactHeight = maxHeight < 180.dp
-                val topPad = if (compactHeight) 10.dp else 16.dp
-                val bottomPad = (if (compactHeight) 10.dp else 16.dp) + bottomInset
+                val topPad by animateDpAsState(if (compactHeight) 10.dp else 16.dp, tween(220, easing = ColorOSMoveEase))
+                val bottomPad by animateDpAsState((if (compactHeight) 10.dp else 16.dp) + bottomInset, tween(220, easing = ColorOSMoveEase))
+                val rowSpacing by animateDpAsState(if (compactHeight) 6.dp else 10.dp, tween(220, easing = ColorOSMoveEase))
                 val minContentHeight = (maxHeight - topPad - bottomPad).coerceAtLeast(0.dp)
                 Column(
                     modifier = Modifier
@@ -503,8 +507,9 @@ internal fun VideoSplitSummaryPanel(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(min = minContentHeight),
-                        verticalArrangement = Arrangement.spacedBy(if (compactHeight) 6.dp else 10.dp),
+                            .heightIn(min = minContentHeight)
+                            .animateContentSize(tween(240, easing = ColorOSMoveEase)),
+                        verticalArrangement = Arrangement.spacedBy(rowSpacing),
                     ) {
                         UpRow(
                             detail = detail,
@@ -588,6 +593,7 @@ internal fun VideoRecommendTab(
         showSkeleton = detail == null && isLoading,
         resetKey = bvid,
         modifier = modifier,
+        expandOnReveal = true,
         skeleton = { VideoRecommendSkeleton(topInset = topInset, bottomInset = bottomInset, showCardFrame = relatedCardFrame) },
     ) {
         when {
@@ -1248,7 +1254,16 @@ private fun LazyListScope.videoSelectionsAndRelatedItems(
             Box(
                 Modifier
                     .padding(horizontal = 16.dp)
-                    .graphicsLayer { alpha = relatedAlpha() },
+                    .graphicsLayer {
+                        val a = relatedAlpha()
+                        alpha = a
+                        if (a < 0.999f) {
+                            val s = 0.975f + 0.025f * a
+                            scaleX = s
+                            scaleY = s
+                            translationY = (1f - a) * 8.dp.toPx()
+                        }
+                    },
             ) {
                 RelatedVideoRow(
                     video = video,

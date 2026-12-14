@@ -51,7 +51,7 @@ internal fun DynamicDetailPostCard(
                     artId > 0L -> nav.push(Route.Article(artId, target.title.ifBlank { target.authorName }))
                     targetDynId.isNotBlank() && targetDynId != cleanId ->
                         nav.push(Route.Opus(targetDynId, target.title.ifBlank { target.authorName }), origin)
-                    video != null -> nav.push(Route.Video(video.bvid), origin)
+                    video != null -> nav.push(Route.Video(video.bvid, initialAspect = video.aspect), origin)
                 }
             },
             onWatchLater = onWatchLater,

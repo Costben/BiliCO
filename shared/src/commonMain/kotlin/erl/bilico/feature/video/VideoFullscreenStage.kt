@@ -1,6 +1,7 @@
 package erl.bilico.feature.video
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -96,6 +97,26 @@ internal fun VideoFullscreenStage(
     val nativeRotation = rotationPolicy.nativeRotation
     val currentNativeRotation by rememberUpdatedState(nativeRotation)
     val aspect = if (videoAspect > 0f) videoAspect else DEFAULT_VIDEO_ASPECT
+    val animatedStageAspect = remember { Animatable(aspect) }
+    LaunchedEffect(aspect) {
+        if (kotlin.math.abs(animatedStageAspect.targetValue - aspect) > 0.001f) {
+            animatedStageAspect.animateTo(
+                targetValue = aspect,
+                animationSpec = tween(durationMillis = 280, easing = ColorOSMoveEase),
+            )
+        }
+    }
+    val wantFullSplitHeight = splitBelowContent == null
+    val splitFullHeightFraction = remember { Animatable(if (wantFullSplitHeight) 1f else 0f) }
+    LaunchedEffect(wantFullSplitHeight) {
+        val target = if (wantFullSplitHeight) 1f else 0f
+        if (kotlin.math.abs(splitFullHeightFraction.targetValue - target) > 0.001f) {
+            splitFullHeightFraction.animateTo(
+                targetValue = target,
+                animationSpec = tween(durationMillis = 280, easing = ColorOSMoveEase),
+            )
+        }
+    }
     // 原地旋转时窗口一直是竖屏，竖屏视频靠这里判断成竖屏舞台，否则会被当成横屏内容横过来。
     val portraitStage = isPortraitVideoStage(
         videoAspect,
@@ -523,11 +544,18 @@ internal fun VideoFullscreenStage(
                 },
             )
 
-            // 1: 横屏分栏左侧视频下方简介区（画在播放器之下，全屏扩展时自然被播放器覆盖）。
+            // 1: 横屏分栏左侧视频下方简介区（画在播放器之下，全屏扩展或切为全高布局时平滑淡出覆盖）。
             Box(
                 modifier = Modifier
                     .background(pageSurface)
-                    .clipToBounds(),
+                    .clipToBounds()
+                    .graphicsLayer {
+                        alpha = if (splitBelowContent == null) {
+                            (1f - splitFullHeightFraction.value).coerceIn(0f, 1f)
+                        } else {
+                            1f
+                        }
+                    },
                 content = {
                     if (splitLandscape && splitBelowContent != null) {
                         CompositionLocalProvider(LocalStageSplitLandscape provides true) {
@@ -556,7 +584,7 @@ internal fun VideoFullscreenStage(
                             val maxW = constraints.maxWidth.coerceAtLeast(1)
                             val maxH = constraints.maxHeight.coerceAtLeast(1)
                             val expand = if (landscapeSplitCapable) landscapeExpand.value else 0f
-                            val targetSplitH = if (splitBelowContent != null && splitPlayerHeightPx > 0) {
+                            val targetSplitH = if (splitPlayerHeightPx > 0) {
                                 splitPlayerHeightPx.coerceIn(1, maxH)
                             } else {
                                 maxH
@@ -707,7 +735,7 @@ internal fun VideoFullscreenStage(
             .fillMaxSize()
             .drawBehind {
                 if (splitLandscape) {
-                    val targetH = if (splitBelowContent != null && splitPlayerHeightPx > 0) {
+                    val targetH = if (splitPlayerHeightPx > 0) {
                         splitPlayerHeightPx.toFloat()
                     } else {
                         size.height
@@ -773,13 +801,20 @@ internal fun VideoFullscreenStage(
             0
         }
         val splitPlayerW = if (isSplit) (winW - splitDetailW).coerceAtLeast(1) else winW
-        val splitPlayerH = if (isSplit && splitBelowContent != null) {
+        val fullFrac = splitFullHeightFraction.value.coerceIn(0f, 1f)
+        val splitPlayerH = if (isSplit && (splitBelowContent != null || fullFrac < 0.999f)) {
             val minBelowPx = min(with(density) { 108.dp.roundToPx() }, (winH * 0.30f).roundToInt())
             val maxPlayerH = min(
                 (winH - minBelowPx).coerceAtLeast((winH * 0.55f).roundToInt()),
                 (winH * 0.72f).roundToInt(),
             ).coerceAtLeast(1)
-            (splitPlayerW / aspect).roundToInt().coerceIn(1, maxPlayerH)
+            val stageAspect = animatedStageAspect.value.coerceAtLeast(0.25f)
+            val belowSplitH = (splitPlayerW / stageAspect).roundToInt().coerceIn(1, maxPlayerH)
+            if (fullFrac <= 0.001f) {
+                belowSplitH
+            } else {
+                lerp(belowSplitH.toFloat(), winH.toFloat(), fullFrac).roundToInt().coerceIn(1, winH)
+            }
         } else {
             winH
         }
@@ -826,7 +861,7 @@ internal fun VideoFullscreenStage(
             },
         )
         val splitBelow = measurables[1].measure(
-            if (isSplit && splitBelowContent != null) {
+            if (isSplit && splitPlayerH < winH && (splitBelowContent != null || fullFrac < 0.999f)) {
                 Constraints.fixed(splitPlayerW, (winH - splitPlayerH).coerceAtLeast(1))
             } else {
                 Constraints.fixed(0, 0)
@@ -861,7 +896,7 @@ internal fun VideoFullscreenStage(
         layout(winW, winH) {
             if (isSplit) {
                 detail.place(splitPlayerW, 0)
-                if (splitBelowContent != null) splitBelow.place(0, splitPlayerH)
+                if (splitBelow.width > 0 && splitBelow.height > 0) splitBelow.place(0, splitPlayerH)
             } else {
                 detail.place(0, if (windowLandscape) 0 else detailTop)
             }

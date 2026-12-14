@@ -236,7 +236,7 @@ fun SpaceCollectionScreen(
         ) { video ->
             LibraryVideoRow(
                 video = video,
-                onClick = { nav.push(Route.Video(video.bvid)) },
+                onClick = { nav.push(Route.Video(video.bvid, initialAspect = video.aspect)) },
                 longPressItems = rememberSpaceVideoMenuItems(
                     video = video,
                     profile = null,

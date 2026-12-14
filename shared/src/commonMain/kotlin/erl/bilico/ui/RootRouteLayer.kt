@@ -376,6 +376,7 @@ private fun RouteContent(route: Route, nav: NavState, container: AppContainer) {
             offline = route.offline,
             promoted = route.promoted,
             cover = route.cover,
+            initialAspect = route.initialAspect,
         )
         is Route.LiveRoom -> LiveRoomScreen(container, nav, route.roomId)
         is Route.Space -> SpaceScreen(nav, container, route.mid)

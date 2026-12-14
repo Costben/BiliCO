@@ -27,6 +27,7 @@ data class RankingItem(
     val pubdate: Long = 0,
     val owner: RankingOwner? = null,
     val stat: RankingStat? = null,
+    val dimension: VideoDimension? = null,
 )
 
 @Serializable

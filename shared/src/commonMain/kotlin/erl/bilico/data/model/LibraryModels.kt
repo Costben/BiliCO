@@ -71,6 +71,7 @@ data class FavMedia(
     val duration: Int = 0,
     val upper: LibraryUpper? = null,
     @SerialName("cnt_info") val cntInfo: FavMediaCount? = null,
+    val dimension: VideoDimension? = null,
 )
 
 @Serializable
@@ -106,6 +107,7 @@ data class WatchLaterItem(
     val progress: Int = 0,
     val owner: LibraryUpper? = null,
     val stat: VideoStat? = null,
+    val dimension: VideoDimension? = null,
 )
 
 // ---------- 关注列表 ----------

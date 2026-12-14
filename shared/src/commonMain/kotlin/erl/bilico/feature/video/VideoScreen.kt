@@ -20,7 +20,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -32,17 +31,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import erl.bilico.data.model.FavoriteFolder
 import erl.bilico.data.model.SponsorCategory
 import erl.bilico.data.model.VideoEpisode
 import erl.bilico.data.model.isHdr
 import erl.bilico.data.settings.LandscapeSplitLayout
+import erl.bilico.data.util.VideoAspectCache
 import erl.bilico.di.AppContainer
 import erl.bilico.feature.comment.ReplyThreadController
 import erl.bilico.feature.feed.shareVideo
 import erl.bilico.platform.LocalPlatformContext
-import erl.bilico.platform.LocalScreenConfig
 import erl.bilico.platform.PlatformBackHandler
 import erl.bilico.platform.canEnterPip
 import erl.bilico.platform.enterPipNow
@@ -60,6 +60,7 @@ import erl.bilico.ui.LocalRouteMinimized
 import erl.bilico.ui.LocalRouteTransition
 import erl.bilico.ui.NavState
 import erl.bilico.ui.Route
+import erl.bilico.ui.isPlayback
 import erl.bilico.ui.components.LocalCommentSeek
 import erl.bilico.ui.components.SPONSOR_BADGE_CONFIRMED
 import erl.bilico.ui.components.SPONSOR_BADGE_TEXT
@@ -85,6 +86,7 @@ fun VideoScreen(
     offline: Boolean = false,
     promoted: Boolean = false,
     cover: String = "",
+    initialAspect: Float = 0f,
 ) {
     val routeTransition = LocalRouteTransition.current
     val isMinimized = LocalRouteMinimized.current
@@ -137,7 +139,12 @@ fun VideoScreen(
         }
     }
 
-    val viewModel: VideoViewModel = viewModel(key = "video") {
+    val playbackEntry = LocalNavEntry.current
+    val routeViewModelOwner = playbackEntry?.viewModelStoreOwner ?: checkNotNull(LocalViewModelStoreOwner.current)
+    val viewModel: VideoViewModel = viewModel(
+        key = "video",
+        viewModelStoreOwner = routeViewModelOwner,
+    ) {
         VideoViewModel(
             container.video, container.downloads, container.heartbeat,
             container.interactions, container.session, container.settings,
@@ -148,10 +155,7 @@ fun VideoScreen(
         if (stageReady || isMinimized) viewModel.state else MutableStateFlow(viewModel.state.value)
     }
     val currentState by stateFlow.collectAsStateWithLifecycle()
-    val splitNav = remember { SplitVideoHistoryController(mutableStateListOf()) }
-    var cachedUiState by remember(bvid) {
-        mutableStateOf(splitNav.restoredState?.takeIf { it.detail?.bvid == bvid })
-    }
+    var cachedUiState by remember(bvid) { mutableStateOf<VideoUiState?>(null) }
     var savedPositionMs by remember(bvid) { mutableLongStateOf(startPositionMs) }
     if ((stageReady || isMinimized) && viewModel.currentBvid == bvid && currentState.detail != null) {
         SideEffect {
@@ -160,7 +164,6 @@ fun VideoScreen(
                 isPlaybackLoading = false,
                 playbackError = null,
             )
-            if (splitNav.restoredState != null) splitNav.restoredState = null
         }
     }
     val liveState = if (viewModel.currentBvid == bvid) currentState
@@ -192,7 +195,9 @@ fun VideoScreen(
 
     val context = LocalPlatformContext.current
     val isTop = LocalRouteIsTop.current
-    val playbackEntry = LocalNavEntry.current
+    val otherVideoExiting = playbackEntry != null && nav.stack.any {
+        it !== playbackEntry && it.route.isPlayback() && it.exiting
+    }
     val staysInOrb = isMinimized || playbackEntry?.minimizingToOrb == true
     val isActiveRoute = isTop || staysInOrb
     val player = if (playerReady || isMinimized) rememberPlaybackPlayer("video") { buildConfiguredBiliPlayer(context) } else null
@@ -206,15 +211,15 @@ fun VideoScreen(
         }
         onDispose { }
     }
-    if (isTop && player != null) {
+    if (isTop && !otherVideoExiting && player != null) {
         PlaybackBridge.suppressStaleFrameForRoute(player, bvid)
     }
-    LaunchedEffect(isTop, player, bvid) {
-        if (!isTop || player == null) return@LaunchedEffect
+    LaunchedEffect(isTop, otherVideoExiting, player, bvid) {
+        if (!isTop || otherVideoExiting || player == null) return@LaunchedEffect
         PlaybackBridge.resetPlayerIfSwitchingRoute(player, bvid)
     }
-    LaunchedEffect(isTop, bvid, startPositionMs, initialCid, offline) {
-        if (!isTop) return@LaunchedEffect
+    LaunchedEffect(isTop, stageReady, isMinimized, otherVideoExiting, bvid, startPositionMs, initialCid, offline) {
+        if (!isTop || (!stageReady && !isMinimized) || otherVideoExiting) return@LaunchedEffect
         if (nav.minimizedEntry?.route is Route.Video) {
             nav.dismissMinimized(pausePlayback = false)
         }
@@ -234,10 +239,14 @@ fun VideoScreen(
         }
     }
 
+    val knownInitialAspect = remember(bvid, initialAspect) {
+        VideoAspectCache.resolve(bvid, initialAspect)
+    }
     var playerVideoAspect by remember(bvid, state.selectedCid) { mutableFloatStateOf(0f) }
     val effectiveVideoAspect = playerVideoAspect.takeIf { it > 0f }
         ?: state.detail?.aspectFor(state.selectedCid)?.takeIf { it > 0f }
         ?: state.source?.aspect?.takeIf { it > 0f }
+        ?: knownInitialAspect.takeIf { it > 0f }
         ?: 0f
     var screenLocked by remember { mutableStateOf(false) }
     val fsController = rememberPlayerFullscreenController(
@@ -311,7 +320,10 @@ fun VideoScreen(
     LaunchedEffect(isTop, staysInOrb) {
         if (!isTop) {
             val position = player?.currentPosition?.coerceAtLeast(0L) ?: clock.positionMs
-            if (position > 0L) savedPositionMs = position
+            if (position > 0L) {
+                savedPositionMs = position
+                viewModel.preserveResumePosition(position)
+            }
             if (!staysInOrb) {
                 if (player?.isPlaying == true) player.pause()
                 if (playbackEntry?.exiting != true) {
@@ -334,12 +346,26 @@ fun VideoScreen(
         container = container,
         onExecuteTarget = { target ->
             when (target) {
-                is AutoNextTarget.Recommend -> nav.replaceTop(Route.Video(target.video.bvid, 0L))
+                is AutoNextTarget.Recommend -> nav.replaceTop(
+                    Route.Video(
+                        target.video.bvid,
+                        0L,
+                        cover = target.video.cover,
+                        initialAspect = VideoAspectCache.resolve(target.video.bvid, target.video.aspect),
+                    ),
+                )
                 is AutoNextTarget.Part -> {
                     if (viewModel.currentBvid == target.bvid) {
                         viewModel.playPartByCid(target.cid)
                     } else {
-                        nav.replaceTop(Route.Video(target.bvid, 0L, target.cid))
+                        nav.replaceTop(
+                            Route.Video(
+                                target.bvid,
+                                0L,
+                                target.cid,
+                                initialAspect = VideoAspectCache.resolve(target.bvid),
+                            ),
+                        )
                     }
                 }
                 is AutoNextTarget.Episode -> {
@@ -354,7 +380,14 @@ fun VideoScreen(
                             viewModel.playPartByCid(targetCid)
                         }
                     } else {
-                        nav.replaceTop(Route.Video(target.episode.bvid, 0L, target.episode.cid))
+                        nav.replaceTop(
+                            Route.Video(
+                                target.episode.bvid,
+                                0L,
+                                target.episode.cid,
+                                initialAspect = VideoAspectCache.resolve(target.episode.bvid, target.episode.aspect),
+                            ),
+                        )
                     }
                 }
             }
@@ -405,7 +438,7 @@ fun VideoScreen(
 
     if (player != null) {
         VideoPlaybackEffects(
-            player = player, bvid = bvid, isTop = isTop, isActiveRoute = isActiveRoute,
+            player = player, bvid = bvid, isTop = isTop && !otherVideoExiting, isActiveRoute = isActiveRoute,
             isPlaying = isPlaying, state = state, viewModel = viewModel,
             container = container, nav = nav, clock = clock,
             attempts = playbackAttempts, effectiveSpeed = effectiveSpeed,
@@ -416,7 +449,11 @@ fun VideoScreen(
             onError = { error ->
                 if (playbackAttempts?.next() != true) playerError = describePlaybackError(error)
             },
-            onClearError = { playerError = null }, onVideoAspectChanged = { playerVideoAspect = it },
+            onClearError = { playerError = null },
+            onVideoAspectChanged = {
+                playerVideoAspect = it
+                VideoAspectCache.record(bvid, it)
+            },
             onPromptAutoNextRecommend = promptAutoNext, onCancelAutoNext = autoNextController::cancel,
         )
     }
@@ -522,22 +559,17 @@ fun VideoScreen(
     val renderReportVideo = rememberReportVideoDialog(
         visible = reportVideoVisible, aid = detailAid, bvid = bvid, title = state.detail?.title.orEmpty(),
     ) { reportVideoVisible = false }
-    val windowLandscape = LocalScreenConfig.current.isLandscape
-    val allowLandscape by container.settings.allowLandscape.collectAsStateWithLifecycle()
     fun openVideoRoute(nextRoute: Route.Video, origin: erl.bilico.ui.ExpandOrigin? = null) {
-        splitNav.pushOrOpen(
-            windowLandscape && allowLandscape, nav, bvid, state.selectedCid,
-            player?.currentPosition?.coerceAtLeast(0L) ?: clock.positionMs,
-            offline, promoted, cachedUiState,
-            { posSec -> autoNextController.cancel(); viewModel.flushHeartbeat(posSec, container.scope) },
-            nextRoute,
-            origin,
-        )
-    }
-    PlatformBackHandler(enabled = !fullscreen && splitNav.entries.isNotEmpty()) {
-        splitNav.popToPrevious(nav, player?.currentPosition?.coerceAtLeast(0L) ?: clock.positionMs) { posSec ->
-            autoNextController.cancel(); viewModel.flushHeartbeat(posSec, container.scope)
+        autoNextController.cancel()
+        val posSec = (player?.currentPosition?.coerceAtLeast(0L) ?: clock.positionMs) / 1000L
+        viewModel.flushHeartbeat(posSec, container.scope)
+        val resolvedAspect = VideoAspectCache.resolve(nextRoute.bvid, nextRoute.initialAspect)
+        val resolvedRoute = if (resolvedAspect > 0f && nextRoute.initialAspect <= 0f) {
+            nextRoute.copy(initialAspect = resolvedAspect)
+        } else {
+            nextRoute
         }
+        nav.push(resolvedRoute, origin)
     }
     val selectPart: (Int) -> Unit = { index ->
         autoNextController.cancel()
@@ -910,7 +942,14 @@ fun VideoScreen(
             if (queued.video.bvid != nav.playQueue.playingBvid) {
                 viewModel.flushHeartbeat((player?.currentPosition ?: 0L) / 1000, container.scope)
                 nav.playQueue.jumpTo(nav.playQueue.items.indexOf(queued))
-                nav.replaceTop(Route.Video(queued.video.bvid, queued.startSec))
+                nav.replaceTop(
+                    Route.Video(
+                        queued.video.bvid,
+                        queued.startSec,
+                        cover = queued.video.cover,
+                        initialAspect = VideoAspectCache.resolve(queued.video.bvid, queued.video.aspect),
+                    ),
+                )
             }
         },
     )

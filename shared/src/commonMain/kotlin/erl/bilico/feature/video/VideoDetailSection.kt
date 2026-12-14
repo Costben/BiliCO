@@ -1,5 +1,12 @@
 package erl.bilico.feature.video
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -222,24 +229,113 @@ internal fun VideoDetailSection(
                 }
             }
 
-            when (layoutMode) {
-                VideoDetailLayoutMode.PORTRAIT_TABS -> {
-                    HorizontalPager(
-                        state = detailPager,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .drawWithContent { if (!replyThread.coverOpaque) drawContent() }
-                            .layerBackdropIf(BlurEffectsEnabled && barBlurActive, detailLayerBackdrop)
-                            .background(pageBg),
-                        beyondViewportPageCount = if (preloadAdjacent) 1 else 0,
-                        key = { DETAIL_PAGES[it] },
-                    ) { page ->
-                        erl.bilico.ui.components.PagerPageVisibilityScope(detailPager, page) {
-                            when (page) {
-                                0 -> CompositionLocalProvider(
-                                    LocalCommentSeek provides onSeekCommentMs,
-                                ) {
-                                    VideoInfoTab(
+            AnimatedContent(
+                targetState = layoutMode,
+                transitionSpec = {
+                    fadeIn(tween(180, easing = ColorOSMoveEase)) togetherWith
+                        fadeOut(tween(120)) using SizeTransform(clip = false)
+                },
+                label = "video_detail_layout_mode",
+            ) { activeMode ->
+                when (activeMode) {
+                    VideoDetailLayoutMode.PORTRAIT_TABS -> {
+                        HorizontalPager(
+                            state = detailPager,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .drawWithContent { if (!replyThread.coverOpaque) drawContent() }
+                                .layerBackdropIf(BlurEffectsEnabled && barBlurActive, detailLayerBackdrop)
+                                .background(pageBg),
+                            beyondViewportPageCount = if (preloadAdjacent) 1 else 0,
+                            key = { DETAIL_PAGES[it] },
+                        ) { page ->
+                            erl.bilico.ui.components.PagerPageVisibilityScope(detailPager, page) {
+                                when (page) {
+                                    0 -> CompositionLocalProvider(
+                                        LocalCommentSeek provides onSeekCommentMs,
+                                    ) {
+                                        VideoInfoTab(
+                                            detail = state.detail,
+                                            isLoading = state.isLoading,
+                                            error = state.error,
+                                            selectedCid = state.selectedCid,
+                                            onRetry = onRetry,
+                                            onSelectPart = onSelectPart,
+                                            onSelectEpisode = onSelectEpisode,
+                                            onOpenUser = onOpenUser,
+                                            onOpenVideo = onOpenVideo,
+                                            related = state.related,
+                                            container = container,
+                                            liked = state.liked,
+                                            disliked = state.disliked,
+                                            coined = state.coined,
+                                            favorited = state.favorited,
+                                            following = state.following,
+                                            upFollowers = state.upFollowers,
+                                            upOfficialType = state.upOfficialType,
+                                            upOfficialDesc = state.upOfficialDesc,
+                                            onLike = onLike,
+                                            onTriple = onTriple,
+                                            onDislike = onDislike,
+                                            showDislike = showDislike,
+                                            onCoin = onOpenCoin,
+                                            onFavorite = onOpenFavorite,
+                                            onWatchLater = onWatchLater,
+                                            onFollow = onFollow,
+                                            onShare = onShare,
+                                            onDownload = onDownload,
+                                            downloaded = downloaded,
+                                            listState = infoListState,
+                                            topInset = contentTop,
+                                            bottomInset = navBarBottom,
+                                            chapters = chapters,
+                                            positionMsProvider = positionMsProvider,
+                                            onSelectChapter = onSelectChapter,
+                                            onOpenChapters = onOpenChapters,
+                                            onTagClick = { tag ->
+                                                val keyword = tag.trim()
+                                                if (keyword.isNotEmpty()) nav.push(Route.Search(keyword))
+                                            },
+                                            sponsorLabel = sponsorLabel,
+                                            promotedBadge = promotedBadge,
+                                            bvid = bvid,
+                                            isRelatedLoading = state.isRelatedLoading,
+                                            modifier = Modifier.fillMaxSize(),
+                                        )
+                                    }
+
+                                    else -> renderCommentPage()
+                                }
+                            }
+                        }
+                    }
+
+                    VideoDetailLayoutMode.SPLIT_COMMENT_ONLY -> {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .drawWithContent { if (!replyThread.coverOpaque) drawContent() }
+                                .layerBackdropIf(BlurEffectsEnabled && barBlurActive, detailLayerBackdrop)
+                                .background(pageBg),
+                        ) {
+                            renderCommentPage()
+                        }
+                    }
+
+                    VideoDetailLayoutMode.SPLIT_SUMMARY_TABS -> {
+                        HorizontalPager(
+                            state = landscapeTabsPager,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .drawWithContent { if (!replyThread.coverOpaque) drawContent() }
+                                .layerBackdropIf(BlurEffectsEnabled && barBlurActive, detailLayerBackdrop)
+                                .background(pageBg),
+                            beyondViewportPageCount = if (preloadAdjacent) 1 else 0,
+                            key = { it },
+                        ) { page ->
+                            erl.bilico.ui.components.PagerPageVisibilityScope(landscapeTabsPager, page) {
+                                when (page) {
+                                    0 -> VideoRecommendTab(
                                         detail = state.detail,
                                         isLoading = state.isLoading,
                                         error = state.error,
@@ -247,103 +343,23 @@ internal fun VideoDetailSection(
                                         onRetry = onRetry,
                                         onSelectPart = onSelectPart,
                                         onSelectEpisode = onSelectEpisode,
-                                        onOpenUser = onOpenUser,
                                         onOpenVideo = onOpenVideo,
                                         related = state.related,
                                         container = container,
-                                        liked = state.liked,
-                                        disliked = state.disliked,
-                                        coined = state.coined,
-                                        favorited = state.favorited,
-                                        following = state.following,
-                                        upFollowers = state.upFollowers,
-                                        upOfficialType = state.upOfficialType,
-                                        upOfficialDesc = state.upOfficialDesc,
-                                        onLike = onLike,
-                                        onTriple = onTriple,
-                                        onDislike = onDislike,
-                                        showDislike = showDislike,
-                                        onCoin = onOpenCoin,
-                                        onFavorite = onOpenFavorite,
-                                        onWatchLater = onWatchLater,
-                                        onFollow = onFollow,
-                                        onShare = onShare,
-                                        onDownload = onDownload,
-                                        downloaded = downloaded,
-                                        listState = infoListState,
+                                        listState = recommendListState,
                                         topInset = contentTop,
                                         bottomInset = navBarBottom,
                                         chapters = chapters,
                                         positionMsProvider = positionMsProvider,
                                         onSelectChapter = onSelectChapter,
                                         onOpenChapters = onOpenChapters,
-                                        onTagClick = { tag ->
-                                            val keyword = tag.trim()
-                                            if (keyword.isNotEmpty()) nav.push(Route.Search(keyword))
-                                        },
-                                        sponsorLabel = sponsorLabel,
-                                        promotedBadge = promotedBadge,
                                         bvid = bvid,
                                         isRelatedLoading = state.isRelatedLoading,
                                         modifier = Modifier.fillMaxSize(),
                                     )
+
+                                    else -> renderCommentPage()
                                 }
-
-                                else -> renderCommentPage()
-                            }
-                        }
-                    }
-                }
-
-                VideoDetailLayoutMode.SPLIT_COMMENT_ONLY -> {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .drawWithContent { if (!replyThread.coverOpaque) drawContent() }
-                            .layerBackdropIf(BlurEffectsEnabled && barBlurActive, detailLayerBackdrop)
-                            .background(pageBg),
-                    ) {
-                        renderCommentPage()
-                    }
-                }
-
-                VideoDetailLayoutMode.SPLIT_SUMMARY_TABS -> {
-                    HorizontalPager(
-                        state = landscapeTabsPager,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .drawWithContent { if (!replyThread.coverOpaque) drawContent() }
-                            .layerBackdropIf(BlurEffectsEnabled && barBlurActive, detailLayerBackdrop)
-                            .background(pageBg),
-                        beyondViewportPageCount = if (preloadAdjacent) 1 else 0,
-                        key = { it },
-                    ) { page ->
-                        erl.bilico.ui.components.PagerPageVisibilityScope(landscapeTabsPager, page) {
-                            when (page) {
-                                0 -> VideoRecommendTab(
-                                    detail = state.detail,
-                                    isLoading = state.isLoading,
-                                    error = state.error,
-                                    selectedCid = state.selectedCid,
-                                    onRetry = onRetry,
-                                    onSelectPart = onSelectPart,
-                                    onSelectEpisode = onSelectEpisode,
-                                    onOpenVideo = onOpenVideo,
-                                    related = state.related,
-                                    container = container,
-                                    listState = recommendListState,
-                                    topInset = contentTop,
-                                    bottomInset = navBarBottom,
-                                    chapters = chapters,
-                                    positionMsProvider = positionMsProvider,
-                                    onSelectChapter = onSelectChapter,
-                                    onOpenChapters = onOpenChapters,
-                                    bvid = bvid,
-                                    isRelatedLoading = state.isRelatedLoading,
-                                    modifier = Modifier.fillMaxSize(),
-                                )
-
-                                else -> renderCommentPage()
                             }
                         }
                     }

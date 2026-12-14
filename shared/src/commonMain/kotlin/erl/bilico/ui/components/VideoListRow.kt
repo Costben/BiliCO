@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import erl.bilico.data.model.LibraryVideo
 import erl.bilico.data.util.Formatters
+import erl.bilico.data.util.VideoAspectCache
 import io.github.suqi8.coui.kmp.basic.Card
 import io.github.suqi8.coui.kmp.basic.CardDefaults
 import io.github.suqi8.coui.kmp.basic.Icon
@@ -64,15 +65,23 @@ internal fun LibraryVideoRow(
     modifier: Modifier = Modifier,
     trailing: (@Composable () -> Unit)? = null,
     longPressItems: List<CouiMenuItem> = emptyList(),
+    longPressItemsProvider: (@Composable () -> List<CouiMenuItem>)? = null,
 ) {
     val inset = 8.dp
-    // 长按菜单按手指位置弹出，和推荐流卡片用同一套锚点。
+    // 长按菜单按手指位置弹出，和推荐流卡片用同一套锚点；启用 provider 时仅在真正弹出才构造菜单条目。
     val pressState = rememberPreciseClickState()
-    var menuExpanded by remember { mutableStateOf(false) }
-    val onLongPress: (() -> Unit)? = if (longPressItems.isEmpty()) {
+    var menuActivated by remember(video.bvid) { mutableStateOf(false) }
+    var menuExpanded by remember(video.bvid) { mutableStateOf(false) }
+    val resolvedMenuItems = when {
+        longPressItemsProvider != null -> if (menuActivated) longPressItemsProvider() else null
+        longPressItems.isNotEmpty() -> longPressItems
+        else -> null
+    }
+    val hasMenu = longPressItemsProvider != null || longPressItems.isNotEmpty()
+    val onLongPress: (() -> Unit)? = if (!hasMenu) {
         null
     } else {
-        { menuExpanded = true }
+        { menuActivated = true; menuExpanded = true }
     }
     Box(modifier.fillMaxWidth()) {
         Card(
@@ -87,18 +96,29 @@ internal fun LibraryVideoRow(
                 video = video,
                 coverInset = inset,
                 trailing = trailing,
-                statTrailing = if (longPressItems.isNotEmpty()) {
-                    { LibraryMoreMenuButton(items = longPressItems) }
+                statTrailing = if (hasMenu) {
+                    {
+                        var moreExpanded by remember(video.bvid) { mutableStateOf(false) }
+                        val moreItems = when {
+                            longPressItemsProvider != null -> if (moreExpanded) longPressItemsProvider() else emptyList()
+                            else -> longPressItems
+                        }
+                        LibraryMoreMenuButton(
+                            items = moreItems,
+                            expanded = moreExpanded,
+                            onExpandedChange = { moreExpanded = it },
+                        )
+                    }
                 } else {
                     null
                 },
             )
         }
-        if (longPressItems.isNotEmpty()) {
+        if (resolvedMenuItems != null && resolvedMenuItems.isNotEmpty()) {
             CouiPopupMenu(
                 show = menuExpanded,
                 onDismiss = { menuExpanded = false },
-                items = longPressItems,
+                items = resolvedMenuItems,
                 preciseClickState = pressState,
             )
         }
@@ -148,6 +168,12 @@ fun LibraryVideoBody(
                 ),
         ) {
             CoverImage(url = coverUrl, modifier = Modifier.fillMaxSize())
+            PortraitVideoCoverBadge(
+                isPortrait = VideoAspectCache.isPortrait(video.bvid, video.aspect),
+                edgePadding = 4.dp,
+                iconSize = 11.dp,
+                cornerRadius = 4.dp,
+            )
             if (video.durationText.isNotBlank()) {
                 Text(
                     text = video.durationText,
@@ -287,7 +313,7 @@ private fun LibraryMetaLine(
 }
 
 @Composable
-private fun CompactStatLabel(icon: androidx.compose.ui.graphics.vector.ImageVector, text: String) {
+internal fun CompactStatLabel(icon: androidx.compose.ui.graphics.vector.ImageVector, text: String) {
     val color = COUITheme.colorScheme.onSurfaceSecondary
     Row(verticalAlignment = Alignment.CenterVertically) {
         Icon(icon, null, Modifier.size(11.dp), tint = color)
@@ -297,9 +323,17 @@ private fun CompactStatLabel(icon: androidx.compose.ui.graphics.vector.ImageVect
 }
 
 @Composable
-private fun LibraryMoreMenuButton(items: List<CouiMenuItem>) {
+internal fun LibraryMoreMenuButton(
+    items: List<CouiMenuItem>,
+    expanded: Boolean? = null,
+    onExpandedChange: ((Boolean) -> Unit)? = null,
+) {
     val scheme = COUITheme.colorScheme
-    var expanded by remember { mutableStateOf(false) }
+    var localExpanded by remember { mutableStateOf(false) }
+    val isExpanded = expanded ?: localExpanded
+    val setExpanded: (Boolean) -> Unit = { next ->
+        if (onExpandedChange != null) onExpandedChange(next) else localExpanded = next
+    }
 
     Box {
         Box(
@@ -309,7 +343,7 @@ private fun LibraryMoreMenuButton(items: List<CouiMenuItem>) {
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
-                    onClick = { expanded = true },
+                    onClick = { setExpanded(true) },
                 )
                 .semantics { contentDescription = "更多" },
             contentAlignment = Alignment.Center,
@@ -323,8 +357,8 @@ private fun LibraryMoreMenuButton(items: List<CouiMenuItem>) {
         }
 
         CouiPopupMenu(
-            show = expanded,
-            onDismiss = { expanded = false },
+            show = isExpanded,
+            onDismiss = { setExpanded(false) },
             items = items,
             alignment = PopupPositionProvider.Align.End,
         )

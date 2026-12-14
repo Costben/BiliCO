@@ -8,6 +8,7 @@ import erl.bilico.data.network.BiliApi
 import erl.bilico.data.network.BuvidManager
 import erl.bilico.data.session.SessionRepository
 import erl.bilico.data.util.Formatters
+import erl.bilico.data.util.VideoAspectCache
 import erl.bilico.platform.ioDispatcher
 import kotlinx.coroutines.withContext
 
@@ -165,6 +166,8 @@ class HistoryRepository(
         return when (biz) {
             "archive" -> {
                 if (entry.bvid.isBlank()) return null
+                val resolvedAspect = dimension?.aspectRatio() ?: 0f
+                VideoAspectCache.record(entry.bvid, resolvedAspect)
                 HistoryItem(
                     key = "archive-${entry.bvid}",
                     bvid = entry.bvid,
@@ -176,6 +179,7 @@ class HistoryRepository(
                     viewAtSec = viewAt,
                     progressSec = if (progress == -1) duration.coerceAtLeast(0) else progress.coerceAtLeast(0),
                     durationSec = duration.coerceAtLeast(0),
+                    aspect = resolvedAspect,
                 )
             }
 

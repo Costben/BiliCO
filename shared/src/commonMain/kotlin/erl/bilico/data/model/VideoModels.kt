@@ -115,6 +115,7 @@ data class UgcArc(
     val duration: Long = 0,
     val pubdate: Long = 0,
     val stat: VideoStat = VideoStat(),
+    val dimension: VideoDimension? = null,
 )
 
 @Serializable
@@ -161,6 +162,7 @@ data class RelatedItem(
     val pubdate: Long = 0,
     val owner: VideoOwner = VideoOwner(),
     val stat: VideoStat = VideoStat(),
+    val dimension: VideoDimension? = null,
 )
 
 @Serializable

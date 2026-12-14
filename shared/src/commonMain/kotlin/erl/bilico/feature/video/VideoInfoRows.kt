@@ -4,6 +4,8 @@ import erl.bilico.platform.copyToClipboard
 import erl.bilico.platform.PlatformContext
 import erl.bilico.platform.uptimeMillis
 import erl.bilico.platform.showToast
+import erl.bilico.data.util.VideoAspectCache
+import erl.bilico.ui.components.PortraitVideoCoverBadge
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.LinearEasing
@@ -389,6 +391,12 @@ private fun RelatedVideoRowBody(
                 url = coverUrl,
                 modifier = Modifier.fillMaxSize(),
                 showSpinner = false,
+            )
+            PortraitVideoCoverBadge(
+                isPortrait = VideoAspectCache.isPortrait(video.bvid, video.aspect),
+                edgePadding = 5.dp,
+                iconSize = 11.dp,
+                cornerRadius = 4.dp,
             )
             if (video.durationText.isNotBlank()) {
                 Text(

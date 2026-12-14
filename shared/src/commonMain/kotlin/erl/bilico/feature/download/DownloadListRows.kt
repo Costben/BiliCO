@@ -33,7 +33,9 @@ import androidx.compose.ui.unit.sp
 import erl.bilico.data.model.DownloadStatus
 import erl.bilico.data.model.DownloadTask
 import erl.bilico.data.util.Formatters
+import erl.bilico.data.util.VideoAspectCache
 import erl.bilico.ui.components.CoverImage
+import erl.bilico.ui.components.PortraitVideoCoverBadge
 import io.github.suqi8.coui.kmp.basic.Card
 import io.github.suqi8.coui.kmp.basic.CardDefaults
 import io.github.suqi8.coui.kmp.basic.Icon
@@ -123,6 +125,12 @@ internal fun ActiveDownloadCard(
                     .clip(SquircleShape((CardDefaults.CornerRadius - inset).coerceAtLeast(0.dp))),
             ) {
                 CoverImage(url = resolvedCover, modifier = Modifier.fillMaxSize())
+                PortraitVideoCoverBadge(
+                    isPortrait = !task.isPgc && VideoAspectCache.isPortrait(task.bvid, task.aspect),
+                    edgePadding = 4.dp,
+                    iconSize = 11.dp,
+                    cornerRadius = 4.dp,
+                )
                 Text(
                     text = task.qualityLabel,
                     modifier = Modifier

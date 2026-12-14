@@ -311,6 +311,7 @@ fun DownloadsScreen(
                                                     bvid = task.bvid,
                                                     cid = task.cid,
                                                     offline = true,
+                                                    initialAspect = task.aspect,
                                                 ),
                                             )
                                         }

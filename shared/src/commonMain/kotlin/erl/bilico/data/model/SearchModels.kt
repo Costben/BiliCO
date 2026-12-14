@@ -84,6 +84,7 @@ data class SearchItem(
     @Serializable(with = FlexibleStringSerializer::class)
     val duration: String = "",
     val pubdate: Long = 0,
+    val dimension: VideoDimension? = null,
     // 用户结果的字段
     val uname: String = "",
     val usign: String = "",

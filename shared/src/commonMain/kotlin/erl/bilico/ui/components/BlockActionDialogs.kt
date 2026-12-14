@@ -137,7 +137,7 @@ fun KeywordBlockDialog(
  * 顺序：复制标题 / 复制简介（视频页有内容时） -> 关键词屏蔽 -> 本地屏蔽该 UP 主 -> 屏蔽该 UP 主（服务器黑名单） -> 举报 UP 主 -> 举报视频（视频页）。
  */
 @Composable
-fun UserMoreMenu(
+internal fun UserMoreMenu(
     mid: Long,
     name: String,
     face: String,
@@ -149,6 +149,7 @@ fun UserMoreMenu(
     videoBvid: String = "",
     videoTitle: String = "",
     videoDesc: String = "",
+    extraTopItems: List<CouiMenuItem> = emptyList(),
 ) {
     if (mid <= 0L) return
     val container = LocalAppContainer.current ?: return
@@ -227,6 +228,7 @@ fun UserMoreMenu(
             show = expanded,
             onDismiss = { expanded = false },
             items = buildList {
+                addAll(extraTopItems)
                 val trimmedTitle = videoTitle.trim()
                 if (trimmedTitle.isNotEmpty()) {
                     add(

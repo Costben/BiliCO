@@ -132,6 +132,7 @@ internal fun VideoPlaybackEffects(
             player = player,
             viewModel = viewModel,
             container = container,
+            bvid = bvid,
             onPlayingChanged = onPlayingChanged,
             onBufferingChanged = onBufferingChanged,
             onPlayIntentChanged = onPlayIntentChanged,

@@ -16,6 +16,7 @@ import erl.bilico.data.network.BuvidManager
 import erl.bilico.data.network.WbiKeyManager
 import erl.bilico.data.network.WbiUtils
 import erl.bilico.data.util.Formatters
+import erl.bilico.data.util.VideoAspectCache
 import erl.bilico.platform.formatFixedDecimal
 import erl.bilico.platform.ioDispatcher
 import kotlinx.coroutines.withContext
@@ -257,6 +258,8 @@ class SearchRepository(
     ): SearchVideo? {
         if (bvid.isBlank()) return null
         val seconds = Formatters.parseDurationText(duration)
+        val resolvedAspect = dimension?.aspectRatio() ?: 0f
+        VideoAspectCache.record(bvid, resolvedAspect)
         return SearchVideo(
             bvid = bvid,
             title = cleanTitle(title),
@@ -267,6 +270,7 @@ class SearchRepository(
             durationText = if (seconds > 0) Formatters.formatDuration(seconds.toLong()) else "",
             pubdateText = Formatters.formatTimeAgo(pubdate),
             aid = aid.takeIf { it > 0L } ?: id.takeIf { it > 0L } ?: 0L,
+            aspect = resolvedAspect,
         )
     }
 

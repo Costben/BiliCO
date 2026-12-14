@@ -21,8 +21,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.viewinterop.AndroidView
+import erl.bilico.ui.LocalNavEntry
+import erl.bilico.ui.LocalNavState
 import erl.bilico.ui.LocalRouteIsTop
 import erl.bilico.ui.LocalRouteKeepSurface
+import erl.bilico.ui.isPlayback
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -595,6 +598,11 @@ actual fun BiliPlayerSurface(
     val alphaProvider = LocalPlayerSurfaceAlpha.current
     val isTop = LocalRouteIsTop.current
     val keepSurface = LocalRouteKeepSurface.current
+    val nav = LocalNavState.current
+    val navEntry = LocalNavEntry.current
+    val otherPlaybackExiting = nav != null && navEntry != null && nav.stack.any {
+        it !== navEntry && it.route.isPlayback() && it.exiting
+    }
     val ownTextureView = remember(player) { arrayOfNulls<TextureView>(1) }
     DisposableEffect(player) {
         onDispose {
@@ -666,7 +674,7 @@ actual fun BiliPlayerSurface(
             if (dim.width > 0 && dim.height > 0) {
                 views.aspectLayout.setAspectRatio((dim.width.toFloat() * player.pixelWidthHeightRatio) / dim.height.toFloat())
             }
-            val shouldAttach = keepSurface || isTop
+            val shouldAttach = (keepSurface || isTop) && !otherPlaybackExiting
             if (shouldAttach) {
                 if (player.attachedTextureView !== views.textureView) {
                     ownTextureView[0] = views.textureView

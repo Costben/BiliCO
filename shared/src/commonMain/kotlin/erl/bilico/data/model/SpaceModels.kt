@@ -98,4 +98,5 @@ data class SpaceVideoItem(
     val length: String = "",
     @Serializable(with = FlexibleLongSerializer::class)
     val created: Long = 0,
+    val dimension: VideoDimension? = null,
 )

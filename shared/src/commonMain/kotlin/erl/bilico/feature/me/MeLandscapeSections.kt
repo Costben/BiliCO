@@ -303,7 +303,7 @@ internal fun MeLandscapeRightPane(
                             onOpenVideo = { video ->
                                 val finished = video.durationSec > 0 && video.progressSec >= video.durationSec - 5
                                 val startSec = if (finished) 0L else video.progressSec.toLong()
-                                nav.push(Route.Video(bvid = video.bvid, startSec = startSec))
+                                nav.push(Route.Video(bvid = video.bvid, startSec = startSec, initialAspect = video.aspect))
                             },
                         )
 
@@ -332,7 +332,7 @@ internal fun MeLandscapeRightPane(
                                     if (task.isPgc && task.seasonId > 0L) {
                                         nav.push(Route.Pgc(task.seasonId, task.epId, offline = true))
                                     } else {
-                                        nav.push(Route.Video(task.bvid, cid = task.cid, offline = true))
+                                        nav.push(Route.Video(task.bvid, cid = task.cid, offline = true, initialAspect = task.aspect))
                                     }
                                 } else {
                                     nav.push(Route.Downloads)
@@ -791,6 +791,6 @@ private fun openHistoryEntry(nav: NavState, item: HistoryItem) {
         item.isPgc && item.seasonId > 0L -> nav.push(Route.Pgc(item.seasonId, item.epId, startSec))
         item.businessType == HistoryBusiness.LIVE && item.targetId > 0L -> nav.push(Route.LiveRoom(item.targetId))
         item.businessType == HistoryBusiness.ARTICLE && item.targetId > 0L -> nav.push(Route.Article(item.targetId, item.title))
-        item.bvid.isNotBlank() -> nav.push(Route.Video(item.bvid, startSec = startSec))
+        item.bvid.isNotBlank() -> nav.push(Route.Video(item.bvid, startSec = startSec, initialAspect = item.aspect))
     }
 }

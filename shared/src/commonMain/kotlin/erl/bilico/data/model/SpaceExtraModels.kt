@@ -88,6 +88,7 @@ data class SpaceCollectionArchive(
     @Serializable(with = FlexibleLongSerializer::class)
     val pubdate: Long = 0,
     val stat: SpaceCollectionStat? = null,
+    val dimension: VideoDimension? = null,
 )
 
 @Serializable
@@ -151,6 +152,7 @@ data class SpaceLikedVideoItem(
     val pubdate: Long = 0,
     val owner: SpaceLikedOwner? = null,
     val stat: SpaceCollectionStat? = null,
+    val dimension: VideoDimension? = null,
 )
 
 @Serializable

@@ -50,6 +50,7 @@ data class HistoryData(
     @SerialName("tag_name") val tagName: String = "",
     val uri: String = "",
     val kid: String = "",
+    val dimension: VideoDimension? = null,
 )
 
 @Serializable

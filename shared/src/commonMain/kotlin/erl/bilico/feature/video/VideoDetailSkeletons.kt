@@ -1,5 +1,9 @@
 package erl.bilico.feature.video
 
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,14 +27,20 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.util.lerp
 import erl.bilico.ui.components.rememberSkeletonShimmerColors
 import erl.bilico.ui.components.rememberSkeletonShimmerProgress
 import erl.bilico.ui.components.shimmerPlaceholder
@@ -43,6 +53,15 @@ import io.github.suqi8.coui.kmp.theme.COUITheme
 private val RELATED_COVER_WIDTH = 152.dp
 
 @Composable
+private fun rememberSkeletonExpandProgress(): Float {
+    val expand = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        expand.animateTo(1f, tween(durationMillis = 240, easing = ColorOSMoveEase))
+    }
+    return expand.value
+}
+
+@Composable
 internal fun VideoInfoSkeleton(
     topInset: Dp,
     bottomInset: Dp,
@@ -51,10 +70,18 @@ internal fun VideoInfoSkeleton(
 ) {
     val shimmerProgress = rememberSkeletonShimmerProgress()
     val shimmerColors = rememberSkeletonShimmerColors()
+    val expandProgress = rememberSkeletonExpandProgress()
     Column(
         modifier = modifier
             .fillMaxSize()
             .clipToBounds()
+            .graphicsLayer {
+                transformOrigin = TransformOrigin(0.5f, 0f)
+                val s = lerp(0.97f, 1f, expandProgress)
+                scaleX = s
+                scaleY = s
+                alpha = lerp(0.65f, 1f, expandProgress)
+            }
             .padding(
                 start = 16.dp,
                 top = topInset,
@@ -103,26 +130,37 @@ internal fun VideoSplitSummarySkeleton(
 ) {
     val shimmerProgress = rememberSkeletonShimmerProgress()
     val shimmerColors = rememberSkeletonShimmerColors()
+    val expandProgress = rememberSkeletonExpandProgress()
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
             .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Start)),
     ) {
         val compactHeight = maxHeight < 180.dp
-        val topPad = if (compactHeight) 10.dp else 16.dp
-        val bottomPad = (if (compactHeight) 10.dp else 16.dp) + bottomInset
+        val topPad by animateDpAsState(if (compactHeight) 10.dp else 16.dp, tween(220, easing = ColorOSMoveEase))
+        val bottomPad by animateDpAsState((if (compactHeight) 10.dp else 16.dp) + bottomInset, tween(220, easing = ColorOSMoveEase))
+        val rowSpacing by animateDpAsState(if (compactHeight) 6.dp else 10.dp, tween(220, easing = ColorOSMoveEase))
+        val actionsPadV by animateDpAsState(if (compactHeight) 6.dp else 8.dp, tween(220, easing = ColorOSMoveEase))
         val minContentHeight = (maxHeight - topPad - bottomPad).coerceAtLeast(0.dp)
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .clipToBounds()
+                .graphicsLayer {
+                    transformOrigin = TransformOrigin(0.5f, 0f)
+                    val s = lerp(0.97f, 1f, expandProgress)
+                    scaleX = s
+                    scaleY = s
+                    alpha = lerp(0.65f, 1f, expandProgress)
+                }
                 .padding(start = 16.dp, top = topPad, end = 16.dp, bottom = bottomPad),
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = minContentHeight),
-                verticalArrangement = Arrangement.spacedBy(if (compactHeight) 6.dp else 10.dp),
+                    .heightIn(min = minContentHeight)
+                    .animateContentSize(tween(240, easing = ColorOSMoveEase)),
+                verticalArrangement = Arrangement.spacedBy(rowSpacing),
             ) {
                 VideoUpRowSkeleton(
                     avatarSize = 40.dp,
@@ -140,7 +178,7 @@ internal fun VideoSplitSummarySkeleton(
                         .fillMaxWidth()
                         .clip(SquircleShape(16.dp))
                         .background(COUITheme.colorScheme.surfaceContainer)
-                        .padding(horizontal = 6.dp, vertical = if (compactHeight) 6.dp else 8.dp),
+                        .padding(horizontal = 6.dp, vertical = actionsPadV),
                 ) {
                     VideoActionsRowSkeleton(
                         actionCount = 6,
@@ -162,10 +200,18 @@ internal fun VideoRecommendSkeleton(
 ) {
     val shimmerProgress = rememberSkeletonShimmerProgress()
     val shimmerColors = rememberSkeletonShimmerColors()
+    val expandProgress = rememberSkeletonExpandProgress()
     Column(
         modifier = modifier
             .fillMaxSize()
             .clipToBounds()
+            .graphicsLayer {
+                transformOrigin = TransformOrigin(0.5f, 0f)
+                val s = lerp(0.97f, 1f, expandProgress)
+                scaleX = s
+                scaleY = s
+                alpha = lerp(0.65f, 1f, expandProgress)
+            }
             .padding(
                 start = 16.dp,
                 top = topInset,

@@ -10,6 +10,7 @@ import erl.bilico.data.network.BuvidManager
 import erl.bilico.data.network.WbiKeyManager
 import erl.bilico.data.network.WbiUtils
 import erl.bilico.data.util.Formatters
+import erl.bilico.data.util.VideoAspectCache
 import erl.bilico.platform.ioDispatcher
 import kotlinx.coroutines.withContext
 
@@ -107,6 +108,8 @@ class SpaceRepository(
                 val list = response.data?.list?.vlist.orEmpty().mapNotNull { item ->
                     if (item.bvid.isBlank()) return@mapNotNull null
                     val seconds = Formatters.parseDurationText(item.length)
+                    val resolvedAspect = item.dimension?.aspectRatio() ?: 0f
+                    VideoAspectCache.record(item.bvid, resolvedAspect)
                     LibraryVideo(
                         bvid = item.bvid,
                         title = Formatters.decodeHtmlEntities(item.title),
@@ -119,6 +122,7 @@ class SpaceRepository(
                         durationSec = seconds,
                         aid = item.aid,
                         playCount = item.play,
+                        aspect = resolvedAspect,
                     )
                 }
                 val total = response.data?.page?.count ?: 0
@@ -226,6 +230,8 @@ class SpaceRepository(
             val items = response.data?.list.orEmpty().mapNotNull { item ->
                 if (item.bvid.isBlank()) return@mapNotNull null
                 val stat = item.stat
+                val resolvedAspect = item.dimension?.aspectRatio() ?: 0f
+                VideoAspectCache.record(item.bvid, resolvedAspect)
                 LibraryVideo(
                     bvid = item.bvid,
                     title = Formatters.decodeHtmlEntities(item.title),
@@ -238,6 +244,7 @@ class SpaceRepository(
                     durationSec = item.duration,
                     aid = item.aid,
                     playCount = stat?.view ?: 0L,
+                    aspect = resolvedAspect,
                 )
             }
             SpaceLikedVideosResult(videos = items, isPrivate = false)
@@ -293,6 +300,8 @@ class SpaceRepository(
         if (bvid.isBlank()) return null
         val views = stat?.view ?: 0L
         val danmaku = stat?.danmaku ?: 0L
+        val resolvedAspect = dimension?.aspectRatio() ?: 0f
+        VideoAspectCache.record(bvid, resolvedAspect)
         return LibraryVideo(
             bvid = bvid,
             title = Formatters.decodeHtmlEntities(title),
@@ -305,6 +314,7 @@ class SpaceRepository(
             durationSec = duration,
             aid = aid,
             playCount = views,
+            aspect = resolvedAspect,
         )
     }
 

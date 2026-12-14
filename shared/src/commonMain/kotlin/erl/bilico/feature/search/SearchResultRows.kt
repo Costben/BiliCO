@@ -43,6 +43,7 @@ import erl.bilico.data.model.SearchArticle
 import erl.bilico.data.model.SearchVideo
 import erl.bilico.data.settings.CoverAspect
 import erl.bilico.data.util.Formatters
+import erl.bilico.data.util.VideoAspectCache
 import erl.bilico.platform.quantizeCoverWidthPx
 import erl.bilico.ui.NavState
 import erl.bilico.ui.Route
@@ -54,6 +55,7 @@ import erl.bilico.ui.components.CoverImage
 import erl.bilico.ui.components.EmptyState
 import erl.bilico.ui.components.ErrorState
 import erl.bilico.ui.components.LoadingState
+import erl.bilico.ui.components.PortraitVideoCoverBadge
 import erl.bilico.ui.expandOrigin
 import erl.bilico.ui.rememberExpandOrigin
 import io.github.suqi8.coui.kmp.basic.Card
@@ -125,7 +127,7 @@ internal fun LazyGridScope.searchResultItems(
                     SearchUserRow(
                         user = user,
                         onClick = { nav.push(Route.Space(user.mid)) },
-                        onVideoClick = { video, origin -> nav.push(Route.Video(video.bvid), origin) },
+                        onVideoClick = { video, origin -> nav.push(Route.Video(video.bvid, initialAspect = video.aspect), origin) },
                         rowScrollState = rowScrollState,
                         rowKey = "all_user_${user.mid}",
                         topBarBounds = topBarBounds,
@@ -272,7 +274,7 @@ internal fun LazyGridScope.searchResultItems(
             SearchUserRow(
                 user = user,
                 onClick = { nav.push(Route.Space(user.mid)) },
-                onVideoClick = { video, origin -> nav.push(Route.Video(video.bvid), origin) },
+                onVideoClick = { video, origin -> nav.push(Route.Video(video.bvid, initialAspect = video.aspect), origin) },
                 rowScrollState = rowScrollState,
                 rowKey = "user_${user.mid}",
                 topBarBounds = topBarBounds,
@@ -320,7 +322,7 @@ private fun LazyGridScope.searchVideoItems(
         SearchVideoRow(
             video = video,
             modifier = Modifier.expandOrigin(origin),
-            onClick = { nav.push(Route.Video(video.bvid), origin) },
+            onClick = { nav.push(Route.Video(video.bvid, initialAspect = video.aspect), origin) },
         )
     }
 }
@@ -364,6 +366,12 @@ private fun SearchVideoRow(
                         .clip(SearchRowCoverShape),
                 ) {
                     CoverImage(url = coverUrl, modifier = Modifier.fillMaxSize())
+                    PortraitVideoCoverBadge(
+                        isPortrait = VideoAspectCache.isPortrait(video.bvid, video.aspect),
+                        edgePadding = 4.dp,
+                        iconSize = 11.dp,
+                        cornerRadius = 4.dp,
+                    )
                     SearchVideoCoverBadges(playText = video.playText, durationText = video.durationText)
                 }
                 Column(

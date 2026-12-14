@@ -610,11 +610,13 @@ actual class BiliPlayer actual constructor(context: PlatformContext) {
             IosMediaSession.refreshNowPlaying()
         }
         notifyPlayIntentIfChanged()
-        val dims = videoSize
-        if (dims.width > 0 && dims.height > 0 && (dims.width != lastReportedWidth || dims.height != lastReportedHeight)) {
-            lastReportedWidth = dims.width
-            lastReportedHeight = dims.height
-            listeners.toList().forEach { it.onVideoSizeChanged(dims.width, dims.height) }
+        if (!suppressSurfaceUntilMediaReset) {
+            val dims = videoSize
+            if (dims.width > 0 && dims.height > 0 && (dims.width != lastReportedWidth || dims.height != lastReportedHeight)) {
+                lastReportedWidth = dims.width
+                lastReportedHeight = dims.height
+                listeners.toList().forEach { it.onVideoSizeChanged(dims.width, dims.height) }
+            }
         }
     }
 

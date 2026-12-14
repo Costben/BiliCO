@@ -393,7 +393,7 @@ fun FavoriteFolderScreen(
                                 when {
                                     selectionMode -> toggleSelect(video.bvid)
                                     swipe.isRevealed -> scope.launch { swipe.close() }
-                                    else -> nav.push(Route.Video(video.bvid))
+                                    else -> nav.push(Route.Video(video.bvid, initialAspect = video.aspect))
                                 }
                             },
                             onLongClick = {

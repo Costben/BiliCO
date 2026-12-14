@@ -37,6 +37,7 @@ import erl.bilico.data.repository.DynamicFeedType
 import erl.bilico.data.repository.DynamicRepository
 import erl.bilico.data.session.SessionRepository
 import erl.bilico.data.util.Formatters
+import erl.bilico.data.util.VideoAspectCache
 import erl.bilico.di.AppContainer
 import erl.bilico.platform.LocalScreenConfig
 import erl.bilico.platform.WideScreenMinWidthDp
@@ -217,6 +218,7 @@ private fun DynamicItemUi.toFollowingFeedVideo(): FeedVideo? {
         durationText = card.durationText,
         isFollowed = true,
         officialType = authorOfficialType,
+        aspect = card.aspect,
     )
 }
 
@@ -412,6 +414,7 @@ internal fun FollowingFeedSection(
                             Route.Video(
                                 bvid = video.bvid,
                                 cover = Formatters.sizedImageUrl(video.cover, coverWidthPx, coverHeightPx),
+                                initialAspect = VideoAspectCache.resolve(video.bvid, video.aspect),
                             ),
                             origin,
                         )

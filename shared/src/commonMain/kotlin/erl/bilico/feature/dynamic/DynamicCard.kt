@@ -50,6 +50,8 @@ import erl.bilico.data.model.DynamicItemUi
 import erl.bilico.data.model.DynamicKind
 import erl.bilico.data.model.DynamicVideoCard
 import erl.bilico.data.util.Formatters
+import erl.bilico.data.util.VideoAspectCache
+import erl.bilico.ui.components.PortraitVideoCoverBadge
 import erl.bilico.feature.comment.LikeFilledIcon
 import erl.bilico.feature.comment.LikeOutlineIcon
 import erl.bilico.ui.ExpandOrigin
@@ -424,6 +426,12 @@ private fun DynamicVideoCardView(
                 url = coverUrl,
                 modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Crop,
+            )
+            PortraitVideoCoverBadge(
+                isPortrait = VideoAspectCache.isPortrait(video.bvid, video.aspect),
+                edgePadding = 6.dp,
+                iconSize = 13.dp,
+                cornerRadius = 5.dp,
             )
             if (video.durationText.isNotBlank()) {
                 Text(
