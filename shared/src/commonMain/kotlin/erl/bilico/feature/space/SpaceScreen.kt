@@ -82,6 +82,8 @@ import erl.bilico.ui.components.resolveLandscapeEffectiveColumns
 import erl.bilico.ui.layerBackdropIf
 import erl.bilico.ui.pageContainerColor
 import erl.bilico.ui.pinnedHeight
+import erl.bilico.ui.platformUseVeiledAppBarBackdrop
+import erl.bilico.ui.rememberAppBarVeiledBackdrop
 import erl.bilico.ui.rememberBarDensity
 import io.github.suqi8.coui.kmp.basic.AppBarBlurOverlayDefaults
 import io.github.suqi8.coui.kmp.basic.HighlightedIconButton
@@ -158,7 +160,8 @@ fun SpaceScreen(
     }
     val gridSpacing = spaceOpusGridSpacing(if (isLandscape) spaceColumns else opusColumns)
     // 横屏下固定按 2 列基准量化封面宽度，缩放切 1~4 列时图片 URL 不变，彻底消除换列重下闪烁。
-    val videoColWidthPx = rememberOpusColWidthPx(if (isLandscape) 2 else 1, gridSpacing)
+    val refVideoGridSpacing = if (isLandscape) spaceOpusGridSpacing(2) else gridSpacing
+    val videoColWidthPx = rememberOpusColWidthPx(if (isLandscape) 2 else 1, refVideoGridSpacing)
     val opusColWidthPx = rememberOpusColWidthPx(if (isLandscape) 2 else opusColumns, spaceOpusGridSpacing(if (isLandscape) 2 else opusColumns))
 
     val visibleTabs = state.visibleTabs
@@ -181,8 +184,6 @@ fun SpaceScreen(
     val rampPx = with(barDensity) { TwoRowTopAppBarDefaults.ScrollAlphaRampDistance.toPx() }
 
     var profileContentHeightPx by remember { mutableIntStateOf(0) }
-    var headerCollapsePx by remember { mutableFloatStateOf(0f) }
-    var headerTailOffsetPx by remember { mutableFloatStateOf(0f) }
     var manualCollapsePx by remember { mutableFloatStateOf(0f) }
     val baseHeaderHeightPx = if (profileContentHeightPx > 0) headerTopPadPx + profileContentHeightPx else 0f
     val dockCollapsePx = (baseHeaderHeightPx + tabBandTopPx - tabDockedTopPx).coerceAtLeast(0f)
@@ -213,12 +214,33 @@ fun SpaceScreen(
         else -> 0f
     }
 
-    val barBlurEnabled = BlurEffectsEnabled
     val activeTab = visibleTabs.getOrNull(pagerState.currentPage)
+
+    fun currentCollapsePx(tab: SpaceTab? = activeTab): Float {
+        val scrollable = canActiveScroll(tab)
+        val total = totalScrollPxForTab(tab)
+        return if (scrollable || total > 0f) {
+            total.coerceIn(0f, dockCollapsePx)
+        } else {
+            manualCollapsePx.coerceIn(0f, dockCollapsePx)
+        }
+    }
+
+    fun currentTailOffsetPx(tab: SpaceTab? = activeTab): Float {
+        val scrollable = canActiveScroll(tab)
+        val total = totalScrollPxForTab(tab)
+        return if (scrollable || total > 0f) {
+            (total - dockCollapsePx).coerceIn(0f, tailCollapsePx)
+        } else {
+            0f
+        }
+    }
+
+    val barBlurEnabled = BlurEffectsEnabled
     val scrollAlpha: () -> Float = {
         if (barBlurEnabled) {
             val scrolled = maxOf(
-                headerCollapsePx + headerTailOffsetPx,
+                currentCollapsePx() + currentTailOffsetPx(),
                 totalScrollPxForTab(activeTab),
             )
             AppBarBlurOverlayDefaults.scrollAlpha(scrolled, barDensity)
@@ -228,7 +250,7 @@ fun SpaceScreen(
     }
     val dockFraction: () -> Float = {
         TwoStageHeaderCollapseMath.dockFraction(
-            headerCollapsePx = headerCollapsePx,
+            headerCollapsePx = currentCollapsePx(),
             dockCollapsePx = dockCollapsePx,
             rampPx = rampPx,
         )
@@ -243,44 +265,38 @@ fun SpaceScreen(
         }
     }
 
-    LaunchedEffect(dockCollapsePx, tailCollapsePx) {
-        if (headerCollapsePx > dockCollapsePx) headerCollapsePx = dockCollapsePx
-        if (headerTailOffsetPx > tailCollapsePx) headerTailOffsetPx = tailCollapsePx
+    LaunchedEffect(dockCollapsePx) {
         if (manualCollapsePx > dockCollapsePx) manualCollapsePx = dockCollapsePx
     }
 
-    // 切标签时如果之前处于吸顶态且目标列表还在顶部，把 spacer 先对齐到当前吸顶位置。
-    LaunchedEffect(activeTab, isLandscape, spaceColumns, dockCollapsePx) {
-        val targetCollapse = headerCollapsePx.roundToInt()
-        if (targetCollapse > 0 && canActiveScroll(activeTab)) {
-            when (val s = activeScrollableState(activeTab)) {
-                is LazyListState -> if (s.firstVisibleItemIndex == 0 && s.firstVisibleItemScrollOffset == 0 && s.layoutInfo.totalItemsCount > 0) {
-                    s.scrollToItem(0, targetCollapse)
-                }
-                is LazyGridState -> if (s.firstVisibleItemIndex == 0 && s.firstVisibleItemScrollOffset == 0 && s.layoutInfo.totalItemsCount > 0) {
-                    s.scrollToItem(0, targetCollapse)
-                }
-                is LazyStaggeredGridState -> if (s.firstVisibleItemIndex == 0 && s.firstVisibleItemScrollOffset == 0 && s.layoutInfo.totalItemsCount > 0) {
-                    s.scrollToItem(0, targetCollapse)
+    // 切标签时同步已有吸顶高度，并只在后台同步 manualCollapsePx 供不足一屏页签兜底，不在滚动帧内异步驱动位移。
+    LaunchedEffect(activeTab, isLandscape, spaceColumns, dockCollapsePx, tailCollapsePx) {
+        var alignedOnTabEnter = false
+        snapshotFlow {
+            canActiveScroll(activeTab) to totalScrollPxForTab(activeTab)
+        }.collect { (scrollable, totalScroll) ->
+            if (!alignedOnTabEnter && (scrollable || totalScroll > 0f)) {
+                alignedOnTabEnter = true
+                val targetCollapse = manualCollapsePx.coerceIn(0f, dockCollapsePx).roundToInt()
+                if (targetCollapse > 0 && scrollable && totalScroll == 0f) {
+                    when (val s = activeScrollableState(activeTab)) {
+                        is LazyListState -> if (s.firstVisibleItemIndex == 0 && s.firstVisibleItemScrollOffset == 0 && s.layoutInfo.totalItemsCount > 0) {
+                            s.scrollToItem(0, targetCollapse)
+                            return@collect
+                        }
+                        is LazyGridState -> if (s.firstVisibleItemIndex == 0 && s.firstVisibleItemScrollOffset == 0 && s.layoutInfo.totalItemsCount > 0) {
+                            s.scrollToItem(0, targetCollapse)
+                            return@collect
+                        }
+                        is LazyStaggeredGridState -> if (s.firstVisibleItemIndex == 0 && s.firstVisibleItemScrollOffset == 0 && s.layoutInfo.totalItemsCount > 0) {
+                            s.scrollToItem(0, targetCollapse)
+                            return@collect
+                        }
+                    }
                 }
             }
-        }
-    }
-
-    // 直接跟踪列表内置顶部 spacer 的滚动进度，不再反向 offset HorizontalPager，彻底避免跟手卡顿与甩动丢速。
-    LaunchedEffect(activeTab, isLandscape, spaceColumns, dockCollapsePx, tailCollapsePx) {
-        snapshotFlow {
-            val scrollable = canActiveScroll(activeTab)
-            val total = totalScrollPxForTab(activeTab)
-            scrollable to total
-        }.collect { (scrollable, totalScroll) ->
             if (scrollable || totalScroll > 0f) {
-                headerCollapsePx = totalScroll.coerceIn(0f, dockCollapsePx)
-                headerTailOffsetPx = (totalScroll - dockCollapsePx).coerceIn(0f, tailCollapsePx)
-                manualCollapsePx = headerCollapsePx
-            } else {
-                headerCollapsePx = manualCollapsePx.coerceIn(0f, dockCollapsePx)
-                headerTailOffsetPx = 0f
+                manualCollapsePx = totalScroll.coerceIn(0f, dockCollapsePx)
             }
         }
     }
@@ -298,8 +314,6 @@ fun SpaceScreen(
                 deltaY = deltaY,
             )
             manualCollapsePx = next
-            headerCollapsePx = next
-            headerTailOffsetPx = 0f
         }
     }
 
@@ -323,9 +337,9 @@ fun SpaceScreen(
         if (videosGridState.firstVisibleItemIndex > 0) videosGridState.scrollToItem(0)
     }
 
-    // 在 offset 阶段读取折叠量，避免拖动过程中每帧重组整页。
+    // 在 offset 阶段直接读取列表滚动进度，避免每帧异步发射导致的 1 帧滞后抖动。
     val tabCurrentTopPx: () -> Float = {
-        (baseHeaderHeightPx + tabBandTopPx - headerCollapsePx).coerceAtLeast(tabDockedTopPx)
+        (baseHeaderHeightPx + tabBandTopPx - currentCollapsePx()).coerceAtLeast(tabDockedTopPx)
     }
     val labels = remember(visibleTabs) { visibleTabs.map { it.title } }
 
@@ -388,7 +402,7 @@ fun SpaceScreen(
                 Box(
                     Modifier
                         .fillMaxWidth()
-                        .offset { IntOffset(0, -(headerCollapsePx + headerTailOffsetPx).roundToInt()) }
+                        .offset { IntOffset(0, -(currentCollapsePx() + currentTailOffsetPx()).roundToInt()) }
                         .background(pageColor)
                         .padding(top = headerTopPad, start = 12.dp, end = 12.dp)
                         .draggable(
@@ -435,15 +449,25 @@ fun SpaceScreen(
             }
         }
 
-        // 双行连续玻璃材质与吸顶胶囊都挂在 layerBackdrop 之外，避免自采样递归。
-        val spaceBarLayer = rememberLayerBackdrop(upstream = backdrop)
-        val spaceBarBackdrop = rememberLayeredBackdrop(parent = backdrop, overlay = spaceBarLayer)
+        // iOS 走单次遮罩模糊避免双层录制掉帧；其余平台保留双行连续玻璃材质录制层。
+        val useLayeredBarBackdrop = barBlurEnabled && !platformUseVeiledAppBarBackdrop
+        val spaceBarLayer = if (useLayeredBarBackdrop) rememberLayerBackdrop(upstream = backdrop) else null
+        val spaceBarBackdrop = if (spaceBarLayer != null) rememberLayeredBackdrop(parent = backdrop, overlay = spaceBarLayer) else null
+        val veiledTitleBackdrop = if (barBlurEnabled && platformUseVeiledAppBarBackdrop) {
+            rememberAppBarVeiledBackdrop(
+                scrollFraction = scrollAlpha,
+                containerColor = pageColor,
+                upstream = backdrop,
+            )
+        } else {
+            null
+        }
         CompositionLocalProvider(
-            LocalBackdrop provides if (BlurEffectsEnabled) backdrop else null,
+            LocalBackdrop provides if (barBlurEnabled) backdrop else null,
             LocalEdgeToEdge provides true,
         ) {
             PinnedBarDensity {
-                ProvideAppBarMaterialRecorder(if (BlurEffectsEnabled) spaceBarLayer else null) {
+                ProvideAppBarMaterialRecorder(spaceBarLayer) {
                     StickyTwoRowBarUnderlay(
                         row1Alpha = scrollAlpha,
                         row2Alpha = row2Alpha,
@@ -453,7 +477,7 @@ fun SpaceScreen(
                         firstRowHeight = firstRowHeight,
                         secondRowHeight = TwoRowTopAppBarDefaults.SegmentSecondRowHeight,
                         containerColor = pageColor,
-                        backdrop = if (BlurEffectsEnabled) backdrop else null,
+                        backdrop = if (barBlurEnabled) backdrop else null,
                         platformRenderer = false,
                     )
                 }
@@ -470,15 +494,15 @@ fun SpaceScreen(
                     modifier = Modifier.align(Alignment.TopCenter),
                     row2Alpha = row2Alpha,
                     containerColor = pageColor,
-                    backdrop = if (BlurEffectsEnabled) spaceBarBackdrop else null,
+                    backdrop = if (barBlurEnabled) (spaceBarBackdrop ?: backdrop) else null,
                     tabTestTag = "space_tabs",
                 )
             }
         }
 
-        // 第一行（返回 / 标题 / 排序 / 更多）叠在双行材质之上，按钮采同一块已录制顶栏成品层。
+        // 第一行（返回 / 标题 / 排序 / 更多）叠在双行材质之上，iOS 使用单次遮罩层，其余平台采录制层。
         CompositionLocalProvider(
-            LocalBackdrop provides if (BlurEffectsEnabled) spaceBarBackdrop else null,
+            LocalBackdrop provides if (barBlurEnabled) (spaceBarBackdrop ?: veiledTitleBackdrop) else null,
             LocalEdgeToEdge provides true,
         ) {
             PinnedBarDensity {

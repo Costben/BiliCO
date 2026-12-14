@@ -28,6 +28,8 @@ import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
@@ -607,7 +609,9 @@ private fun SpaceListPage(
                 if (total > 0 && lastVisible >= total - 3) onLoadMore()
             }
     }
-    val canScroll = listState.canScrollForward || listState.canScrollBackward
+    val canScroll by remember(listState) {
+        derivedStateOf { listState.canScrollForward || listState.canScrollBackward }
+    }
     val itemSpacing = 8.dp
     val spacerHeight = (headerSpacerDp - itemSpacing).coerceAtLeast(0.dp)
     Box(
@@ -678,7 +682,9 @@ private fun SpaceGridPage(
                 if (total > 0 && lastVisible >= total - maxOf(4, columns * 2)) onLoadMore()
             }
     }
-    val canScroll = gridState.canScrollForward || gridState.canScrollBackward
+    val canScroll by remember(gridState) {
+        derivedStateOf { gridState.canScrollForward || gridState.canScrollBackward }
+    }
     val horizontalPadding = spaceHorizontalPadding(columns)
     val dir = LocalLayoutDirection.current
     val spacerHeight = (headerSpacerDp - gridSpacing).coerceAtLeast(0.dp)
@@ -756,7 +762,9 @@ private fun SpaceStaggeredPage(
                 if (total > 0 && lastVisible >= total - maxOf(3, columns * 2)) onLoadMore()
             }
     }
-    val canScroll = gridState.canScrollForward || gridState.canScrollBackward
+    val canScroll by remember(gridState) {
+        derivedStateOf { gridState.canScrollForward || gridState.canScrollBackward }
+    }
     val horizontalPadding = spaceHorizontalPadding(columns)
     val dir = LocalLayoutDirection.current
     val verticalSpacing = 8.dp
