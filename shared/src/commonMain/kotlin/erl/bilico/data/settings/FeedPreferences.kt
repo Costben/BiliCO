@@ -127,6 +127,13 @@ enum class PinchReflowStyle(
         "iOS 官方过渡插值",
         "复刻 UICollectionViewTransitionLayout，实时插值两套格子坐标与尺寸并减速停稳",
     ),
+
+    /** 9. ColorOS 17 相册原生方案：双指平滑滤波 + 整块网格锚点缩放 + COUIEase 交叉渐隐 + 柔停。 */
+    COLOROS_GALLERY(
+        8,
+        "ColorOS 17 相册原生版",
+        "双指平滑滤波与中心锚点整块缩放 + COUIEase 交叉过渡，前快后柔停稳无过冲",
+    ),
     ;
 
     val isContinuous: Boolean
@@ -135,8 +142,34 @@ enum class PinchReflowStyle(
     companion object {
         fun fromCode(
             code: Int,
-            default: PinchReflowStyle = FOCAL_CONTINUOUS,
+            default: PinchReflowStyle = COLOROS_GALLERY,
         ): PinchReflowStyle = entries.firstOrNull { it.code == code } ?: default
+    }
+}
+
+/** 横屏双指缩放切换列数时的模式：单次切换，或单次手势不松手连续切换。 */
+enum class PinchStepMode(
+    val code: Int,
+    val label: String,
+    val summary: String,
+) {
+    ONE_BY_ONE(
+        0,
+        "单次切换",
+        "每次双指缩放最多切换 1 列，松手后再继续切换下一列",
+    ),
+    CONTINUOUS(
+        1,
+        "连续切换",
+        "单次双指缩放不松手即可连续跨越多个列数",
+    ),
+    ;
+
+    companion object {
+        fun fromCode(
+            code: Int,
+            default: PinchStepMode = ONE_BY_ONE,
+        ): PinchStepMode = entries.firstOrNull { it.code == code } ?: default
     }
 }
 
@@ -202,6 +235,32 @@ class FeedPreferences(
     )
     val landscapeSpaceColumns: StateFlow<Int> = _landscapeSpaceColumns.asStateFlow()
 
+    private val _pinchZoomEnabled = MutableStateFlow(
+        if (syncStore.contains(KEY_PINCH_ZOOM_ENABLED.name)) {
+            syncStore.getBoolean(KEY_PINCH_ZOOM_ENABLED.name, true)
+        } else {
+            true
+        },
+    )
+    val pinchZoomEnabled: StateFlow<Boolean> = _pinchZoomEnabled.asStateFlow()
+
+    private val _pinchCardReflowEnabled = MutableStateFlow(
+        if (syncStore.contains(KEY_PINCH_CARD_REFLOW_ENABLED.name)) {
+            syncStore.getBoolean(KEY_PINCH_CARD_REFLOW_ENABLED.name, true)
+        } else {
+            true
+        },
+    )
+    val pinchCardReflowEnabled: StateFlow<Boolean> = _pinchCardReflowEnabled.asStateFlow()
+
+    /** 横屏下双指缩放换列的步幅模式（一列一列地切 / 连续切换）。 */
+    private val _pinchStepMode = MutableStateFlow(
+        PinchStepMode.fromCode(
+            syncStore.getInt(KEY_PINCH_STEP_MODE.name, PinchStepMode.ONE_BY_ONE.code),
+        ),
+    )
+    val pinchStepMode: StateFlow<PinchStepMode> = _pinchStepMode.asStateFlow()
+
     /** 横屏下双指缩放换列的灵敏度百分比（20~150，默认 65）。 */
     private val _pinchZoomSensitivity = MutableStateFlow(
         syncStore.getInt(KEY_PINCH_ZOOM_SENSITIVITY.name, DEFAULT_PINCH_ZOOM_SENSITIVITY)
@@ -209,10 +268,10 @@ class FeedPreferences(
     )
     val pinchZoomSensitivity: StateFlow<Int> = _pinchZoomSensitivity.asStateFlow()
 
-    /** 横屏下双指缩放换列的动画风格。 */
+    /** 横屏下双指缩放换列的动画风格（默认采用 ColorOS 17 相册原生版，其余归入实验室）。 */
     private val _pinchReflowStyle = MutableStateFlow(
         PinchReflowStyle.fromCode(
-            syncStore.getInt(KEY_PINCH_REFLOW_STYLE.name, PinchReflowStyle.FOCAL_CONTINUOUS.code),
+            syncStore.getInt(KEY_PINCH_REFLOW_STYLE.name, PinchReflowStyle.COLOROS_GALLERY.code),
         ),
     )
     val pinchReflowStyle: StateFlow<PinchReflowStyle> = _pinchReflowStyle.asStateFlow()
@@ -270,6 +329,11 @@ class FeedPreferences(
             .coerceIn(0, MAX_COLUMNS)
         _landscapeSpaceColumns.value = (prefs[KEY_LANDSCAPE_SPACE_COLUMNS] ?: _landscapeSpaceColumns.value)
             .coerceIn(0, MAX_COLUMNS)
+        _pinchZoomEnabled.value = prefs[KEY_PINCH_ZOOM_ENABLED] ?: _pinchZoomEnabled.value
+        _pinchCardReflowEnabled.value = prefs[KEY_PINCH_CARD_REFLOW_ENABLED] ?: _pinchCardReflowEnabled.value
+        _pinchStepMode.value = PinchStepMode.fromCode(
+            prefs[KEY_PINCH_STEP_MODE] ?: _pinchStepMode.value.code,
+        )
         _pinchZoomSensitivity.value = (prefs[KEY_PINCH_ZOOM_SENSITIVITY] ?: _pinchZoomSensitivity.value)
             .coerceIn(MIN_PINCH_ZOOM_SENSITIVITY, MAX_PINCH_ZOOM_SENSITIVITY)
         _pinchReflowStyle.value = PinchReflowStyle.fromCode(
@@ -353,6 +417,27 @@ class FeedPreferences(
         _landscapeSpaceColumns.value = resolved
         syncStore.putInt(KEY_LANDSCAPE_SPACE_COLUMNS.name, resolved)
         scope.launch { context.biliDataStore.edit { it[KEY_LANDSCAPE_SPACE_COLUMNS] = resolved } }
+    }
+
+    fun setPinchZoomEnabled(enabled: Boolean) {
+        if (enabled == _pinchZoomEnabled.value) return
+        _pinchZoomEnabled.value = enabled
+        syncStore.putBoolean(KEY_PINCH_ZOOM_ENABLED.name, enabled)
+        scope.launch { context.biliDataStore.edit { it[KEY_PINCH_ZOOM_ENABLED] = enabled } }
+    }
+
+    fun setPinchCardReflowEnabled(enabled: Boolean) {
+        if (enabled == _pinchCardReflowEnabled.value) return
+        _pinchCardReflowEnabled.value = enabled
+        syncStore.putBoolean(KEY_PINCH_CARD_REFLOW_ENABLED.name, enabled)
+        scope.launch { context.biliDataStore.edit { it[KEY_PINCH_CARD_REFLOW_ENABLED] = enabled } }
+    }
+
+    fun setPinchStepMode(mode: PinchStepMode) {
+        if (mode == _pinchStepMode.value) return
+        _pinchStepMode.value = mode
+        syncStore.putInt(KEY_PINCH_STEP_MODE.name, mode.code)
+        scope.launch { context.biliDataStore.edit { it[KEY_PINCH_STEP_MODE] = mode.code } }
     }
 
     fun setPinchZoomSensitivity(percent: Int) {
@@ -479,8 +564,11 @@ class FeedPreferences(
         private val KEY_LANDSCAPE_FEED_COLUMNS = intPreferencesKey("landscape_feed_columns")
         private val KEY_LANDSCAPE_DYNAMIC_COLUMNS = intPreferencesKey("landscape_dynamic_columns")
         private val KEY_LANDSCAPE_SPACE_COLUMNS = intPreferencesKey("landscape_space_columns")
+        private val KEY_PINCH_ZOOM_ENABLED = booleanPreferencesKey("pinch_zoom_enabled")
+        private val KEY_PINCH_CARD_REFLOW_ENABLED = booleanPreferencesKey("pinch_card_reflow_enabled")
+        private val KEY_PINCH_STEP_MODE = intPreferencesKey("pinch_step_mode")
         private val KEY_PINCH_ZOOM_SENSITIVITY = intPreferencesKey("pinch_zoom_sensitivity")
-        private val KEY_PINCH_REFLOW_STYLE = intPreferencesKey("pinch_reflow_style")
+        private val KEY_PINCH_REFLOW_STYLE = intPreferencesKey("pinch_reflow_style_v2")
         private val KEY_REFRESH_COUNT = intPreferencesKey("feed_refresh_count")
         private val KEY_REFRESH_ON_LAUNCH = booleanPreferencesKey("feed_refresh_on_launch")
         private val KEY_HOME_TABS_ORDER = stringPreferencesKey("feed_home_tabs_order")

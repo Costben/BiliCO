@@ -146,7 +146,7 @@ fun AboutScreen(
         if (versionTapCount >= 5) {
             versionTapCount = 0
             container.settings.unlockBackup()
-            showToast(context, "已开启本地备份入口")
+            showToast(context, "已开启完整备份与实验室")
         }
     }
 

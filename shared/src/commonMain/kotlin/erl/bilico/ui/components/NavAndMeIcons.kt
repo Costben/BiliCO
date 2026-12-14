@@ -225,3 +225,22 @@ internal val SettingsStorageIcon: ImageVector by lazy {
         ),
     )
 }
+
+/** 设置·实验室：柔透圆角锥形烧瓶 + 实心液面与气泡。 */
+internal val SettingsLabIcon: ImageVector by lazy {
+    val flask = "M9.3,3.2H14.7C15.25,3.2 15.7,3.65 15.7,4.2C15.7,4.75 15.25,5.2 14.7,5.2" +
+        "H14.1V8.65L19.1,16.95C19.85,18.2 18.95,19.8 17.48,19.8H6.52" +
+        "C5.05,19.8 4.15,18.2 4.9,16.95L9.9,8.65V5.2H9.3C8.75,5.2 8.3,4.75 8.3,4.2" +
+        "C8.3,3.65 8.75,3.2 9.3,3.2Z"
+    val liquid = "M8.35,13.6H15.65L17.45,16.58C17.75,17.08 17.39,17.72 16.81,17.72" +
+        "H7.19C6.61,17.72 6.25,17.08 6.55,16.58L8.35,13.6Z" +
+        circlePath(10.8f, 10.6f, 1.05f) +
+        circlePath(13.4f, 11.7f, 0.85f)
+    dualToneVector(
+        name = "SettingsLab",
+        layers = listOf(
+            VectorLayer(path = flask + liquid, alpha = SECONDARY_ALPHA, evenOdd = true),
+            VectorLayer(path = liquid),
+        ),
+    )
+}

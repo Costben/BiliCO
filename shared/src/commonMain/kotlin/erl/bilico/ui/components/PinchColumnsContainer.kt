@@ -6,6 +6,7 @@ import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
@@ -32,7 +33,6 @@ import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
@@ -47,8 +47,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
@@ -57,9 +58,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.LayoutCoordinates
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
@@ -67,18 +66,20 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.unit.toSize
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import erl.bilico.data.settings.FeedPreferences
 import erl.bilico.data.settings.PinchReflowStyle
+import erl.bilico.data.settings.PinchStepMode
 import erl.bilico.di.LocalAppContainer
 import erl.bilico.platform.ScreenConfig
 import erl.bilico.platform.adaptiveGridColumns
+import erl.bilico.ui.pageContainerColor
 import io.github.suqi8.coui.kmp.basic.Text
 import io.github.suqi8.coui.kmp.theme.COUITheme
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.hypot
+import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlinx.coroutines.CancellationException
@@ -87,7 +88,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** 当前列表作用域内激活的双指缩放动效风格、实时列数、连续状态与提交瞬切标志。 */
-internal val LocalPinchReflowStyle = compositionLocalOf { PinchReflowStyle.FOCAL_CONTINUOUS }
+internal val LocalPinchReflowStyle = compositionLocalOf { PinchReflowStyle.COLOROS_GALLERY }
 internal val LocalPinchReflowColumns = compositionLocalOf { FeedPreferences.DEFAULT_COLUMNS }
 internal val LocalPinchContinuousState = compositionLocalOf<PinchContinuousState?> { null }
 internal val LocalPinchCommitSnap = compositionLocalOf { false }
@@ -125,6 +126,12 @@ private val CONTINUOUS_MENU_FALLBACK_SPEC = spring<IntOffset>(
     stiffness = 420f,
 )
 private val UIKIT_DECEL_EASING = CubicBezierEasing(0.17f, 0.17f, 0.10f, 1.0f)
+private val COLOROS_GALLERY_EASING = CubicBezierEasing(0.17f, 0.17f, 0.10f, 1.0f)
+private val COLOROS_GALLERY_ALPHA_EASING = CubicBezierEasing(0.33f, 0f, 0.67f, 1f)
+private val COLOROS_GALLERY_FALLBACK_SPEC = tween<IntOffset>(
+    durationMillis = 400,
+    easing = COLOROS_GALLERY_EASING,
+)
 
 private fun outerMotionSpecFor(style: PinchReflowStyle): PinchOuterMotionSpec? = when (style) {
     PinchReflowStyle.CLASSIC_BOUNCE -> PinchOuterMotionSpec(
@@ -170,7 +177,9 @@ private fun outerMotionSpecFor(style: PinchReflowStyle): PinchOuterMotionSpec? =
         settleSpec = spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow),
     )
 
-    PinchReflowStyle.LINEAR_NO_BOUNCE -> null
+    PinchReflowStyle.LINEAR_NO_BOUNCE,
+    PinchReflowStyle.COLOROS_GALLERY,
+    -> null
 }
 
 /** 连续重排过程中单个卡片的位置快照。 */
@@ -192,7 +201,7 @@ private data class PendingFocalScrollAnchor(
 @Stable
 internal class PinchContinuousState {
     val boundsMap = mutableMapOf<Any, TrackedCardSnapshot>()
-    var containerBounds: Rect = Rect.Zero
+    var containerWidthPx: Float = 0f
 
     var active by mutableStateOf(false)
     var style by mutableStateOf(PinchReflowStyle.FOCAL_CONTINUOUS)
@@ -206,18 +215,6 @@ internal class PinchContinuousState {
     var hitFracY by mutableFloatStateOf(0.5f)
 
     var targetRects by mutableStateOf<Map<Any, Rect>>(emptyMap())
-
-    fun updateItemBounds(key: Any, index: Int, coords: LayoutCoordinates) {
-        if (!coords.isAttached) return
-        val rect = Rect(coords.positionInRoot(), coords.size.toSize())
-        if (rect.width > 1f && rect.height > 1f) {
-            boundsMap[key] = TrackedCardSnapshot(key = key, index = index, rect = rect)
-        }
-    }
-
-    fun removeItem(key: Any) {
-        boundsMap.remove(key)
-    }
 
     fun clearTransition() {
         active = false
@@ -238,30 +235,33 @@ internal class PinchContinuousState {
         style = activeStyle
         fromCols = currCols
         toCols = nextCols
-        val rootFocal = Offset(containerBounds.left + containerMid.x, containerBounds.top + containerMid.y)
+        val rootFocal = containerMid
         focalOrigin = rootFocal
 
-        val visibleSnapshots = boundsMap.values.filter { snap ->
-            containerBounds.width <= 1f || snap.rect.overlaps(containerBounds)
-        }
-        if (visibleSnapshots.isEmpty()) {
+        val (beforePad, boxes) = extractVisibleBoxes(scrollableState)
+        val contentBoxes = boxes.filterNot { isSpacerOrAuxiliaryKey(it.key) }
+        if (contentBoxes.isEmpty()) {
             targetRects = emptyMap()
             return
         }
-
-        val indexByKey = visibleIndexMap(scrollableState)
-        val ordered = if (indexByKey.isNotEmpty()) {
-            visibleSnapshots.sortedWith(
-                compareBy<TrackedCardSnapshot> { indexByKey[it.key] ?: Int.MAX_VALUE }
-                    .thenBy { (it.rect.top / 20f).roundToInt() }
-                    .thenBy { it.rect.left },
+        boundsMap.clear()
+        val ordered = contentBoxes.map { box ->
+            val rect = Rect(
+                left = box.offsetX.toFloat(),
+                top = (beforePad + box.offsetY).toFloat(),
+                right = (box.offsetX + box.width).toFloat(),
+                bottom = (beforePad + box.offsetY + box.height).toFloat(),
             )
-        } else {
-            visibleSnapshots.sortedWith(
-                compareBy<TrackedCardSnapshot> { (it.rect.top / 20f).roundToInt() }
-                    .thenBy { it.rect.left },
-            )
-        }
+            TrackedCardSnapshot(
+                key = box.key ?: box.index,
+                index = box.index,
+                rect = rect,
+            ).also { boundsMap[it.key] = it }
+        }.sortedWith(
+            compareBy<TrackedCardSnapshot> { it.index }
+                .thenBy { (it.rect.top / 20f).roundToInt() }
+                .thenBy { it.rect.left },
+        )
 
         val focalSnap = ordered.firstOrNull { it.rect.contains(rootFocal) }
             ?: ordered.minByOrNull { snap ->
@@ -274,8 +274,8 @@ internal class PinchContinuousState {
         hitFracX = ((rootFocal.x - focalSnap.rect.left) / focalSnap.rect.width.coerceAtLeast(1f)).coerceIn(0.05f, 0.95f)
         hitFracY = ((rootFocal.y - focalSnap.rect.top) / focalSnap.rect.height.coerceAtLeast(1f)).coerceIn(0.05f, 0.95f)
 
-        val fallbackLeft = containerBounds.left + defaultMarginPx
-        val fallbackWidth = (containerBounds.width - defaultMarginPx * 2f).coerceAtLeast(120f)
+        val fallbackLeft = defaultMarginPx
+        val fallbackWidth = (containerWidthPx - defaultMarginPx * 2f).coerceAtLeast(120f)
         val measuredLeft = ordered.minOf { it.rect.left }
         val measuredRight = ordered.maxOf { it.rect.right }
         val measuredSpan = measuredRight - measuredLeft
@@ -288,8 +288,8 @@ internal class PinchContinuousState {
         val rawTargets = LinkedHashMap<Any, Rect>(ordered.size)
 
         if (isUniformGrid) {
-            val baseRow = (ordered.first().index.coerceAtLeast(0)) / currCols
-            val firstColOffset = (ordered.first().index.coerceAtLeast(0)) % nextCols
+            val spacerOffset = if (boxes.any { isSpacerOrAuxiliaryKey(it.key) && it.index < ordered.first().index }) 1 else 0
+            val firstColOffset = ((ordered.first().index - spacerOffset).coerceAtLeast(0)) % nextCols
             var cursorY = ordered.first().rect.top
             val rowItems = mutableListOf<TrackedCardSnapshot>()
             var slot = firstColOffset
@@ -362,13 +362,6 @@ internal class PinchContinuousState {
             (currRect.height + (targetW - currW) * 0.5625f).coerceAtLeast(targetW * 0.48f)
         }
     }
-}
-
-private fun visibleIndexMap(scrollableState: ScrollableState?): Map<Any, Int> = when (scrollableState) {
-    is LazyGridState -> scrollableState.layoutInfo.visibleItemsInfo.associate { it.key to it.index }
-    is LazyStaggeredGridState -> scrollableState.layoutInfo.visibleItemsInfo.associate { it.key to it.index }
-    is LazyListState -> scrollableState.layoutInfo.visibleItemsInfo.associate { it.key to it.index }
-    else -> emptyMap()
 }
 
 private fun isSpacerOrAuxiliaryKey(key: Any?): Boolean {
@@ -485,6 +478,7 @@ internal fun rememberPinchReflowPlacementSpec(): FiniteAnimationSpec<IntOffset> 
             PinchReflowStyle.DOKAR3_CONTINUOUS,
             PinchReflowStyle.UIKIT_TRANSITION,
             -> CONTINUOUS_MENU_FALLBACK_SPEC
+            PinchReflowStyle.COLOROS_GALLERY -> COLOROS_GALLERY_FALLBACK_SPEC
         }
     }
 }
@@ -495,86 +489,78 @@ internal fun rememberPinchReflowPlacementSpec(): FiniteAnimationSpec<IntOffset> 
  * - 高弹原版：在换列瞬间执行错峰反相弹跳；
  * - 其余离散重排模式：零额外开销。
  */
+@Composable
 internal fun Modifier.pinchReflowItemScale(
     index: Int,
     itemKey: Any? = null,
-): Modifier = composed {
+): Modifier {
     val style = LocalPinchReflowStyle.current
     val continuousState = LocalPinchContinuousState.current
 
     if (style.isContinuous && continuousState != null) {
         val trackingKey = itemKey ?: index
-        DisposableEffect(trackingKey) {
-            onDispose { continuousState.removeItem(trackingKey) }
+        return this.graphicsLayer {
+            if (!continuousState.active) return@graphicsLayer
+            val curr = continuousState.boundsMap[trackingKey]?.rect ?: return@graphicsLayer
+            val target = continuousState.targetRects[trackingKey] ?: return@graphicsLayer
+            val p = continuousState.progress.coerceIn(0f, 1f)
+            if (p <= 0f) return@graphicsLayer
+
+            transformOrigin = TransformOrigin(0f, 0f)
+            val currW = curr.width.coerceAtLeast(1f)
+            val currH = curr.height.coerceAtLeast(1f)
+            val baseX = curr.left + (target.left - curr.left) * p
+            val baseY = curr.top + (target.top - curr.top) * p
+
+            when (continuousState.style) {
+                PinchReflowStyle.FOCAL_CONTINUOUS -> {
+                    val fKey = continuousState.focalKey
+                    val fCurr = fKey?.let { continuousState.boundsMap[it]?.rect }
+                    val fTarget = fKey?.let { continuousState.targetRects[it] }
+                    val pinShiftX = if (fCurr != null && fTarget != null) {
+                        val pinX1 = fCurr.left + continuousState.hitFracX * fCurr.width
+                        val pinX2 = fTarget.left + continuousState.hitFracX * fTarget.width
+                        (pinX1 - pinX2) * p * (1f - p * p)
+                    } else {
+                        0f
+                    }
+                    val bell = sin(p * PI).toFloat()
+                    val isZoomIn = continuousState.toCols < continuousState.fromCols
+                    val radialBoost = 1f + (if (isZoomIn) 0.06f else -0.06f) * bell
+                    val estW = currW + (target.width - currW) * p
+                    val estH = currH + (target.height - currH) * p
+                    val cx = baseX + pinShiftX + estW * 0.5f
+                    val cy = baseY + estH * 0.5f
+                    val finalX = baseX + pinShiftX + (cx - continuousState.focalOrigin.x) * (radialBoost - 1f)
+                    val finalY = baseY + (cy - continuousState.focalOrigin.y) * (radialBoost - 1f)
+                    translationX = finalX - curr.left
+                    translationY = finalY - curr.top
+                    val uniScale = (1f + ((target.width / currW) - 1f) * p) * radialBoost
+                    scaleX = uniScale
+                    scaleY = uniScale
+                }
+
+                PinchReflowStyle.DOKAR3_CONTINUOUS -> {
+                    translationX = baseX - curr.left
+                    translationY = baseY - curr.top
+                    val uniScale = 1f + ((target.width / currW) - 1f) * p
+                    scaleX = uniScale
+                    scaleY = uniScale
+                }
+
+                PinchReflowStyle.UIKIT_TRANSITION -> {
+                    translationX = baseX - curr.left
+                    translationY = baseY - curr.top
+                    scaleX = 1f + ((target.width / currW) - 1f) * p
+                    scaleY = 1f + ((target.height / currH) - 1f) * p
+                }
+
+                else -> Unit
+            }
         }
-        return@composed this
-            .onGloballyPositioned { coords ->
-                if (!continuousState.active) {
-                    continuousState.updateItemBounds(trackingKey, index, coords)
-                }
-            }
-            .graphicsLayer {
-                if (!continuousState.active) return@graphicsLayer
-                val curr = continuousState.boundsMap[trackingKey]?.rect ?: return@graphicsLayer
-                val target = continuousState.targetRects[trackingKey] ?: return@graphicsLayer
-                val p = continuousState.progress.coerceIn(0f, 1f)
-                if (p <= 0f) return@graphicsLayer
-
-                transformOrigin = TransformOrigin(0f, 0f)
-                val currW = curr.width.coerceAtLeast(1f)
-                val currH = curr.height.coerceAtLeast(1f)
-                val baseX = curr.left + (target.left - curr.left) * p
-                val baseY = curr.top + (target.top - curr.top) * p
-
-                when (continuousState.style) {
-                    PinchReflowStyle.FOCAL_CONTINUOUS -> {
-                        val fKey = continuousState.focalKey
-                        val fCurr = fKey?.let { continuousState.boundsMap[it]?.rect }
-                        val fTarget = fKey?.let { continuousState.targetRects[it] }
-                        val pinShiftX = if (fCurr != null && fTarget != null) {
-                            val pinX1 = fCurr.left + continuousState.hitFracX * fCurr.width
-                            val pinX2 = fTarget.left + continuousState.hitFracX * fTarget.width
-                            (pinX1 - pinX2) * p * (1f - p * p)
-                        } else {
-                            0f
-                        }
-                        val bell = sin(p * PI).toFloat()
-                        val isZoomIn = continuousState.toCols < continuousState.fromCols
-                        val radialBoost = 1f + (if (isZoomIn) 0.06f else -0.06f) * bell
-                        val estW = currW + (target.width - currW) * p
-                        val estH = currH + (target.height - currH) * p
-                        val cx = baseX + pinShiftX + estW * 0.5f
-                        val cy = baseY + estH * 0.5f
-                        val finalX = baseX + pinShiftX + (cx - continuousState.focalOrigin.x) * (radialBoost - 1f)
-                        val finalY = baseY + (cy - continuousState.focalOrigin.y) * (radialBoost - 1f)
-                        translationX = finalX - curr.left
-                        translationY = finalY - curr.top
-                        val uniScale = (1f + ((target.width / currW) - 1f) * p) * radialBoost
-                        scaleX = uniScale
-                        scaleY = uniScale
-                    }
-
-                    PinchReflowStyle.DOKAR3_CONTINUOUS -> {
-                        translationX = baseX - curr.left
-                        translationY = baseY - curr.top
-                        val uniScale = 1f + ((target.width / currW) - 1f) * p
-                        scaleX = uniScale
-                        scaleY = uniScale
-                    }
-
-                    PinchReflowStyle.UIKIT_TRANSITION -> {
-                        translationX = baseX - curr.left
-                        translationY = baseY - curr.top
-                        scaleX = 1f + ((target.width / currW) - 1f) * p
-                        scaleY = 1f + ((target.height / currH) - 1f) * p
-                    }
-
-                    else -> Unit
-                }
-            }
     }
 
-    if (style != PinchReflowStyle.CLASSIC_BOUNCE) return@composed this
+    if (style != PinchReflowStyle.CLASSIC_BOUNCE) return this
 
     val columns = LocalPinchReflowColumns.current
     var previousColumns by remember { mutableIntStateOf(columns) }
@@ -597,7 +583,7 @@ internal fun Modifier.pinchReflowItemScale(
         }
     }
 
-    graphicsLayer {
+    return graphicsLayer {
         val s = animScale.value
         if (s != 1f) {
             scaleX = s
@@ -658,15 +644,23 @@ internal fun PinchColumnsContainer(
     content: @Composable () -> Unit,
 ) {
     val feedPrefs = LocalAppContainer.current?.settings?.feed
+    val pinchEnabledState = feedPrefs?.pinchZoomEnabled?.collectAsStateWithLifecycle()
+    val cardReflowState = feedPrefs?.pinchCardReflowEnabled?.collectAsStateWithLifecycle()
+    val stepModeState = feedPrefs?.pinchStepMode?.collectAsStateWithLifecycle()
     val sensitivityState = feedPrefs?.pinchZoomSensitivity?.collectAsStateWithLifecycle()
     val styleState = feedPrefs?.pinchReflowStyle?.collectAsStateWithLifecycle()
+    val resolvedPinchEnabled = pinchEnabledState?.value ?: true
+    val resolvedCardReflow = cardReflowState?.value ?: true
+    val resolvedStepMode = stepModeState?.value ?: PinchStepMode.ONE_BY_ONE
     val resolvedSensitivity = (sensitivityState?.value ?: FeedPreferences.DEFAULT_PINCH_ZOOM_SENSITIVITY)
         .coerceIn(FeedPreferences.MIN_PINCH_ZOOM_SENSITIVITY, FeedPreferences.MAX_PINCH_ZOOM_SENSITIVITY)
-    val resolvedStyle = styleState?.value ?: PinchReflowStyle.FOCAL_CONTINUOUS
+    val resolvedStyle = styleState?.value ?: PinchReflowStyle.COLOROS_GALLERY
+    val effectiveEnabled = enabled && resolvedPinchEnabled
 
-    val currentEnabled by rememberUpdatedState(enabled)
+    val currentEnabled by rememberUpdatedState(effectiveEnabled)
     val currentColumns by rememberUpdatedState(columns)
     val currentOnChange by rememberUpdatedState(onColumnsChange)
+    val currentStepMode by rememberUpdatedState(resolvedStepMode)
     val currentSensitivity by rememberUpdatedState(resolvedSensitivity)
     val currentStyle by rememberUpdatedState(resolvedStyle)
     val currentScrollable by rememberUpdatedState(scrollableState)
@@ -677,63 +671,122 @@ internal fun PinchColumnsContainer(
     val maxDragOffsetPx = with(density) { 18.dp.toPx() }
     val defaultMarginPx = with(density) { 12.dp.toPx() }
 
+    val veilColor = pageContainerColor()
     val continuousState = remember { PinchContinuousState() }
     var pendingFocalAnchor by remember { mutableStateOf<PendingFocalScrollAnchor?>(null) }
-    var commitSnapToken by remember { mutableIntStateOf(0) }
+    var focalAligning by remember { mutableStateOf(false) }
+    var commitSnapResetJob by remember { mutableStateOf<Job?>(null) }
     var useCommitSnap by remember { mutableStateOf(false) }
 
-    val containerScale = remember { Animatable(1f) }
-    val containerOffsetX = remember { Animatable(0f) }
-    val containerOffsetY = remember { Animatable(0f) }
-    val containerAlpha = remember { Animatable(1f) }
+    var outerScale by remember { mutableFloatStateOf(1f) }
+    var outerOffsetX by remember { mutableFloatStateOf(0f) }
+    var outerOffsetY by remember { mutableFloatStateOf(0f) }
+    var outerAlpha by remember { mutableFloatStateOf(1f) }
     var scalePivot by remember { mutableStateOf(TransformOrigin.Center) }
     var settleJob by remember { mutableStateOf<Job?>(null) }
-
-    LaunchedEffect(commitSnapToken) {
-        if (commitSnapToken > 0) {
-            useCommitSnap = true
-            withFrameNanos { }
-            withFrameNanos { }
-            useCommitSnap = false
-        }
-    }
+    var gallerySettleJob by remember { mutableStateOf<Job?>(null) }
 
     LaunchedEffect(columns) {
-        val anchor = pendingFocalAnchor ?: return@LaunchedEffect
+        val anchor = pendingFocalAnchor ?: run {
+            focalAligning = false
+            return@LaunchedEffect
+        }
         pendingFocalAnchor = null
-        withFrameNanos { }
-        applyFocalScrollAnchor(currentScrollable, anchor)
+        try {
+            withFrameNanos { }
+            applyFocalScrollAnchor(currentScrollable, anchor)
+            withFrameNanos { }
+        } finally {
+            focalAligning = false
+        }
     }
 
     LaunchedEffect(resolvedStyle) {
         settleJob?.cancel()
+        gallerySettleJob?.cancel()
+        commitSnapResetJob?.cancel()
+        focalAligning = false
+        useCommitSnap = false
         continuousState.clearTransition()
-        if (resolvedStyle == PinchReflowStyle.LINEAR_NO_BOUNCE || resolvedStyle.isContinuous) {
-            containerScale.snapTo(1f)
-            containerOffsetX.snapTo(0f)
-            containerOffsetY.snapTo(0f)
-            containerAlpha.snapTo(1f)
+        outerScale = 1f
+        outerOffsetX = 0f
+        outerOffsetY = 0f
+        outerAlpha = 1f
+    }
+
+    fun launchGallerySettle(
+        incomingStartScale: Float?,
+        velocity: Float,
+    ) {
+        gallerySettleJob?.cancel()
+        val durationMs = (540f - (abs(velocity) * 140f).coerceIn(0f, 180f))
+            .roundToInt()
+            .coerceIn(360, 540)
+        if (incomingStartScale != null) {
+            outerScale = incomingStartScale
+            outerAlpha = 0.74f
+        }
+        outerOffsetX = 0f
+        outerOffsetY = 0f
+        val startScale = outerScale
+        val startAlpha = outerAlpha
+        gallerySettleJob = scope.launch {
+            try {
+                var waitFrames = 0
+                while (focalAligning && waitFrames < 4) {
+                    waitFrames++
+                    withFrameNanos { }
+                }
+                Animatable(0f).animateTo(
+                    targetValue = 1f,
+                    animationSpec = tween(durationMillis = durationMs, easing = LinearEasing),
+                ) {
+                    val scaleT = COLOROS_GALLERY_EASING.transform(value)
+                    outerScale = startScale + (1f - startScale) * scaleT
+                    val alphaRaw = (value / 0.65f).coerceIn(0f, 1f)
+                    val alphaT = COLOROS_GALLERY_ALPHA_EASING.transform(alphaRaw)
+                    outerAlpha = startAlpha + (1f - startAlpha) * alphaT
+                }
+                outerScale = 1f
+                outerAlpha = 1f
+            } finally {
+                if (useCommitSnap) {
+                    useCommitSnap = false
+                }
+            }
         }
     }
 
     fun settleContainer(style: PinchReflowStyle, pulseFade: Boolean = false) {
         val spec = outerMotionSpecFor(style)
+        settleJob?.cancel()
         if (spec == null) {
-            scope.launch {
-                containerScale.snapTo(1f)
-                containerOffsetX.snapTo(0f)
-                containerOffsetY.snapTo(0f)
-                containerAlpha.snapTo(1f)
-            }
+            outerScale = 1f
+            outerOffsetX = 0f
+            outerOffsetY = 0f
+            outerAlpha = 1f
             return
         }
-        scope.launch { containerScale.animateTo(1f, spec.settleSpec) }
-        scope.launch { containerOffsetX.animateTo(0f, spec.settleSpec) }
-        scope.launch { containerOffsetY.animateTo(0f, spec.settleSpec) }
-        if (pulseFade) {
-            scope.launch {
-                containerAlpha.animateTo(0.58f, tween(90, easing = FastOutSlowInEasing))
-                containerAlpha.animateTo(1f, tween(130, easing = FastOutSlowInEasing))
+        val startScale = outerScale
+        val startX = outerOffsetX
+        val startY = outerOffsetY
+        val startAlpha = outerAlpha
+        settleJob = scope.launch {
+            launch {
+                Animatable(startScale).animateTo(1f, spec.settleSpec) { outerScale = value }
+            }
+            launch {
+                Animatable(startX).animateTo(0f, spec.settleSpec) { outerOffsetX = value }
+            }
+            launch {
+                Animatable(startY).animateTo(0f, spec.settleSpec) { outerOffsetY = value }
+            }
+            if (pulseFade) {
+                val a = Animatable(startAlpha)
+                a.animateTo(0.58f, tween(90, easing = FastOutSlowInEasing)) { outerAlpha = value }
+                a.animateTo(1f, tween(130, easing = FastOutSlowInEasing)) { outerAlpha = value }
+            } else if (startAlpha != 1f) {
+                Animatable(startAlpha).animateTo(1f, tween(140, easing = FastOutSlowInEasing)) { outerAlpha = value }
             }
         }
     }
@@ -752,37 +805,97 @@ internal fun PinchColumnsContainer(
 
     Box(
         modifier = modifier
-            .onGloballyPositioned { coords ->
-                if (coords.isAttached) {
-                    continuousState.containerBounds = Rect(coords.positionInRoot(), coords.size.toSize())
-                }
-            }
-            .pointerInput(enabled, minColumns, maxColumns) {
-                if (!enabled) return@pointerInput
+            .clipToBounds()
+            .onSizeChanged { continuousState.containerWidthPx = it.width.toFloat() }
+            .pointerInput(effectiveEnabled, minColumns, maxColumns) {
+                if (!effectiveEnabled) return@pointerInput
                 awaitEachGesture {
-                    awaitFirstDown(requireUnconsumed = false)
+                    awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                     var pinching = false
+                    var pinchFinished = false
+                    var stepCommittedInGesture = false
                     var anchorSpan = 0f
                     var anchorMid = Offset.Zero
+                    var filteredSpan = 0f
+                    var filteredMid = Offset.Zero
                     var prevSpan = 0f
                     var spanVelocity = 0f
                     var lastSampleMs = 0L
                     var hitBoundary = false
+                    var galleryActive = false
+                    var galleryProgress = 0f
+                    var galleryCandidate = currentColumns
 
-                    fun commitColumnStep(target: Int, mid: Offset, activeStyle: PinchReflowStyle) {
+                    fun updatePivotOnce(mid: Offset) {
+                        if (size.width > 0 && size.height > 0) {
+                            scalePivot = TransformOrigin(
+                                (mid.x / size.width).coerceIn(0.05f, 0.95f),
+                                (mid.y / size.height).coerceIn(0.05f, 0.95f),
+                            )
+                        }
+                    }
+
+                    fun commitColumnStep(
+                        target: Int,
+                        mid: Offset,
+                        activeStyle: PinchReflowStyle,
+                        snapGridLayout: Boolean = activeStyle.isContinuous,
+                    ) {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        pendingFocalAnchor = captureFocalScrollAnchor(currentScrollable, mid)
-                        if (activeStyle.isContinuous) {
-                            commitSnapToken++
+                        val anchor = if (target != currentColumns) {
+                            captureFocalScrollAnchor(currentScrollable, mid)
+                        } else {
+                            null
+                        }
+                        pendingFocalAnchor = anchor
+                        focalAligning = anchor != null
+                        if (snapGridLayout) {
+                            commitSnapResetJob?.cancel()
+                            useCommitSnap = true
                             continuousState.clearTransition()
                         }
+                        stepCommittedInGesture = true
                         currentOnChange(target)
-                        hudText = "横屏 · ${target} 列"
-                        hudTick++
+                        if (snapGridLayout && activeStyle != PinchReflowStyle.COLOROS_GALLERY) {
+                            commitSnapResetJob = scope.launch {
+                                delay(380L)
+                                useCommitSnap = false
+                            }
+                        }
                     }
 
                     fun finishActiveGesture(mid: Offset) {
                         val style = currentStyle
+                        if (style == PinchReflowStyle.COLOROS_GALLERY) {
+                            if (galleryActive) {
+                                val fastFlick = abs(spanVelocity) > 0.55f
+                                val commit = galleryProgress > 0.5f || (fastFlick && galleryProgress > 0.18f)
+                                val targetCols = galleryCandidate
+                                val wantsZoomIn = targetCols < currentColumns
+                                galleryActive = false
+                                galleryProgress = 0f
+                                if (commit && targetCols != currentColumns) {
+                                    commitColumnStep(targetCols, mid, style, snapGridLayout = false)
+                                    launchGallerySettle(
+                                        incomingStartScale = if (wantsZoomIn) 0.86f else 1.14f,
+                                        velocity = spanVelocity,
+                                    )
+                                } else {
+                                    launchGallerySettle(
+                                        incomingStartScale = null,
+                                        velocity = spanVelocity,
+                                    )
+                                }
+                            } else if (gallerySettleJob?.isActive != true &&
+                                (abs(outerScale - 1f) > 0.002f || abs(outerAlpha - 1f) > 0.002f)
+                            ) {
+                                launchGallerySettle(
+                                    incomingStartScale = null,
+                                    velocity = 1.3f,
+                                )
+                            }
+                            return
+                        }
                         if (style.isContinuous && continuousState.active) {
                             val startP = continuousState.progress
                             val targetCols = continuousState.toCols
@@ -821,47 +934,78 @@ internal fun PinchColumnsContainer(
                     var lastMid = Offset.Zero
                     try {
                         while (true) {
-                            val event = awaitPointerEvent(PointerEventPass.Main)
+                            val event = awaitPointerEvent(PointerEventPass.Initial)
                             val pressed = event.changes.filter { it.pressed }
                             if (pressed.size < 2) {
                                 if (pinching) {
                                     pinching = false
+                                    pinchFinished = true
                                     hitBoundary = false
                                     finishActiveGesture(lastMid)
                                 }
+                                if (pinchFinished) {
+                                    event.changes.forEach { it.consume() }
+                                }
                                 if (pressed.isEmpty()) break
+                                continue
+                            }
+                            if (pinchFinished) {
+                                event.changes.forEach { it.consume() }
                                 continue
                             }
 
                             val p0 = pressed[0]
                             val p1 = pressed[1]
-                            val span = (p0.position - p1.position).getDistance()
-                            val mid = (p0.position + p1.position) * 0.5f
-                            lastMid = mid
+                            val rawSpan = (p0.position - p1.position).getDistance()
+                            val rawMid = (p0.position + p1.position) * 0.5f
                             val uptimeMs = event.changes.firstOrNull()?.uptimeMillis ?: 0L
 
                             if (!pinching) {
-                                if (span > 24f) {
+                                if (rawSpan > 24f) {
                                     settleJob?.cancel()
+                                    gallerySettleJob?.cancel()
                                     continuousState.clearTransition()
                                     pinching = true
-                                    anchorSpan = span
-                                    anchorMid = mid
-                                    prevSpan = span
+                                    stepCommittedInGesture = false
+                                    anchorSpan = rawSpan
+                                    anchorMid = rawMid
+                                    filteredSpan = rawSpan
+                                    filteredMid = rawMid
+                                    prevSpan = rawSpan
                                     lastSampleMs = uptimeMs
                                     spanVelocity = 0f
                                     hitBoundary = false
-                                    if (size.width > 0 && size.height > 0) {
-                                        scalePivot = TransformOrigin(
-                                            (mid.x / size.width).coerceIn(0.05f, 0.95f),
-                                            (mid.y / size.height).coerceIn(0.05f, 0.95f),
-                                        )
-                                    }
+                                    galleryActive = false
+                                    galleryProgress = 0f
+                                    galleryCandidate = currentColumns
+                                    lastMid = rawMid
+                                    updatePivotOnce(rawMid)
+                                    event.changes.forEach { it.consume() }
                                 }
                                 continue
                             }
 
-                            pressed.forEach { it.consume() }
+                            event.changes.forEach { it.consume() }
+                            if (stepCommittedInGesture && currentStepMode == PinchStepMode.ONE_BY_ONE) {
+                                continue
+                            }
+                            val activeStyle = currentStyle
+                            val isGallery = activeStyle == PinchReflowStyle.COLOROS_GALLERY
+                            val span: Float
+                            val mid: Offset
+                            if (isGallery) {
+                                filteredSpan += (rawSpan - filteredSpan) * 0.42f
+                                filteredMid = Offset(
+                                    filteredMid.x + (rawMid.x - filteredMid.x) * 0.45f,
+                                    filteredMid.y + (rawMid.y - filteredMid.y) * 0.45f,
+                                )
+                                span = filteredSpan
+                                mid = filteredMid
+                            } else {
+                                span = rawSpan
+                                mid = rawMid
+                            }
+                            lastMid = mid
                             if (anchorSpan <= 1f || span <= 1f) continue
 
                             val dt = (uptimeMs - lastSampleMs).coerceAtLeast(8L)
@@ -870,7 +1014,6 @@ internal fun PinchColumnsContainer(
                             lastSampleMs = uptimeMs
 
                             val active = currentColumns
-                            val activeStyle = currentStyle
                             val outerSpec = outerMotionSpecFor(activeStyle)
                             val ratio = span / anchorSpan
 
@@ -884,40 +1027,42 @@ internal fun PinchColumnsContainer(
                             val atMinBoundary = active <= minColumns && span > anchorSpan
                             val atMaxBoundary = active >= maxColumns && span < anchorSpan
 
-                            // 全局双指中点自适应：外层缩放中心始终紧锁两指实时中点。
-                            if (size.width > 0 && size.height > 0) {
-                                scalePivot = TransformOrigin(
-                                    (mid.x / size.width).coerceIn(0.05f, 0.95f),
-                                    (mid.y / size.height).coerceIn(0.05f, 0.95f),
-                                )
-                            }
-
                             if (atMinBoundary || atMaxBoundary) {
                                 if (activeStyle.isContinuous) {
                                     continuousState.clearTransition()
                                 }
-                                if (outerSpec != null) {
+                                if (isGallery) {
+                                    galleryActive = false
+                                    galleryProgress = 0f
+                                    gallerySettleJob?.cancel()
+                                    val over = if (atMinBoundary) {
+                                        (ratio - 1f).coerceAtLeast(0f)
+                                    } else {
+                                        ((anchorSpan / span) - 1f).coerceAtLeast(0f)
+                                    }
+                                    val t = (over / 0.65f).coerceIn(0f, 1f)
+                                    val resist = 1f - (1f - t).pow(2.5f)
+                                    outerScale = if (atMinBoundary) 1f + 0.14f * resist else 1f - 0.10f * resist
+                                    outerAlpha = 1f
+                                    outerOffsetX = 0f
+                                    outerOffsetY = 0f
+                                } else if (outerSpec != null) {
                                     val over = if (atMinBoundary) {
                                         (ratio - 1f).coerceAtLeast(0f)
                                     } else {
                                         ((anchorSpan / span) - 1f).coerceAtLeast(0f)
                                     }
                                     val damp = outerSpec.boundaryScaleLimit * (over / (1f + over * 1.4f))
-                                    val targetScale = if (atMinBoundary) 1f + damp else 1f - damp
-                                    val dragDx = if (outerSpec.dragCoef > 0f) {
+                                    outerScale = if (atMinBoundary) 1f + damp else 1f - damp
+                                    outerOffsetX = if (outerSpec.dragCoef > 0f) {
                                         ((mid.x - anchorMid.x) * outerSpec.dragCoef).coerceIn(-maxDragOffsetPx, maxDragOffsetPx)
                                     } else {
                                         0f
                                     }
-                                    val dragDy = if (outerSpec.dragCoef > 0f) {
+                                    outerOffsetY = if (outerSpec.dragCoef > 0f) {
                                         ((mid.y - anchorMid.y) * outerSpec.dragCoef).coerceIn(-maxDragOffsetPx, maxDragOffsetPx)
                                     } else {
                                         0f
-                                    }
-                                    scope.launch {
-                                        containerScale.snapTo(targetScale)
-                                        containerOffsetX.snapTo(dragDx)
-                                        containerOffsetY.snapTo(dragDy)
                                     }
                                 }
                                 val overshoot = if (atMinBoundary) {
@@ -953,6 +1098,46 @@ internal fun PinchColumnsContainer(
                             val minDeltaPx = with(density) { (48f - sensNorm * 24f).dp.toPx() }
                             val spanDelta = abs(span - anchorSpan)
 
+                            if (isGallery) {
+                                val spreadDelta = (spreadThreshold - 1f).coerceAtLeast(0.14f)
+                                val pinchDelta = (1f - pinchThreshold).coerceAtLeast(0.12f)
+                                val rawProgress = if (wantsZoomIn) {
+                                    (ratio - 1f) / spreadDelta
+                                } else {
+                                    (1f - ratio) / pinchDelta
+                                }.coerceIn(0f, 1f)
+
+                                if (rawProgress > 0.02f || galleryActive) {
+                                    gallerySettleJob?.cancel()
+                                    galleryActive = true
+                                    galleryProgress = rawProgress
+                                    galleryCandidate = candidate
+                                    val visualScale = if (wantsZoomIn) {
+                                        1f + 0.16f * rawProgress
+                                    } else {
+                                        1f - 0.16f * rawProgress
+                                    }
+                                    val alphaEase = COLOROS_GALLERY_ALPHA_EASING.transform(rawProgress)
+                                    outerScale = visualScale
+                                    outerAlpha = 1f - 0.26f * alphaEase
+                                    outerOffsetX = 0f
+                                    outerOffsetY = 0f
+                                }
+                                if (rawProgress >= 1f && spanDelta >= minDeltaPx) {
+                                    anchorSpan = span
+                                    anchorMid = mid
+                                    updatePivotOnce(mid)
+                                    galleryActive = false
+                                    galleryProgress = 0f
+                                    commitColumnStep(candidate, mid, activeStyle, snapGridLayout = false)
+                                    launchGallerySettle(
+                                        incomingStartScale = if (wantsZoomIn) 0.86f else 1.14f,
+                                        velocity = spanVelocity,
+                                    )
+                                }
+                                continue
+                            }
+
                             if (activeStyle.isContinuous) {
                                 if (spanDelta < minDeltaPx * 0.2f && !continuousState.active) continue
                                 if (!continuousState.active || continuousState.toCols != candidate || continuousState.fromCols != active) {
@@ -987,25 +1172,20 @@ internal fun PinchColumnsContainer(
                             }
 
                             if (outerSpec != null) {
-                                val dragDx = if (outerSpec.dragCoef > 0f) {
+                                outerOffsetX = if (outerSpec.dragCoef > 0f) {
                                     ((mid.x - anchorMid.x) * outerSpec.dragCoef).coerceIn(-maxDragOffsetPx, maxDragOffsetPx)
                                 } else {
                                     0f
                                 }
-                                val dragDy = if (outerSpec.dragCoef > 0f) {
+                                outerOffsetY = if (outerSpec.dragCoef > 0f) {
                                     ((mid.y - anchorMid.y) * outerSpec.dragCoef).coerceIn(-maxDragOffsetPx, maxDragOffsetPx)
                                 } else {
                                     0f
                                 }
-                                val targetScale = (1f + (ratio - 1f) * outerSpec.scaleCoef).coerceIn(
+                                outerScale = (1f + (ratio - 1f) * outerSpec.scaleCoef).coerceIn(
                                     1f - outerSpec.maxScaleDelta,
                                     1f + outerSpec.maxScaleDelta,
                                 )
-                                scope.launch {
-                                    containerScale.snapTo(targetScale)
-                                    containerOffsetX.snapTo(dragDx)
-                                    containerOffsetY.snapTo(dragDy)
-                                }
                             }
 
                             val stepDelta = when {
@@ -1018,6 +1198,7 @@ internal fun PinchColumnsContainer(
                                 val target = (active + stepDelta).coerceIn(minColumns, maxColumns)
                                 anchorSpan = span
                                 anchorMid = mid
+                                updatePivotOnce(mid)
                                 if (target != active) {
                                     settleContainer(activeStyle, pulseFade = activeStyle == PinchReflowStyle.ALDEFY_BREATH)
                                     commitColumnStep(target, mid, activeStyle)
@@ -1036,28 +1217,34 @@ internal fun PinchColumnsContainer(
             LocalPinchReflowStyle provides resolvedStyle,
             LocalPinchReflowColumns provides columns,
             LocalPinchContinuousState provides continuousState,
-            LocalPinchCommitSnap provides useCommitSnap,
+            LocalPinchCommitSnap provides (useCommitSnap || !resolvedCardReflow),
         ) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer {
-                        val s = containerScale.value
-                        val tx = containerOffsetX.value
-                        val ty = containerOffsetY.value
-                        val a = containerAlpha.value
-                        if (s != 1f || tx != 0f || ty != 0f || a != 1f) {
-                            scaleX = s
-                            scaleY = s
-                            translationX = tx
-                            translationY = ty
-                            alpha = a
-                            transformOrigin = scalePivot
-                        }
+                        val s = outerScale
+                        val tx = outerOffsetX
+                        val ty = outerOffsetY
+                        scaleX = s
+                        scaleY = s
+                        translationX = tx
+                        translationY = ty
+                        transformOrigin = scalePivot
                     },
             ) {
                 content()
             }
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .drawBehind {
+                        val veilAlpha = (1f - outerAlpha).coerceIn(0f, 1f)
+                        if (veilAlpha > 0.002f) {
+                            drawRect(veilColor.copy(alpha = veilAlpha))
+                        }
+                    },
+            )
         }
 
         AnimatedVisibility(

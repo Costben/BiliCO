@@ -49,6 +49,7 @@ import erl.bilico.ui.components.SearchClearButton
 import erl.bilico.ui.components.navBottomPadding
 import erl.bilico.ui.components.SettingsBlockIcon
 import erl.bilico.ui.components.SettingsDanmakuIcon
+import erl.bilico.ui.components.SettingsLabIcon
 import erl.bilico.ui.components.SettingsPlayerIcon
 import erl.bilico.ui.components.SettingsSponsorIcon
 import erl.bilico.ui.components.SettingsStorageIcon
@@ -91,6 +92,7 @@ internal enum class SettingsGroup(
     About("关于", COUIIcons.DualTone.About),
     Account("账号", COUIIcons.DualTone.Account),
     Backup("配置备份", COUIIcons.DualTone.SettingsGear),
+    Lab("实验室", SettingsLabIcon),
 }
 
 /** 一条支持搜索过滤的设置项，渲染时按过滤后的实际位置动态分配 [CardListPosition]。 */

@@ -12,13 +12,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.SingletonImageLoader
-import erl.bilico.data.util.Formatters
+import erl.bilico.data.settings.PinchReflowStyle
 import erl.bilico.data.settings.SuperResolutionMode
+import erl.bilico.data.util.Formatters
 import erl.bilico.di.AppContainer
 import erl.bilico.platform.LocalPlatformContext
 import erl.bilico.platform.currentAppVersionName
 import erl.bilico.ui.NavState
 import erl.bilico.ui.Route
+import io.github.suqi8.coui.kmp.basic.BasicComponent
 import kotlinx.coroutines.launch
 
 internal data class SettingsCategoryEntry(
@@ -102,7 +104,6 @@ internal fun rememberSettingsHub(
     val feedColumns by container.settings.feed.columns.collectAsStateWithLifecycle()
     val feedTextScale by container.settings.feed.textScale.collectAsStateWithLifecycle()
     val dynamicColumns by container.settings.feed.dynamicColumns.collectAsStateWithLifecycle()
-    val pinchZoomSensitivity by container.settings.feed.pinchZoomSensitivity.collectAsStateWithLifecycle()
     val pinchReflowStyle by container.settings.feed.pinchReflowStyle.collectAsStateWithLifecycle()
     val feedRefreshCount by container.settings.feed.refreshCount.collectAsStateWithLifecycle()
     val feedRefreshOnLaunch by container.settings.feed.refreshOnLaunch.collectAsStateWithLifecycle()
@@ -174,8 +175,6 @@ internal fun rememberSettingsHub(
                 feedColumns = feedColumns,
                 feedTextScale = feedTextScale,
                 dynamicColumns = dynamicColumns,
-                pinchZoomSensitivity = pinchZoomSensitivity,
-                pinchReflowStyle = pinchReflowStyle,
                 feedRefreshCount = feedRefreshCount,
                 feedRefreshOnLaunch = feedRefreshOnLaunch,
                 searchHotGrid = searchHotGrid,
@@ -205,8 +204,6 @@ internal fun rememberSettingsHub(
                 onFeedColumnsChange = container.settings.feed::setColumns,
                 onFeedTextScaleChange = container.settings.feed::setTextScale,
                 onDynamicColumnsChange = container.settings.feed::setDynamicColumns,
-                onPinchZoomSensitivityChange = container.settings.feed::setPinchZoomSensitivity,
-                onPinchReflowStyleChange = container.settings.feed::setPinchReflowStyle,
                 onFeedRefreshCountChange = container.settings.feed::setRefreshCount,
                 onFeedRefreshOnLaunchChange = container.settings.feed::setRefreshOnLaunch,
                 onSearchHotGridChange = container.settings::setSearchHotGrid,
@@ -562,6 +559,49 @@ internal fun rememberSettingsHub(
                 },
             ),
         )
+        if (backupUnlocked) {
+            add(
+                SettingsGroupSection(
+                    key = "lab",
+                    title = SettingsGroup.Lab.title,
+                    showDividers = true,
+                    group = SettingsGroup.Lab,
+                    entries = listOf(
+                        SettingsEntry(
+                            id = "lab_notice",
+                            title = "实验室说明",
+                            summary = LAB_DISCLAIMER_TEXT,
+                            keywords = "实验室 说明 测试 实验 不维护 未知",
+                        ) { pos ->
+                            BasicComponent(
+                                title = "实验室说明",
+                                summary = LAB_DISCLAIMER_TEXT,
+                                cardListPosition = pos,
+                            )
+                        },
+                        SettingsEntry(
+                            id = "lab_pinch_reflow_style",
+                            title = "横屏双指缩放动效",
+                            summary = pinchReflowStyle.summary,
+                            keywords = "横屏 双指 缩放 捏合 列数 动效 动画 弹性 跟手 直线 实验室 测试 pinch zoom",
+                        ) { pos ->
+                            SettingsDropdownRow(
+                                items = LAB_PINCH_STYLE_LABELS,
+                                selectedIndex = LAB_PINCH_STYLE_OPTIONS.indexOf(pinchReflowStyle).coerceAtLeast(0),
+                                title = "横屏双指缩放动效",
+                                summary = pinchReflowStyle.summary,
+                                modifier = Modifier.testTag("settings_lab_pinch_reflow_style"),
+                                cardListPosition = pos,
+                                onSelectedIndexChange = { index ->
+                                    LAB_PINCH_STYLE_OPTIONS.getOrNull(index)
+                                        ?.let(container.settings.feed::setPinchReflowStyle)
+                                },
+                            )
+                        },
+                    ),
+                ),
+            )
+        }
         val accountEntries = accountSettingsEntries(
             account = account,
             sessions = sessions,
@@ -600,6 +640,9 @@ internal fun rememberSettingsHub(
                 add(SettingsCategoryEntry("update", SettingsGroup.Update))
                 add(SettingsCategoryEntry("about", SettingsGroup.About))
                 add(SettingsCategoryEntry("backup", SettingsGroup.Backup))
+                if (backupUnlocked) {
+                    add(SettingsCategoryEntry("lab", SettingsGroup.Lab))
+                }
             },
         )
         if (account != null || sessions.isNotEmpty()) {
@@ -648,3 +691,19 @@ internal fun rememberSettingsHub(
 
 private val FEED_SOURCE_OPTIONS = listOf("App 端推荐", "网页端推荐")
 private val SPONSOR_SKIP_MODES = listOf("自动跳过", "手动提示", "仅标记片段")
+private const val LAB_DISCLAIMER_TEXT =
+    "这里存放的是一些不维护、有疑惑或尚未决定的功能，大概率是不维护或者用来测试的。"
+private val LAB_PINCH_STYLE_OPTIONS = listOf(
+    PinchReflowStyle.COLOROS_GALLERY,
+    PinchReflowStyle.FOCAL_CONTINUOUS,
+    PinchReflowStyle.DOKAR3_CONTINUOUS,
+    PinchReflowStyle.ALDEFY_BREATH,
+    PinchReflowStyle.UIKIT_TRANSITION,
+    PinchReflowStyle.CLASSIC_BOUNCE,
+    PinchReflowStyle.GENTLE_ELASTIC,
+    PinchReflowStyle.MICRO_SYNC,
+    PinchReflowStyle.LINEAR_NO_BOUNCE,
+)
+private val LAB_PINCH_STYLE_LABELS = LAB_PINCH_STYLE_OPTIONS.map { style ->
+    if (style == PinchReflowStyle.COLOROS_GALLERY) "${style.label}（默认）" else style.label
+}

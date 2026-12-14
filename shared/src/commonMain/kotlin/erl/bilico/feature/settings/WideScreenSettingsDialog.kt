@@ -12,10 +12,13 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import erl.bilico.data.settings.FeedPreferences
+import erl.bilico.data.settings.PinchStepMode
 import erl.bilico.di.AppContainer
+import erl.bilico.feature.video.rememberDraftIntSliderState
 import erl.bilico.ui.NavState
 import erl.bilico.ui.Route
 import erl.bilico.ui.components.SecondaryPage
+import erl.bilico.ui.components.SectionTitle
 import io.github.suqi8.coui.kmp.basic.Card
 import io.github.suqi8.coui.kmp.basic.CardDefaults
 import io.github.suqi8.coui.kmp.basic.CardListPosition
@@ -35,6 +38,87 @@ internal fun WideScreenSettingsScreen(
     val foldableMode by container.settings.foldableMode.collectAsStateWithLifecycle()
     val foldableColumns by container.settings.feed.foldableColumns.collectAsStateWithLifecycle()
     val foldableDynamicColumns by container.settings.feed.foldableDynamicColumns.collectAsStateWithLifecycle()
+    val pinchZoomEnabled by container.settings.feed.pinchZoomEnabled.collectAsStateWithLifecycle()
+    val pinchCardReflowEnabled by container.settings.feed.pinchCardReflowEnabled.collectAsStateWithLifecycle()
+    val pinchStepMode by container.settings.feed.pinchStepMode.collectAsStateWithLifecycle()
+    val pinchZoomSensitivity by container.settings.feed.pinchZoomSensitivity.collectAsStateWithLifecycle()
+
+    val pinchEntries = listOf(
+        SettingsEntry(
+            id = "pinch_zoom_enabled",
+            title = "双指缩放列数",
+            summary = "在横屏推荐页、动态页和 UP 主个人空间使用双指缩放切换列数",
+        ) { pos ->
+            SettingsSwitchRow(
+                checked = pinchZoomEnabled,
+                onCheckedChange = container.settings.feed::setPinchZoomEnabled,
+                title = "双指缩放列数",
+                summary = "在横屏推荐页、动态页和 UP 主个人空间使用双指缩放切换列数",
+                modifier = Modifier.testTag("settings_pinch_zoom_enabled"),
+                cardListPosition = pos,
+            )
+        },
+        SettingsEntry(
+            id = "pinch_card_reflow_enabled",
+            title = "卡片重排",
+            summary = "切换列数时保留卡片平滑位移重排动画；关闭则仅保留整体缩放与淡入切换",
+            visible = pinchZoomEnabled,
+        ) { pos ->
+            SettingsSwitchRow(
+                checked = pinchCardReflowEnabled,
+                onCheckedChange = container.settings.feed::setPinchCardReflowEnabled,
+                title = "卡片重排",
+                summary = "切换列数时保留卡片平滑位移重排动画；关闭则仅保留整体缩放与淡入切换",
+                modifier = Modifier.testTag("settings_pinch_card_reflow_enabled"),
+                cardListPosition = pos,
+            )
+        },
+        SettingsEntry(
+            id = "pinch_step_mode",
+            title = "切换模式",
+            summary = pinchStepMode.summary,
+            visible = pinchZoomEnabled,
+        ) { pos ->
+            SettingsDropdownRow(
+                items = PINCH_STEP_MODE_OPTIONS,
+                selectedIndex = pinchStepMode.code.coerceIn(0, PINCH_STEP_MODE_OPTIONS.lastIndex),
+                title = "切换模式",
+                summary = pinchStepMode.summary,
+                modifier = Modifier.testTag("settings_pinch_step_mode"),
+                cardListPosition = pos,
+                onSelectedIndexChange = { index ->
+                    container.settings.feed.setPinchStepMode(PinchStepMode.fromCode(index))
+                },
+            )
+        },
+        SettingsEntry(
+            id = "pinch_zoom_sensitivity",
+            title = "灵敏度",
+            summary = "控制双指捏合切换列数的灵敏度（越小越稳，越大越快）",
+            visible = pinchZoomEnabled,
+        ) { pos ->
+            val sliderState = rememberDraftIntSliderState(
+                pinchZoomSensitivity.coerceIn(
+                    FeedPreferences.MIN_PINCH_ZOOM_SENSITIVITY,
+                    FeedPreferences.MAX_PINCH_ZOOM_SENSITIVITY,
+                ),
+            )
+            SettingsSliderRow(
+                value = sliderState.draftValue,
+                onValueChange = { sliderState.draftValue = it },
+                onValueChangeFinished = {
+                    sliderState.commit(container.settings.feed::setPinchZoomSensitivity)
+                },
+                title = "灵敏度",
+                summary = "控制双指捏合切换列数的灵敏度（越小越稳，越大越快）",
+                valueText = "${sliderState.roundedInt}%",
+                valueRange = FeedPreferences.MIN_PINCH_ZOOM_SENSITIVITY.toFloat()..
+                    FeedPreferences.MAX_PINCH_ZOOM_SENSITIVITY.toFloat(),
+                modifier = Modifier.testTag("settings_pinch_zoom_sensitivity"),
+                cardListPosition = pos,
+            )
+        },
+    )
 
     SecondaryPage(title = "宽屏模式", onBack = nav::pop) {
         item(key = "hint") {
@@ -115,9 +199,16 @@ internal fun WideScreenSettingsScreen(
                 }
             }
         }
+        item(key = "pinch-title") {
+            SectionTitle("双指缩放列数", topPadding = 14.dp)
+        }
+        item(key = "pinch-list") {
+            SettingsGroupCard(entries = pinchEntries)
+        }
         item(key = "bottom-space") { Spacer(Modifier.height(16.dp)) }
     }
 }
 
 private val FOLDABLE_COLUMN_OPTIONS =
     (FeedPreferences.MIN_COLUMNS..FeedPreferences.MAX_COLUMNS).map { "$it 列" }
+private val PINCH_STEP_MODE_OPTIONS = PinchStepMode.entries.map { it.label }

@@ -144,9 +144,10 @@ internal fun RecommendFeed(
     val prefetchDistance = maxOf(6, columns * 3)
     val coverPrefetchCount = maxOf(16, columns * 6)
     val swapCoverCount = maxOf(8, columns * 4)
-    val coverWidthPx = remember(screenWidthDp, density, screenConfig.isLandscape, if (screenConfig.isLandscape) 2 else columns, gridSpacing) {
+    val refCoverSpacing = if (screenConfig.isLandscape) 10.dp else gridSpacing
+    val coverWidthPx = remember(screenWidthDp, density, screenConfig.isLandscape, if (screenConfig.isLandscape) 2 else columns, refCoverSpacing) {
         val refCols = if (screenConfig.isLandscape) 2 else columns
-        val totalGap = 24.dp + gridSpacing * (refCols - 1)
+        val totalGap = 24.dp + refCoverSpacing * (refCols - 1)
         val maxPx = if (!screenConfig.isLandscape && refCols <= 1) 1080 else 640
         val raw = with(density) { ((screenWidthDp.dp - totalGap) / refCols.toFloat()).roundToPx() }
             .coerceIn(1, maxPx)
@@ -247,7 +248,6 @@ internal fun RecommendFeed(
 
     val rowScrollState = remember(listState) { listState.asRowScrollState() }
     val topBar = LocalTopBarBounds.current
-    val placementSpec = rememberPinchReflowPlacementSpec()
     PinchColumnsContainer(
         enabled = screenConfig.isLandscape,
         columns = columns,
@@ -256,6 +256,7 @@ internal fun RecommendFeed(
         hudTopOffset = topInset + 8.dp,
         modifier = Modifier.fillMaxSize(),
     ) {
+    val placementSpec = rememberPinchReflowPlacementSpec()
     BiliFullPagePullToRefresh(
         isRefreshing = state.isRefreshing,
         onRefreshWithBarrier = { minSpin, postBarrier, barrier ->
