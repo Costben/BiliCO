@@ -146,6 +146,13 @@ data class VideoPage(
 )
 
 @Serializable
+data class PagelistResponse(
+    val code: Int = 0,
+    val message: String = "",
+    val data: List<VideoPage>? = null,
+)
+
+@Serializable
 data class RelatedResponse(
     val code: Int = 0,
     val message: String = "",

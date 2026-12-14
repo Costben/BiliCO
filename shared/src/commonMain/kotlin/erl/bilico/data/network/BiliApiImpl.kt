@@ -80,6 +80,9 @@ internal class BiliApiImpl(private val http: HttpClient) : BiliApi {
     override suspend fun videoInfoByAid(aid: Long): VideoInfoResponse =
         get("x/web-interface/view", mapOf("aid" to aid.toString()))
 
+    override suspend fun pagelist(bvid: String): PagelistResponse =
+        get("x/player/pagelist", mapOf("bvid" to bvid))
+
     override suspend fun archiveTags(bvid: String): ArchiveTagsResponse =
         get("x/tag/archive/tags", mapOf("bvid" to bvid))
 

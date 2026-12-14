@@ -41,6 +41,7 @@ import erl.bilico.data.model.MessageReplyResponse
 import erl.bilico.data.model.MessageUnreadResponse
 import erl.bilico.data.model.NavResponse
 import erl.bilico.data.model.NavStatResponse
+import erl.bilico.data.model.PagelistResponse
 import erl.bilico.data.model.PgcRankResponse
 import erl.bilico.data.model.PgcSeasonResponse
 import erl.bilico.data.model.PlayUrlResponse
@@ -101,6 +102,8 @@ interface BiliApi {
     suspend fun videoInfo(bvid: String): VideoInfoResponse
 
     suspend fun videoInfoByAid(aid: Long): VideoInfoResponse
+
+    suspend fun pagelist(bvid: String): PagelistResponse
 
     suspend fun archiveTags(bvid: String): ArchiveTagsResponse
 

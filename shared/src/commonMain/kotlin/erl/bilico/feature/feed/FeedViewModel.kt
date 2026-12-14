@@ -6,6 +6,7 @@ import erl.bilico.data.model.FeedVideo
 import erl.bilico.data.repository.FeedRepository
 import erl.bilico.data.session.SessionRepository
 import erl.bilico.data.settings.SettingsRepository
+import erl.bilico.data.util.VideoAspectCache
 import erl.bilico.platform.PlatformContext
 import erl.bilico.platform.currentTimeMillis
 import erl.bilico.ui.components.awaitChoreographyAndSpin
@@ -50,6 +51,8 @@ class FeedViewModel(
             // 先把上次的内容原样摆出来，不转圈；要不要后台拉新看设置。
             nextPage = 2
             _state.value = FeedUiState(items = cached, isInitialLoading = false)
+            cached.forEach { VideoAspectCache.recordIfAbsent(it.bvid, it.aspect) }
+            enrichVideoAspectsAsync(cached)
         }
         if (cached == null || settings.feed.refreshOnLaunch.value) refresh(silent = cached != null)
         viewModelScope.launch {
@@ -120,6 +123,7 @@ class FeedViewModel(
                     }
                     saveCache()
                     enrichUpProfilesAsync(list)
+                    enrichVideoAspectsAsync(list)
                 }
                 .onFailure { error ->
                     _state.update {
@@ -156,6 +160,7 @@ class FeedViewModel(
                         }
                         saveCache()
                         enrichUpProfilesAsync(list)
+                        enrichVideoAspectsAsync(list)
                     }
                 }
                 .onFailure {
@@ -176,23 +181,67 @@ class FeedViewModel(
         viewModelScope.launch {
             val profiles = repository.fetchMissingUpProfiles(missingMids)
             if (profiles.isEmpty()) return@launch
-            var updatedAny = false
-            _state.update { current ->
-                var changed = false
-                val updated = current.items.map { video ->
-                    if (video.upFace.isNotBlank() || video.upMid <= 0L) return@map video
-                    val profile = profiles[video.upMid] ?: return@map video
-                    changed = true
-                    video.copy(
-                        upFace = profile.face,
-                        officialType = if (video.officialType == -1) profile.officialType else video.officialType,
-                    )
-                }
-                updatedAny = changed
-                if (changed) current.copy(items = updated) else current
+            applyVideoEnrichment { video ->
+                if (video.upFace.isNotBlank() || video.upMid <= 0L) return@applyVideoEnrichment null
+                val profile = profiles[video.upMid] ?: return@applyVideoEnrichment null
+                video.copy(
+                    upFace = profile.face,
+                    officialType = if (video.officialType == -1) profile.officialType else video.officialType,
+                )
             }
-            if (updatedAny) saveCache()
         }
+    }
+
+    private fun enrichVideoAspectsAsync(videos: List<FeedVideo>) {
+        val missingBvids = videos.asSequence()
+            .filter { it.aspect <= 0f && it.bvid.isNotBlank() }
+            .map { it.bvid }
+            .distinct()
+            .toList()
+        if (missingBvids.isEmpty()) return
+        viewModelScope.launch {
+            val cachedAspects = buildMap {
+                missingBvids.forEach { bvid ->
+                    val cached = VideoAspectCache.resolve(bvid)
+                    if (cached > 0f) put(bvid, cached)
+                }
+            }
+            if (cachedAspects.isNotEmpty()) {
+                applyVideoEnrichment { video ->
+                    if (video.aspect > 0f) return@applyVideoEnrichment null
+                    val aspect = cachedAspects[video.bvid] ?: return@applyVideoEnrichment null
+                    video.copy(aspect = aspect)
+                }
+            }
+            val remaining = missingBvids.filterNot { it in cachedAspects }
+            if (remaining.isEmpty()) return@launch
+            val fetched = repository.fetchMissingVideoAspects(remaining)
+            if (fetched.isEmpty()) return@launch
+            applyVideoEnrichment { video ->
+                if (video.aspect > 0f) return@applyVideoEnrichment null
+                val aspect = fetched[video.bvid] ?: return@applyVideoEnrichment null
+                video.copy(aspect = aspect)
+            }
+        }
+    }
+
+    private fun applyVideoEnrichment(transform: (FeedVideo) -> FeedVideo?) {
+        var updatedAny = false
+        _state.update { current ->
+            var changed = false
+            val updated = current.items.map { video ->
+                val enriched = transform(video)
+                if (enriched != null) {
+                    changed = true
+                    enriched
+                } else {
+                    video
+                }
+            }
+            updatedAny = changed
+            if (changed) current.copy(items = updated) else current
+        }
+        if (updatedAny) saveCache()
     }
 
     private fun saveCache() {

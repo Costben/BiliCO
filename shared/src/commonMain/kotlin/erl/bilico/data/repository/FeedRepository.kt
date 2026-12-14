@@ -22,7 +22,12 @@ import erl.bilico.data.util.VideoAspectCache
 import erl.bilico.data.util.parseStoryUriAspect
 import erl.bilico.platform.ioDispatcher
 import erl.bilico.platform.logWarn
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.contentOrNull
@@ -47,8 +52,8 @@ class FeedRepository(
     )
 
     private val upProfileCache = SynchronizedMap<Long, FeedUpProfile>()
-    private val upProfilePending = SynchronizedMap<Long, Boolean>()
-    private val upProfileUnavailable = SynchronizedMap<Long, Long>()
+    private val upProfileCooldown = FetchCooldown<Long>(UNAVAILABLE_RETRY_MS, MAX_PROFILE_CACHE_SIZE)
+    private val videoAspectCooldown = FetchCooldown<String>(UNAVAILABLE_RETRY_MS, MAX_PROFILE_CACHE_SIZE)
 
     @Volatile
     private var appFeedCursorIdx: Long = 0L
@@ -216,20 +221,6 @@ class FeedRepository(
         upProfileCache[mid] = profile
     }
 
-    private fun isUpProfileCoolingDown(mid: Long): Boolean {
-        val retryAt = upProfileUnavailable[mid] ?: return false
-        if (currentTimeMillis() < retryAt) return true
-        upProfileUnavailable.remove(mid)
-        return false
-    }
-
-    private fun markUpProfileUnavailable(mids: Collection<Long>) {
-        if (mids.isEmpty()) return
-        if (upProfileUnavailable.size() > MAX_PROFILE_CACHE_SIZE) upProfileUnavailable.clear()
-        val retryAt = currentTimeMillis() + UNAVAILABLE_RETRY_MS
-        mids.forEach { upProfileUnavailable[it] = retryAt }
-    }
-
     /**
      * App 端双列卡片（small_cover_v2）不下发 UP 主头像。
      * 供 ViewModel 在卡片展示后异步批量拉取缺失的头像与认证角标，失败时静默兜底不影响推荐流。
@@ -239,14 +230,7 @@ class FeedRepository(
             val distinctMids = mids.asSequence().filter { it > 0L }.distinct().toList()
             if (distinctMids.isEmpty()) return@withContext emptyMap()
             // 冷却期内或别人正在请求的直接跳过，只认领自己负责的那部分。
-            val claimed = distinctMids.filter {
-                if (cachedUpProfile(it) != null || isUpProfileCoolingDown(it) || upProfilePending.containsKey(it)) {
-                    false
-                } else {
-                    upProfilePending[it] = true
-                    true
-                }
-            }
+            val claimed = upProfileCooldown.claim(distinctMids) { cachedUpProfile(it) != null }
             try {
                 claimed.chunked(PROFILE_BATCH_SIZE).forEach { chunk ->
                     val data = runCatching {
@@ -269,14 +253,67 @@ class FeedRepository(
                             resolved += mid
                         }
                     }
-                    markUpProfileUnavailable(chunk.filterNot { it in resolved })
+                    upProfileCooldown.markUnavailable(chunk.filterNot { it in resolved })
                 }
             } finally {
-                claimed.forEach { upProfilePending.remove(it) }
+                upProfileCooldown.release(claimed)
             }
             buildMap {
                 distinctMids.forEach { mid ->
                     cachedUpProfile(mid)?.let { put(mid, it) }
+                }
+            }
+        }
+
+    /**
+     * Web/App 推荐列表接口大多不下发视频 `dimension`，
+     * 通过轻量的 `x/player/pagelist` 后台补齐宽高比并写入 [VideoAspectCache]，
+     * 让推荐卡片右上角竖屏标识与进入播放页时的初始方向都可即时生效。
+     */
+    suspend fun fetchMissingVideoAspects(bvids: Collection<String>): Map<String, Float> =
+        withContext(ioDispatcher) {
+            val distinctBvids = bvids.asSequence().filter { it.isNotBlank() }.distinct().toList()
+            if (distinctBvids.isEmpty()) return@withContext emptyMap()
+            val claimed = videoAspectCooldown.claim(distinctBvids) { VideoAspectCache.resolve(it) > 0f }
+            if (claimed.isNotEmpty()) {
+                val gate = Semaphore(ASPECT_FETCH_CONCURRENCY)
+                val unresolved = ArrayList<String>()
+                try {
+                    val fetched = coroutineScope {
+                        claimed.map { bvid ->
+                            async {
+                                gate.withPermit {
+                                    val aspect = runCatching {
+                                        val resp = api.pagelist(bvid)
+                                        if (resp.code == 0) {
+                                            resp.data.orEmpty().firstNotNullOfOrNull { page ->
+                                                page.dimension?.aspectRatio()?.takeIf { it > 0f }
+                                            } ?: 0f
+                                        } else {
+                                            0f
+                                        }
+                                    }.getOrDefault(0f)
+                                    bvid to aspect
+                                }
+                            }
+                        }.awaitAll()
+                    }
+                    fetched.forEach { (bvid, aspect) ->
+                        if (aspect > 0f) {
+                            VideoAspectCache.record(bvid, aspect)
+                        } else {
+                            unresolved += bvid
+                        }
+                    }
+                    videoAspectCooldown.markUnavailable(unresolved)
+                } finally {
+                    videoAspectCooldown.release(claimed)
+                }
+            }
+            buildMap {
+                distinctBvids.forEach { bvid ->
+                    val aspect = VideoAspectCache.resolve(bvid)
+                    if (aspect > 0f) put(bvid, aspect)
                 }
             }
         }
@@ -324,7 +361,7 @@ class FeedRepository(
                     if (item.businessInfo != null) {
                         includePromoted
                     } else {
-                        item.goto == "av" || item.goto.isNullOrBlank()
+                        item.goto == "av" || item.goto == "vertical_av" || item.goto.isNullOrBlank()
                     }
                 }
                 .mapNotNull { it.toFeedVideo() }
@@ -503,10 +540,11 @@ class FeedRepository(
 
         val isVerticalCard = cardGoto == "vertical_av" ||
             goto == "vertical_av" ||
+            rcmdReason == "竖屏" ||
             uri.startsWith("bilibili://story/")
         val resolvedAspect = dimension?.aspectRatio()?.takeIf { it > 0f }
             ?: parseStoryUriAspect(uri).takeIf { it > 0f }
-            ?: if (isVerticalCard) 9f / 16f else 0f
+            ?: if (isVerticalCard) 9f / 16f else VideoAspectCache.resolve(resolvedBvid)
         VideoAspectCache.record(resolvedBvid, resolvedAspect)
 
         return FeedVideo(
@@ -542,7 +580,7 @@ class FeedRepository(
         val viewCount = stat?.view ?: 0L
         val seconds = (duration ?: 0).toLong().coerceAtLeast(0L)
         val resolvedAspect = dimension?.aspectRatio()?.takeIf { it > 0f }
-            ?: if (goto == "vertical_av") 9f / 16f else 0f
+            ?: if (goto == "vertical_av") 9f / 16f else VideoAspectCache.resolve(videoBvid)
         VideoAspectCache.record(videoBvid, resolvedAspect)
         return FeedVideo(
             bvid = videoBvid,
@@ -585,7 +623,48 @@ class FeedRepository(
         const val MAX_PROFILE_CACHE_SIZE = 2000
         /** 接口单次最多接受 50 个 uid。 */
         const val PROFILE_BATCH_SIZE = 50
+        const val ASPECT_FETCH_CONCURRENCY = 4
         /** 接口没给头像的 UP 多久后再试一次。 */
         const val UNAVAILABLE_RETRY_MS = 10 * 60 * 1000L
+    }
+
+    private class FetchCooldown<K>(
+        private val retryMs: Long,
+        private val maxEntries: Int,
+    ) {
+        private val pending = SynchronizedMap<K, Boolean>()
+        private val unavailable = SynchronizedMap<K, Long>()
+
+        fun claim(keys: Collection<K>, hasCached: (K) -> Boolean): List<K> {
+            val now = currentTimeMillis()
+            return keys.filter { key ->
+                val retryAt = unavailable[key]
+                val coolingDown = if (retryAt == null) {
+                    false
+                } else if (now < retryAt) {
+                    true
+                } else {
+                    unavailable.remove(key)
+                    false
+                }
+                if (hasCached(key) || coolingDown || pending.containsKey(key)) {
+                    false
+                } else {
+                    pending[key] = true
+                    true
+                }
+            }
+        }
+
+        fun markUnavailable(keys: Collection<K>) {
+            if (keys.isEmpty()) return
+            if (unavailable.size() > maxEntries) unavailable.clear()
+            val retryAt = currentTimeMillis() + retryMs
+            keys.forEach { unavailable[it] = retryAt }
+        }
+
+        fun release(keys: Collection<K>) {
+            keys.forEach { pending.remove(it) }
+        }
     }
 }
