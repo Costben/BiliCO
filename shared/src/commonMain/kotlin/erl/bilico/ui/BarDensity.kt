@@ -4,23 +4,86 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.suqi8.coui.kmp.basic.AppBarBlurOverlayDefaults
 import io.github.suqi8.coui.kmp.basic.TwoRowTopAppBarDefaults
 import io.github.suqi8.coui.kmp.utils.rememberGalleryDensity
 
+private const val PhoneMaxShortEdgeDp = 600f
+private const val TargetBarShortEdgeDp = 360f
+private const val BaselineDpi = 160f
+
+internal data class CurrentDisplayInfo(
+    val shortEdgePx: Int,
+    val density: Float,
+    val smallestWidthDp: Float,
+    val isDefaultDisplay: Boolean,
+)
+
+@Composable
+internal expect fun rememberCurrentDisplayInfo(): CurrentDisplayInfo?
+
 /**
- * 顶栏、底栏钉在 360dp 短边，不受系统「显示大小」影响；页面内容仍然跟着系统走。
- * 只把这一层套在栏上，别套到页面上。
+ * 顶栏与底栏容器作用域：沿用 `rememberBarDensity()`，在 ColorOS 手机保持 360dp 系统相册密度，
+ * 同时把非 ColorOS 高分辨率手机（如三星 2K 屏）补齐到 360dp 短边基准，平板与 iOS 保持原比例。
  */
 @Composable
 fun PinnedBarDensity(content: @Composable () -> Unit) {
-    CompositionLocalProvider(LocalDensity provides rememberGalleryDensity(), content = content)
+    CompositionLocalProvider(LocalDensity provides rememberBarDensity(), content = content)
 }
 
-/** 状态栏高度加上若干「按钉住密度量出来的行高」，换算成当前密度下的 dp。 */
+@Composable
+fun rememberBarDensity(): Density {
+    val gallery = rememberGalleryDensity()
+    val platform = LocalDensity.current
+    val info = rememberCurrentDisplayInfo()
+    return remember(gallery, platform, info) {
+        if (info == null) {
+            Density(density = gallery.density, fontScale = platform.fontScale)
+        } else {
+            computeBarDensity(
+                galleryDensity = gallery,
+                platformDensity = platform,
+                shortEdgePx = info.shortEdgePx,
+                displayDensity = info.density,
+                smallestWidthDp = info.smallestWidthDp,
+                isDefaultDisplay = info.isDefaultDisplay,
+            )
+        }
+    }
+}
+
+internal fun computeBarDensity(
+    galleryDensity: Density,
+    platformDensity: Density,
+    shortEdgePx: Int,
+    displayDensity: Float,
+    smallestWidthDp: Float,
+    isDefaultDisplay: Boolean,
+): Density {
+    if (shortEdgePx <= 0 || smallestWidthDp >= PhoneMaxShortEdgeDp) {
+        val target = if (isDefaultDisplay) {
+            galleryDensity.density
+        } else {
+            platformDensity.density
+        }
+        return Density(density = target, fontScale = platformDensity.fontScale)
+    }
+    val shortEdge360Dpi = (shortEdgePx / TargetBarShortEdgeDp * BaselineDpi).toInt()
+    val shortEdge360Density = shortEdge360Dpi / BaselineDpi
+    val targetDensity = if (isDefaultDisplay) {
+        maxOf(galleryDensity.density, shortEdge360Density)
+    } else {
+        shortEdge360Density
+    }
+    return Density(density = targetDensity, fontScale = platformDensity.fontScale)
+}
+
+/** 状态栏高度（当前窗口 [LocalDensity]）加上按 [rememberBarDensity] 测量的栏行高，换算回当前 dp。 */
 @Composable
 fun pinnedHeight(row: Dp): Dp = pinnedHeight(listOf(row))
 
@@ -31,20 +94,15 @@ fun pinnedHeight(row1: Dp, row2: Dp): Dp = pinnedHeight(listOf(row1, row2))
 private fun pinnedHeight(rows: List<Dp>): Dp {
     val local = LocalDensity.current
     val statusPx = WindowInsets.statusBars.getTop(local)
-    val rowsPx = with(rememberGalleryDensity()) { rows.fold(0f) { acc, row -> acc + row.toPx() } }
+    val rowsPx = with(rememberBarDensity()) { rows.fold(0f) { acc, row -> acc + row.toPx() } }
     return with(local) { (statusPx + rowsPx).toDp() }
 }
 
-/**
- * 把按「钉住的 360dp 密度」排版的 [Dp] 换算成页面密度下的等长 [Dp]，不含状态栏。
- *
- * 顶栏行高都钉在 [rememberGalleryDensity]，而列表跟着系统显示大小走；
- * 两者密度不同时，直接用常量当内边距会让首项钻进第二行胶囊底下。
- */
+/** 把按 [rememberBarDensity] 测量的尺寸换算成当前 [LocalDensity] 下的 [Dp]。 */
 @Composable
 fun pinnedDp(value: Dp): Dp {
     val local = LocalDensity.current
-    val px = with(rememberGalleryDensity()) { value.toPx() }
+    val px = with(rememberBarDensity()) { value.toPx() }
     return with(local) { px.toDp() }
 }
 

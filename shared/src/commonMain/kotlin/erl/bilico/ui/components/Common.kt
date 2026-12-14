@@ -73,7 +73,6 @@ import androidx.compose.ui.unit.sp
 import kotlin.math.min
 import coil3.compose.AsyncImage
 import erl.bilico.platform.currentTimeMillis
-import erl.bilico.platform.platformUseCompactNavBarInset
 import erl.bilico.ui.LocalRouteIsTop
 import io.github.suqi8.coui.kmp.basic.BasicComponentDefaults
 import io.github.suqi8.coui.kmp.basic.BottomFloatingNavigationBarDefaults
@@ -718,20 +717,10 @@ private suspend fun waitForPullSettle(
 fun navBottomPadding(): Dp =
     WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
-/** 底部悬浮按钮 / 输入栏紧凑安全区：iOS 对齐悬浮底栏 8dp，Android 保持系统导航栏高度。 */
+/** 底部悬浮按钮 / 输入栏安全区，与 ColorOS 相册及悬浮底栏底边距保持一致。 */
 @Composable
-fun compactNavBarBottomPadding(): Dp {
-    val density = LocalDensity.current
-    return if (platformUseCompactNavBarInset) {
-        if (WindowInsets.navigationBars.getBottom(density) > 0) {
-            BottomFloatingNavigationBarDefaults.MenuToScreenNaviDistance
-        } else {
-            0.dp
-        }
-    } else {
-        navBottomPadding()
-    }
-}
+fun compactNavBarBottomPadding(): Dp =
+    BottomFloatingNavigationBarDefaults.navigationBarPadding()
 
 /**
  * 搜索输入框内的清空按钮：
