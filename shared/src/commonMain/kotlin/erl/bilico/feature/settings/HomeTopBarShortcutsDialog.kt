@@ -97,6 +97,8 @@ import io.github.suqi8.coui.kmp.utils.PressFeedbackType
 import io.github.suqi8.coui.kmp.utils.scrollEndHaptic
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -190,7 +192,23 @@ internal fun HomeTopBarShortcutsDialog(
         }
     }
 
-    val latestLayout by rememberUpdatedState(layout)
+    var committedOverrideLayout by remember { mutableStateOf<HomeTopBarShortcutsLayout?>(null) }
+    val displayLayout = committedOverrideLayout ?: layout
+    LaunchedEffect(layout) {
+        if (committedOverrideLayout == layout) {
+            committedOverrideLayout = null
+        }
+    }
+
+    var badgeBloomGeneration by remember { mutableIntStateOf(0) }
+    var badgeBloomSlot by remember { mutableStateOf<Pair<HomeTopBarSlotTarget, HomeTopBarShortcut>?>(null) }
+    LaunchedEffect(badgeBloomGeneration) {
+        if (badgeBloomGeneration == 0) return@LaunchedEffect
+        delay(260L)
+        badgeBloomSlot = null
+    }
+
+    val latestLayout by rememberUpdatedState(displayLayout)
     val latestOnUpdate by rememberUpdatedState(onUpdateLayout)
     val coroutineScope = rememberCoroutineScope()
 
@@ -204,6 +222,8 @@ internal fun HomeTopBarShortcutsDialog(
     var settlingSlotDrag by remember { mutableStateOf<SettlingSlotDrag?>(null) }
     var activeTileDrag by remember { mutableStateOf<ActiveTileDrag?>(null) }
     var settlingTileDrag by remember { mutableStateOf<SettlingTileDrag?>(null) }
+    var slotSettleJob by remember { mutableStateOf<Job?>(null) }
+    var tileSettleJob by remember { mutableStateOf<Job?>(null) }
     var transientlyFullMessage by remember { mutableStateOf(false) }
 
     LaunchedEffect(transientlyFullMessage) {
@@ -220,31 +240,62 @@ internal fun HomeTopBarShortcutsDialog(
     val touchLiftPx = with(density) { 24.dp.toPx() }
 
     val slotSettleAnim = remember { Animatable(0f) }
-    LaunchedEffect(settlingSlotDrag) {
-        val settling = settlingSlotDrag ?: return@LaunchedEffect
-        slotSettleAnim.snapTo(0f)
-        slotSettleAnim.animateTo(
-            targetValue = 1f,
-            animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing),
-        )
-        settling.nextLayout?.let { latestOnUpdate(it) }
-        settling.nextSelected?.let { selectedTarget = it }
-        settlingSlotDrag = null
-        activeSlotDrag = null
+    val tileSettleAnim = remember { Animatable(0f) }
+
+    fun beginSlotSettle(settling: SettlingSlotDrag) {
+        slotSettleJob?.cancel()
+        slotSettleJob = coroutineScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            slotSettleAnim.snapTo(0f)
+            settlingSlotDrag = settling
+            try {
+                slotSettleAnim.animateTo(
+                    targetValue = 1f,
+                    animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing),
+                )
+                settling.nextLayout?.let { next ->
+                    val normalized = next.normalized()
+                    committedOverrideLayout = normalized
+                    latestOnUpdate(normalized)
+                }
+                settling.nextSelected?.let { sel ->
+                    selectedTarget = sel
+                    if (!settling.remove) {
+                        badgeBloomSlot = sel to settling.shortcut
+                        badgeBloomGeneration++
+                    }
+                }
+            } finally {
+                settlingSlotDrag = null
+                activeSlotDrag = null
+            }
+        }
     }
 
-    val tileSettleAnim = remember { Animatable(0f) }
-    LaunchedEffect(settlingTileDrag) {
-        val settling = settlingTileDrag ?: return@LaunchedEffect
-        tileSettleAnim.snapTo(0f)
-        tileSettleAnim.animateTo(
-            targetValue = 1f,
-            animationSpec = tween(durationMillis = 230, easing = FastOutSlowInEasing),
-        )
-        settling.nextLayout?.let { latestOnUpdate(it) }
-        settling.nextSelected?.let { selectedTarget = it }
-        settlingTileDrag = null
-        activeTileDrag = null
+    fun beginTileSettle(settling: SettlingTileDrag) {
+        tileSettleJob?.cancel()
+        tileSettleJob = coroutineScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            tileSettleAnim.snapTo(0f)
+            settlingTileDrag = settling
+            try {
+                tileSettleAnim.animateTo(
+                    targetValue = 1f,
+                    animationSpec = tween(durationMillis = 230, easing = FastOutSlowInEasing),
+                )
+                settling.nextLayout?.let { next ->
+                    val normalized = next.normalized()
+                    committedOverrideLayout = normalized
+                    latestOnUpdate(normalized)
+                }
+                settling.nextSelected?.let { sel ->
+                    selectedTarget = sel
+                    badgeBloomSlot = sel to settling.shortcut
+                    badgeBloomGeneration++
+                }
+            } finally {
+                settlingTileDrag = null
+                activeTileDrag = null
+            }
+        }
     }
 
     fun resolveTileHoverAction(
@@ -327,6 +378,7 @@ internal fun HomeTopBarShortcutsDialog(
     }
 
     fun removeSlot(target: HomeTopBarSlotTarget) {
+        committedOverrideLayout = null
         val next = latestLayout.removeSlot(target)
         latestOnUpdate(next)
         if (target is HomeTopBarSlotTarget.Right) {
@@ -338,12 +390,15 @@ internal fun HomeTopBarShortcutsDialog(
 
     fun handleGridTileTap(shortcut: HomeTopBarShortcut) {
         if (activeTileDrag != null || settlingTileDrag != null || activeSlotDrag != null || settlingSlotDrag != null) return
+        committedOverrideLayout = null
         val cur = latestLayout
         when (val target = selectedTarget) {
             HomeTopBarSlotTarget.Left -> {
                 if (cur.left == shortcut) {
                     latestOnUpdate(cur.withLeft(null))
                 } else {
+                    badgeBloomSlot = HomeTopBarSlotTarget.Left to shortcut
+                    badgeBloomGeneration++
                     latestOnUpdate(cur.withLeft(shortcut))
                 }
             }
@@ -358,6 +413,9 @@ internal fun HomeTopBarShortcutsDialog(
                     transientlyFullMessage = true
                 } else {
                     val next = cur.placeShortcutAt(shortcut, target)
+                    val landedIdx = next.right.indexOf(shortcut).takeIf { it >= 0 } ?: target.index
+                    badgeBloomSlot = HomeTopBarSlotTarget.Right(landedIdx) to shortcut
+                    badgeBloomGeneration++
                     latestOnUpdate(next)
                     if (target.index >= cur.right.size && next.right.size < HomeTopBarShortcutsLayout.MAX_RIGHT) {
                         selectedTarget = HomeTopBarSlotTarget.Right(next.right.size)
@@ -393,6 +451,8 @@ internal fun HomeTopBarShortcutsDialog(
         endAction = {
             SheetActionButton(
                 onClick = {
+                    committedOverrideLayout = null
+                    badgeBloomSlot = null
                     onReset()
                     selectedTarget = HomeTopBarSlotTarget.Right(
                         HomeTopBarShortcutsLayout.DEFAULT_RIGHT.size.coerceAtMost(HomeTopBarShortcutsLayout.MAX_RIGHT - 1),
@@ -414,7 +474,7 @@ internal fun HomeTopBarShortcutsDialog(
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
                 HomeTopBarPreviewCard(
-                    layout = layout,
+                    layout = displayLayout,
                     singleRow = previewSingleRow,
                     onSingleRowChange = { previewSingleRow = it },
                     selectedTabIndex = previewTabIndex,
@@ -424,6 +484,7 @@ internal fun HomeTopBarShortcutsDialog(
                     settlingSlotDrag = settlingSlotDrag,
                     activeTileDrag = activeTileDrag,
                     settlingTileDrag = settlingTileDrag,
+                    badgeBloomSlot = badgeBloomSlot,
                     rightFullWarning = transientlyFullMessage,
                     onTopBarPositioned = { topBarRectInRoot = it },
                     onSlotPositioned = { target, rect -> slotRectsInRoot[target] = rect },
@@ -540,13 +601,15 @@ internal fun HomeTopBarShortcutsDialog(
                                 } else {
                                     selectedTarget
                                 }
-                                settlingSlotDrag = SettlingSlotDrag(
-                                    shortcut = drag.shortcut,
-                                    fromCenterInRoot = drag.centerInRoot,
-                                    toCenterInRoot = drag.centerInRoot + Offset(0f, 18f),
-                                    remove = true,
-                                    nextLayout = next,
-                                    nextSelected = nextSel,
+                                beginSlotSettle(
+                                    SettlingSlotDrag(
+                                        shortcut = drag.shortcut,
+                                        fromCenterInRoot = drag.centerInRoot,
+                                        toCenterInRoot = drag.centerInRoot + Offset(0f, 18f),
+                                        remove = true,
+                                        nextLayout = next,
+                                        nextSelected = nextSel,
+                                    ),
                                 )
                             }
                             drag.from == HomeTopBarSlotTarget.Left && drag.hoverRightFromLeft != null -> {
@@ -555,25 +618,29 @@ internal fun HomeTopBarShortcutsDialog(
                                 val destCenter = drag.baseCenters[dest] ?: drag.startCenterInRoot
                                 val next = latestLayout.swapSlots(drag.from, dest)
                                 val landedIdx = next.right.indexOf(drag.shortcut).takeIf { it >= 0 } ?: idx
-                                settlingSlotDrag = SettlingSlotDrag(
-                                    shortcut = drag.shortcut,
-                                    fromCenterInRoot = drag.centerInRoot,
-                                    toCenterInRoot = destCenter,
-                                    remove = false,
-                                    nextLayout = next,
-                                    nextSelected = HomeTopBarSlotTarget.Right(landedIdx),
+                                beginSlotSettle(
+                                    SettlingSlotDrag(
+                                        shortcut = drag.shortcut,
+                                        fromCenterInRoot = drag.centerInRoot,
+                                        toCenterInRoot = destCenter,
+                                        remove = false,
+                                        nextLayout = next,
+                                        nextSelected = HomeTopBarSlotTarget.Right(landedIdx),
+                                    ),
                                 )
                             }
                             drag.from is HomeTopBarSlotTarget.Right && drag.hoverLeft -> {
                                 val destCenter = drag.baseCenters[HomeTopBarSlotTarget.Left] ?: drag.startCenterInRoot
                                 val next = latestLayout.swapSlots(drag.from, HomeTopBarSlotTarget.Left)
-                                settlingSlotDrag = SettlingSlotDrag(
-                                    shortcut = drag.shortcut,
-                                    fromCenterInRoot = drag.centerInRoot,
-                                    toCenterInRoot = destCenter,
-                                    remove = false,
-                                    nextLayout = next,
-                                    nextSelected = HomeTopBarSlotTarget.Left,
+                                beginSlotSettle(
+                                    SettlingSlotDrag(
+                                        shortcut = drag.shortcut,
+                                        fromCenterInRoot = drag.centerInRoot,
+                                        toCenterInRoot = destCenter,
+                                        remove = false,
+                                        nextLayout = next,
+                                        nextSelected = HomeTopBarSlotTarget.Left,
+                                    ),
                                 )
                             }
                             drag.from is HomeTopBarSlotTarget.Right -> {
@@ -583,23 +650,27 @@ internal fun HomeTopBarShortcutsDialog(
                                 val destCenter = drag.baseCenters[dest] ?: drag.startCenterInRoot
                                 val reordered = drag.liveRightOrder.mapNotNull { latestLayout.right.getOrNull(it) }
                                 val changed = drag.liveRightOrder.indices.any { drag.liveRightOrder[it] != it }
-                                settlingSlotDrag = SettlingSlotDrag(
-                                    shortcut = drag.shortcut,
-                                    fromCenterInRoot = drag.centerInRoot,
-                                    toCenterInRoot = destCenter,
-                                    remove = false,
-                                    nextLayout = if (changed) latestLayout.copy(right = reordered).normalized() else null,
-                                    nextSelected = dest,
+                                beginSlotSettle(
+                                    SettlingSlotDrag(
+                                        shortcut = drag.shortcut,
+                                        fromCenterInRoot = drag.centerInRoot,
+                                        toCenterInRoot = destCenter,
+                                        remove = false,
+                                        nextLayout = if (changed) latestLayout.copy(right = reordered).normalized() else null,
+                                        nextSelected = dest,
+                                    ),
                                 )
                             }
                             else -> {
-                                settlingSlotDrag = SettlingSlotDrag(
-                                    shortcut = drag.shortcut,
-                                    fromCenterInRoot = drag.centerInRoot,
-                                    toCenterInRoot = drag.startCenterInRoot,
-                                    remove = false,
-                                    nextLayout = null,
-                                    nextSelected = drag.from,
+                                beginSlotSettle(
+                                    SettlingSlotDrag(
+                                        shortcut = drag.shortcut,
+                                        fromCenterInRoot = drag.centerInRoot,
+                                        toCenterInRoot = drag.startCenterInRoot,
+                                        remove = false,
+                                        nextLayout = null,
+                                        nextSelected = drag.from,
+                                    ),
                                 )
                             }
                         }
@@ -648,8 +719,8 @@ internal fun HomeTopBarShortcutsDialog(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             rowItems.forEach { shortcut ->
-                                val inLeft = layout.left == shortcut
-                                val rightIdx = layout.right.indexOf(shortcut)
+                                val inLeft = displayLayout.left == shortcut
+                                val rightIdx = displayLayout.right.indexOf(shortcut)
                                 val inRight = rightIdx != -1
                                 val isTargetCurrent = when (val t = selectedTarget) {
                                     HomeTopBarSlotTarget.Left -> inLeft
@@ -722,7 +793,7 @@ internal fun HomeTopBarShortcutsDialog(
                                                 is TileHoverAction.Left -> {
                                                     Quad(
                                                         action.centerInRoot,
-                                                        HomeTopBarSlotTarget.Left,
+                                                        if (action.replacing) HomeTopBarSlotTarget.Left else null,
                                                         cur.withLeft(drag.shortcut),
                                                         HomeTopBarSlotTarget.Left,
                                                     )
@@ -753,28 +824,32 @@ internal fun HomeTopBarShortcutsDialog(
                                                     )
                                                 }
                                             }
-                                            settlingTileDrag = SettlingTileDrag(
-                                                shortcut = drag.shortcut,
-                                                fromCenterInRoot = ghostStartCenter,
-                                                toCenterInRoot = toCenter,
-                                                initialPillWidthPx = pillW,
-                                                commitToBar = true,
-                                                fadingOutSlot = fadeSlot,
-                                                hoverAction = action,
-                                                nextLayout = nextLayout,
-                                                nextSelected = nextSel,
+                                            beginTileSettle(
+                                                SettlingTileDrag(
+                                                    shortcut = drag.shortcut,
+                                                    fromCenterInRoot = ghostStartCenter,
+                                                    toCenterInRoot = toCenter,
+                                                    initialPillWidthPx = pillW,
+                                                    commitToBar = true,
+                                                    fadingOutSlot = fadeSlot,
+                                                    hoverAction = action,
+                                                    nextLayout = nextLayout,
+                                                    nextSelected = nextSel,
+                                                ),
                                             )
                                         } else {
-                                            settlingTileDrag = SettlingTileDrag(
-                                                shortcut = drag.shortcut,
-                                                fromCenterInRoot = ghostStartCenter,
-                                                toCenterInRoot = drag.originTileCenterInRoot,
-                                                initialPillWidthPx = pillW,
-                                                commitToBar = false,
-                                                fadingOutSlot = null,
-                                                hoverAction = null,
-                                                nextLayout = null,
-                                                nextSelected = null,
+                                            beginTileSettle(
+                                                SettlingTileDrag(
+                                                    shortcut = drag.shortcut,
+                                                    fromCenterInRoot = ghostStartCenter,
+                                                    toCenterInRoot = drag.originTileCenterInRoot,
+                                                    initialPillWidthPx = pillW,
+                                                    commitToBar = false,
+                                                    fadingOutSlot = null,
+                                                    hoverAction = null,
+                                                    nextLayout = null,
+                                                    nextSelected = null,
+                                                ),
                                             )
                                         }
                                     },
@@ -896,6 +971,11 @@ internal fun HomeTopBarShortcutsDialog(
                                     (curCenter.x - curWidthPx / 2f).roundToInt(),
                                     (curCenter.y - curHeightPx / 2f).roundToInt(),
                                 )
+                            }
+                            .graphicsLayer {
+                                val settleScale = lerpFloat(1.06f, 1f, t)
+                                scaleX = settleScale
+                                scaleY = settleScale
                             }
                             .size(
                                 width = with(density) { curWidthPx.toDp() },
@@ -1044,6 +1124,7 @@ private fun HomeTopBarPreviewCard(
     settlingSlotDrag: SettlingSlotDrag?,
     activeTileDrag: ActiveTileDrag?,
     settlingTileDrag: SettlingTileDrag?,
+    badgeBloomSlot: Pair<HomeTopBarSlotTarget, HomeTopBarShortcut>?,
     rightFullWarning: Boolean,
     onTopBarPositioned: (Rect) -> Unit,
     onSlotPositioned: (HomeTopBarSlotTarget, Rect) -> Unit,
@@ -1222,28 +1303,29 @@ private fun HomeTopBarPreviewCard(
                     val leftDropEmpty =
                         (effectiveTileDragAction is TileHoverAction.Left && layout.left == null) ||
                             (activeSlotDrag?.hoverLeft == true && layout.left == null)
-                    val leftHidden =
-                        activeSlotDrag?.from == HomeTopBarSlotTarget.Left ||
-                            settlingSlotDrag?.let { activeSlotDrag?.from == HomeTopBarSlotTarget.Left } == true
+                    val leftHidden = activeSlotDrag?.from == HomeTopBarSlotTarget.Left
                     val leftFadeOut = settlingTileDrag?.fadingOutSlot == HomeTopBarSlotTarget.Left
 
-                    PreviewSlotChip(
-                        target = HomeTopBarSlotTarget.Left,
-                        shortcut = layout.left,
-                        selected = selectedTarget == HomeTopBarSlotTarget.Left,
-                        isReplacing = leftReplacing,
-                        isDropTarget = leftDropEmpty,
-                        isFadingOutIcon = leftFadeOut,
-                        hiddenWhileDragging = leftHidden,
-                        horizontalShiftPx = 0f,
-                        onPositioned = onSlotPositioned,
-                        onTap = onSlotTap,
-                        onRemove = onSlotRemove,
-                        onDragStart = onSlotDragStart,
-                        onDragMove = onSlotDragMove,
-                        onDragEnd = onSlotDragEnd,
-                        onDragCancel = onSlotDragCancel,
-                    )
+                    key(HomeTopBarSlotTarget.Left, layout.left) {
+                        PreviewSlotChip(
+                            target = HomeTopBarSlotTarget.Left,
+                            shortcut = layout.left,
+                            selected = selectedTarget == HomeTopBarSlotTarget.Left,
+                            isReplacing = leftReplacing,
+                            isDropTarget = leftDropEmpty,
+                            isFadingOutIcon = leftFadeOut,
+                            animateBadgeEntry = layout.left != null && badgeBloomSlot == (HomeTopBarSlotTarget.Left to layout.left),
+                            hiddenWhileDragging = leftHidden,
+                            horizontalShiftPx = 0f,
+                            onPositioned = onSlotPositioned,
+                            onTap = onSlotTap,
+                            onRemove = onSlotRemove,
+                            onDragStart = onSlotDragStart,
+                            onDragMove = onSlotDragMove,
+                            onDragEnd = onSlotDragEnd,
+                            onDragCancel = onSlotDragCancel,
+                        )
+                    }
 
                     if (singleRow) {
                         PreviewContourTabRow(
@@ -1308,6 +1390,7 @@ private fun HomeTopBarPreviewCard(
                                         isFadingOutIcon = isSlotFadingOut,
                                         isTrailingGhostHidden = fadeTrailingPlus,
                                         isTileSourceDimmed = isTileReorderingSelf,
+                                        animateBadgeEntry = shortcut != null && badgeBloomSlot == (target to shortcut),
                                         hiddenWhileDragging = isHiddenDraggedSlot,
                                         horizontalShiftPx = shiftPx,
                                         onPositioned = onSlotPositioned,
@@ -1549,6 +1632,7 @@ private fun PreviewSlotChip(
     isFadingOutIcon: Boolean = false,
     isTrailingGhostHidden: Boolean = false,
     isTileSourceDimmed: Boolean = false,
+    animateBadgeEntry: Boolean = false,
     hiddenWhileDragging: Boolean,
     horizontalShiftPx: Float,
     onPositioned: (HomeTopBarSlotTarget, Rect) -> Unit,
@@ -1585,15 +1669,16 @@ private fun PreviewSlotChip(
         animationSpec = spring(dampingRatio = 0.78f, stiffness = 440f),
     )
 
-    val outerAlpha by animateFloatAsState(
+    val softFadeAlpha by animateFloatAsState(
         targetValue = when {
-            hiddenWhileDragging -> 0f
             isTrailingGhostHidden -> 0f
             isTileSourceDimmed -> 0.25f
             else -> 1f
         },
         animationSpec = tween(durationMillis = 150),
     )
+    // 松手归位时浮层立即交接给原槽位，不能从 0f 慢淡入，否则会出现一帧到多帧的图标消失闪烁。
+    val outerAlpha = if (hiddenWhileDragging) 0f else softFadeAlpha
 
     // 微沉被按压反馈：悬停替换时内层图标轻缩至 0.90、微沉 1.5dp
     val pressOffsetPx = with(density) { 1.5.dp.toPx() }
@@ -1746,6 +1831,21 @@ private fun PreviewSlotChip(
                 else -> scheme.onSurface
             }
 
+            var badgeBloomReady by remember(target, shortcut) { mutableStateOf(!animateBadgeEntry) }
+            LaunchedEffect(target, shortcut) {
+                if (!badgeBloomReady) badgeBloomReady = true
+            }
+            val wantBadgesVisible =
+                !hiddenWhileDragging && !isReplacing && !isFadingOutIcon && !isTileSourceDimmed && badgeBloomReady
+            val removeBadgeProgress by animateFloatAsState(
+                targetValue = if (wantBadgesVisible) 1f else 0f,
+                animationSpec = spring(dampingRatio = 0.78f, stiffness = 500f),
+            )
+            val unreadDotProgress by animateFloatAsState(
+                targetValue = if (shortcut == HomeTopBarShortcut.MESSAGES && wantBadgesVisible) 1f else 0f,
+                animationSpec = spring(dampingRatio = 0.78f, stiffness = 500f),
+            )
+
             Box(modifier = circleModifier) {
                 Box(
                     modifier = Modifier
@@ -1787,10 +1887,16 @@ private fun PreviewSlotChip(
                     )
                 }
 
-                if (shortcut == HomeTopBarShortcut.MESSAGES && !hiddenWhileDragging && !isFadingOutIcon) {
+                if (unreadDotProgress > 0.01f) {
                     Box(
                         modifier = Modifier
                             .align(Alignment.BottomEnd)
+                            .graphicsLayer {
+                                val s = lerpFloat(0.45f, 1f, unreadDotProgress)
+                                scaleX = s
+                                scaleY = s
+                                alpha = unreadDotProgress
+                            }
                             .size(8.dp)
                             .clip(CircleShape)
                             .background(UnreadDotRed)
@@ -1799,15 +1905,21 @@ private fun PreviewSlotChip(
                 }
             }
 
-            if (!hiddenWhileDragging && !isReplacing && !isFadingOutIcon) {
+            if (removeBadgeProgress > 0.01f) {
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
+                        .graphicsLayer {
+                            val s = lerpFloat(0.45f, 1f, removeBadgeProgress)
+                            scaleX = s
+                            scaleY = s
+                            alpha = removeBadgeProgress
+                        }
                         .size(15.dp)
                         .clip(CircleShape)
                         .background(scheme.onSurfaceSecondary)
                         .border(1.3.dp, scheme.surfaceContainer, CircleShape)
-                        .clickable { onRemove(target) }
+                        .clickable(enabled = wantBadgesVisible) { onRemove(target) }
                         .testTag("top_bar_remove_${shortcut.id}"),
                     contentAlignment = Alignment.Center,
                 ) {
