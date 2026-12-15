@@ -7,6 +7,7 @@ import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ActivityInfo
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Color as AndroidColor
 import android.graphics.RuntimeShader
@@ -14,6 +15,7 @@ import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
+import android.hardware.display.DisplayManager
 import android.media.AudioManager
 import android.net.Uri
 import android.os.Build
@@ -24,6 +26,7 @@ import android.os.SystemClock
 import android.provider.MediaStore
 import android.provider.OpenableColumns
 import android.provider.Settings
+import android.view.Display
 import android.view.Surface
 import android.view.WindowManager
 import android.webkit.CookieManager
@@ -58,11 +61,15 @@ import com.google.zxing.qrcode.QRCodeWriter
 import erl.bilico.ui.LocalRouteIsTop
 import io.github.suqi8.coui.kmp.theme.COUITheme
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.io.FileOutputStream
+import kotlin.coroutines.resume
 import kotlin.math.atan2
 import kotlin.math.roundToInt
+import kotlin.math.tan
 
 private val mainHandler = Handler(Looper.getMainLooper())
 
@@ -273,6 +280,69 @@ actual fun currentWindowLandscapeOrientation(context: PlatformContext): Platform
         Surface.ROTATION_270 -> PlatformOrientation.LandscapeLeft
         else -> null
     }
+}
+
+internal actual suspend fun awaitWindowLandscapeOrientation(
+    context: PlatformContext,
+    target: PlatformOrientation,
+    timeoutMs: Long,
+    onSettledImmediately: () -> Unit,
+): Boolean {
+    if (currentWindowLandscapeOrientation(context) == target) {
+        onSettledImmediately()
+        return true
+    }
+    val dm = context.androidContext.getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager
+    val targetDisplayId = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        AndroidPlatformBridge.currentActivity()?.display?.displayId ?: Display.DEFAULT_DISPLAY
+    } else {
+        @Suppress("DEPRECATION")
+        AndroidPlatformBridge.currentActivity()?.windowManager?.defaultDisplay?.displayId ?: Display.DEFAULT_DISPLAY
+    }
+    return withTimeoutOrNull(timeoutMs) {
+        suspendCancellableCoroutine { cont ->
+            var finished = false
+            var listener: DisplayManager.DisplayListener? = null
+            val frameCheck = object : Runnable {
+                override fun run() {
+                    if (finished) return
+                    if (currentWindowLandscapeOrientation(context) == target) {
+                        finished = true
+                        listener?.let { dm?.unregisterDisplayListener(it) }
+                        onSettledImmediately()
+                        if (cont.isActive) cont.resume(true)
+                        return
+                    }
+                    mainHandler.postDelayed(this, 16L)
+                }
+            }
+            if (dm != null) {
+                val dl = object : DisplayManager.DisplayListener {
+                    override fun onDisplayAdded(displayId: Int) = Unit
+                    override fun onDisplayRemoved(displayId: Int) = Unit
+                    override fun onDisplayChanged(displayId: Int) {
+                        if (displayId == targetDisplayId && !finished &&
+                            currentWindowLandscapeOrientation(context) == target
+                        ) {
+                            finished = true
+                            mainHandler.removeCallbacks(frameCheck)
+                            dm.unregisterDisplayListener(this)
+                            onSettledImmediately()
+                            if (cont.isActive) cont.resume(true)
+                        }
+                    }
+                }
+                listener = dl
+                dm.registerDisplayListener(dl, mainHandler)
+            }
+            mainHandler.post(frameCheck)
+            cont.invokeOnCancellation {
+                finished = true
+                listener?.let { dm?.unregisterDisplayListener(it) }
+                mainHandler.removeCallbacks(frameCheck)
+            }
+        }
+    } ?: false
 }
 
 @SuppressLint("NewApi")
@@ -502,88 +572,160 @@ actual fun BiliWebView(
     )
 }
 
+private fun isAndroidSystemAutoRotateOn(context: Context): Boolean = runCatching {
+    Settings.System.getInt(context.contentResolver, Settings.System.ACCELEROMETER_ROTATION, 0) == 1
+}.getOrDefault(false)
+
+private fun resolveAndroidDefaultAngleOffset(context: Context): Int {
+    val activity = AndroidPlatformBridge.currentActivity() ?: return 0
+    val config = activity.resources.configuration
+    val rotation = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        activity.display?.rotation
+    } else {
+        @Suppress("DEPRECATION")
+        activity.windowManager?.defaultDisplay?.rotation
+    } ?: return 0
+    val defaultLandscape = ((rotation == Surface.ROTATION_0 || rotation == Surface.ROTATION_180) &&
+        config.orientation == Configuration.ORIENTATION_LANDSCAPE) ||
+        ((rotation == Surface.ROTATION_90 || rotation == Surface.ROTATION_270) &&
+            config.orientation == Configuration.ORIENTATION_PORTRAIT)
+    return if (defaultLandscape) 270 else 0
+}
+
 @Composable
-actual fun rememberDeviceOrientationSide(mode: Int): Int {
+actual fun rememberDeviceOrientationReading(
+    mode: Int,
+    angleDegrees: Int,
+    delayMs: Int,
+): DeviceOrientationReading {
     val isTop = LocalRouteIsTop.current
-    if (mode == 0 || !isTop) return 0
+    if (mode <= 0 || !isTop) return DeviceOrientationReading()
     val platformCtx = LocalPlatformContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
-    var side by remember { mutableIntStateOf(0) }
-    DisposableEffect(platformCtx, lifecycleOwner, mode) {
+    val clampedDegrees = angleDegrees.coerceIn(10, 90)
+    val clampedDelayMs = delayMs.coerceIn(0, 1500).toLong()
+    val delta = when (mode) {
+        1 -> 15
+        2 -> 25
+        else -> 35
+    }
+    var reading by remember(mode, clampedDegrees, clampedDelayMs) { mutableStateOf(DeviceOrientationReading()) }
+    DisposableEffect(platformCtx, lifecycleOwner, mode, clampedDegrees, clampedDelayMs) {
         val sm = platformCtx.androidContext.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
             ?: return@DisposableEffect onDispose {}
-        val gravity = sm.getDefaultSensor(Sensor.TYPE_GRAVITY)
-        val sensor = gravity ?: sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
+        val sensor = sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
             ?: return@DisposableEffect onDispose {}
-        val useGravity = gravity != null
-        val filtered = FloatArray(3)
-        var hasFiltered = false
+        val tanVal = tan(Math.toRadians(clampedDegrees.toDouble()))
+        val tanAngle2 = tanVal * tanVal
+        var mOrientation = -1
+        var lastOrientation: DeviceSensorOrientation? = null
+        var angleOffset = resolveAndroidDefaultAngleOffset(platformCtx.androidContext)
         var registered = false
+        var sequence = 0L
         var pendingRunnable: Runnable? = null
-        var pendingTarget: Int? = null
-        val delta = when (mode) {
-            1 -> 30
-            2 -> 38
-            else -> 45
-        }
+        var pendingTarget: DeviceSensorOrientation? = null
+
         val cancelPending = {
             pendingRunnable?.let { mainHandler.removeCallbacks(it) }
             pendingRunnable = null
             pendingTarget = null
         }
+
+        fun calculateSensorOrientation(rawAngle: Int): DeviceSensorOrientation? {
+            if (rawAngle == -1) return null
+            val adj = (rawAngle + angleOffset) % 360
+            return when {
+                adj <= delta || adj >= 360 - delta -> DeviceSensorOrientation.PortraitUp
+                adj in (90 - delta)..(90 + delta) -> DeviceSensorOrientation.LandscapeLeft
+                adj in (180 - delta)..(180 + delta) -> DeviceSensorOrientation.PortraitDown
+                adj in (270 - delta)..(270 + delta) -> DeviceSensorOrientation.LandscapeRight
+                else -> null
+            }
+        }
+
+        fun commitOrientation(target: DeviceSensorOrientation) {
+            lastOrientation = target
+            sequence += 1L
+            reading = DeviceOrientationReading(
+                orientation = target,
+                isSystemAutoRotate = isAndroidSystemAutoRotateOn(platformCtx.androidContext),
+                sequence = sequence,
+            )
+        }
+
+        fun handleOrientationAngle(rawAngle: Int) {
+            val detected = calculateSensorOrientation(rawAngle)
+            if (detected == null || detected == lastOrientation) {
+                cancelPending()
+                return
+            }
+            val prevOffset = angleOffset
+            angleOffset = resolveAndroidDefaultAngleOffset(platformCtx.androidContext)
+            if (prevOffset != angleOffset) {
+                handleOrientationAngle(rawAngle)
+                return
+            }
+            if (clampedDelayMs <= 0L) {
+                cancelPending()
+                commitOrientation(detected)
+            } else if (pendingTarget != detected) {
+                cancelPending()
+                pendingTarget = detected
+                val task = Runnable {
+                    pendingRunnable = null
+                    pendingTarget = null
+                    commitOrientation(detected)
+                }
+                pendingRunnable = task
+                mainHandler.postDelayed(task, clampedDelayMs)
+            }
+        }
+
         val listener = object : SensorEventListener {
             override fun onSensorChanged(event: SensorEvent) {
-                val v = if (useGravity) event.values else {
-                    if (!hasFiltered) {
-                        for (i in 0..2) filtered[i] = event.values[i]
-                        hasFiltered = true
-                    } else {
-                        for (i in 0..2) filtered[i] += 0.2f * (event.values[i] - filtered[i])
-                    }
-                    filtered
+                val x = -event.values[0]
+                val y = -event.values[1]
+                val z = -event.values[2]
+                val magnitude = x * x + y * y
+                val zSq = (z * z).toDouble()
+                val aboveTilt = if (zSq > 0.0) {
+                    (magnitude.toDouble() / zSq) >= tanAngle2
+                } else {
+                    magnitude > 0f
                 }
-                val x = -v[0]
-                val y = -v[1]
-                val z = -v[2]
-                val xySq = x * x + y * y
-                if (xySq <= 0f || !(xySq * 14f >= z * z)) return
-                var deg = 90 - Math.toDegrees(atan2(-y.toDouble(), x.toDouble())).roundToInt()
-                while (deg >= 360) deg -= 360
-                while (deg < 0) deg += 360
-                val pMargin = 90 - delta - 10
-                val target: Int? = when {
-                    deg in (270 - delta)..(270 + delta) -> 1
-                    deg in (90 - delta)..(90 + delta) -> -1
-                    deg in 0..pMargin || deg in (360 - pMargin)..359 || deg in (90 + delta + 10)..(270 - delta - 10) -> 0
-                    else -> null
+                var deg = -1
+                if (aboveTilt) {
+                    val angle = Math.toDegrees(atan2(-y.toDouble(), x.toDouble()))
+                    deg = 90 - angle.roundToInt()
+                    while (deg >= 360) deg -= 360
+                    while (deg < 0) deg += 360
                 }
-                if (target == null || target == side) {
-                    cancelPending()
-                } else if (pendingTarget != target) {
-                    cancelPending()
-                    pendingTarget = target
-                    val task = Runnable { side = target; pendingRunnable = null; pendingTarget = null }
-                    pendingRunnable = task
-                    mainHandler.postDelayed(task, 500L)
+                if (deg != mOrientation) {
+                    mOrientation = deg
+                    handleOrientationAngle(deg)
                 }
             }
             override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
         }
         fun register() {
             if (registered) return
-            hasFiltered = false
-            registered = sm.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_UI, mainHandler)
+            mOrientation = -1
+            lastOrientation = null
+            angleOffset = resolveAndroidDefaultAngleOffset(platformCtx.androidContext)
+            registered = sm.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_NORMAL, mainHandler)
         }
         fun unregister() {
             if (!registered) return
             registered = false
-            hasFiltered = false
+            cancelPending()
+            mOrientation = -1
+            lastOrientation = null
             sm.unregisterListener(listener)
         }
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_RESUME -> register()
-                Lifecycle.Event.ON_PAUSE -> { cancelPending(); unregister() }
+                Lifecycle.Event.ON_PAUSE -> unregister()
                 else -> Unit
             }
         }
@@ -591,11 +733,10 @@ actual fun rememberDeviceOrientationSide(mode: Int): Int {
         if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) register()
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
-            cancelPending()
             unregister()
         }
     }
-    return side
+    return reading
 }
 
 @Composable

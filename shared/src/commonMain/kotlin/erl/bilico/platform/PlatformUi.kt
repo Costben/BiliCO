@@ -258,6 +258,13 @@ internal expect fun predictUnspecifiedExitBehavior(
 /** 查询当前窗口实际所处的横屏方向（LandscapeRight / LandscapeLeft）；非横屏或无法获取时返回 null。 */
 expect fun currentWindowLandscapeOrientation(context: PlatformContext): PlatformOrientation?
 
+internal expect suspend fun awaitWindowLandscapeOrientation(
+    context: PlatformContext,
+    target: PlatformOrientation,
+    timeoutMs: Long,
+    onSettledImmediately: () -> Unit = {},
+): Boolean
+
 /** 当前显示区域的最大宽度（dp，取自然方向短边）：折叠屏折叠时为外屏宽度，展开时为内屏宽度。 */
 expect fun platformMaxScreenWidthDp(context: PlatformContext): Int
 
@@ -287,8 +294,25 @@ expect fun BiliWebView(
     modifier: Modifier = Modifier,
 )
 
+enum class DeviceSensorOrientation {
+    PortraitUp,
+    PortraitDown,
+    LandscapeLeft,
+    LandscapeRight,
+}
+
+data class DeviceOrientationReading(
+    val orientation: DeviceSensorOrientation? = null,
+    val isSystemAutoRotate: Boolean = true,
+    val sequence: Long = 0L,
+)
+
 @Composable
-expect fun rememberDeviceOrientationSide(mode: Int): Int
+expect fun rememberDeviceOrientationReading(
+    mode: Int,
+    angleDegrees: Int = 30,
+    delayMs: Int = 500,
+): DeviceOrientationReading
 
 data class PickedPhotoData(
     val id: String,

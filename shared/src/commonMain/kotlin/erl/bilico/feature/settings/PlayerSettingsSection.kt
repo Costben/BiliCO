@@ -16,6 +16,8 @@ import erl.bilico.data.settings.SuperResolutionMode
 import erl.bilico.di.LocalAppContainer
 import erl.bilico.feature.video.rememberDraftIntSliderState
 import erl.bilico.platform.platformSupportsInPlaceFullscreenOption
+import erl.bilico.platform.platformSupportsOrientationAngleThreshold
+import kotlin.math.roundToInt
 import io.github.suqi8.coui.kmp.basic.DropdownEntry
 import io.github.suqi8.coui.kmp.basic.DropdownItem
 
@@ -28,6 +30,9 @@ internal fun playerSettingsSections(
     backgroundPlay: Boolean,
     autoPip: Boolean,
     autoRotateMode: Int,
+    autoRotateAngleDegrees: Int,
+    autoRotateDelayMs: Int,
+    autoRotateIgnoreSystemLock: Boolean,
     iosFullscreenMode: IosFullscreenMode,
     portraitVideoAutoExpand: Boolean,
     longPressSpeed: Int,
@@ -55,6 +60,9 @@ internal fun playerSettingsSections(
     onBackgroundPlayChange: (Boolean) -> Unit,
     onAutoPipChange: (Boolean) -> Unit,
     onAutoRotateModeChange: (Int) -> Unit,
+    onAutoRotateAngleDegreesChange: (Int) -> Unit,
+    onAutoRotateDelayMsChange: (Int) -> Unit,
+    onAutoRotateIgnoreSystemLockChange: (Boolean) -> Unit,
     onIosFullscreenModeChange: (IosFullscreenMode) -> Unit,
     onPortraitVideoAutoExpandChange: (Boolean) -> Unit,
     onLongPressSpeedChange: (Int) -> Unit,
@@ -254,15 +262,106 @@ internal fun playerSettingsSections(
         SettingsEntry(
             id = "auto_rotate",
             title = "自动横屏",
-            keywords = "旋转 重力 方向 全屏 竖屏",
+            summary = if (platformSupportsOrientationAngleThreshold) {
+                if (autoRotateMode == 0) "仅通过全屏按钮或手势切换横竖屏" else "在 PiliPlus 判定基础上的横竖屏灵敏度档位"
+            } else {
+                if (autoRotateMode == 0) "仅通过全屏按钮或手势切换横竖屏" else "跟随系统控制中心方向锁定"
+            },
+            keywords = "旋转 重力 方向 全屏 竖屏 灵敏度 迟钝 标准",
         ) { pos ->
+            val options = if (platformSupportsOrientationAngleThreshold) {
+                AUTO_ROTATE_OPTIONS_ANDROID
+            } else {
+                AUTO_ROTATE_OPTIONS_IOS
+            }
+            val selectedIdx = if (platformSupportsOrientationAngleThreshold) {
+                autoRotateMode.coerceIn(0, options.lastIndex)
+            } else {
+                if (autoRotateMode > 0) 1 else 0
+            }
+            val summary = if (platformSupportsOrientationAngleThreshold) {
+                if (autoRotateMode == 0) "仅通过全屏按钮或手势切换横竖屏" else "在 PiliPlus 判定基础上的横竖屏灵敏度档位"
+            } else {
+                if (autoRotateMode == 0) "仅通过全屏按钮或手势切换横竖屏" else "跟随系统控制中心方向锁定"
+            }
             SettingsDropdownRow(
-                items = AUTO_ROTATE_OPTIONS,
-                selectedIndex = autoRotateMode.coerceIn(0, AUTO_ROTATE_OPTIONS.lastIndex),
+                items = options,
+                selectedIndex = selectedIdx,
                 title = "自动横屏",
+                summary = summary,
                 modifier = Modifier.testTag("settings_auto_rotate"),
                 cardListPosition = pos,
                 onSelectedIndexChange = onAutoRotateModeChange,
+            )
+        },
+        SettingsEntry(
+            id = "auto_rotate_delay_ms",
+            title = "重力切换延迟",
+            summary = "保持目标方向超过该时长后才触发横竖屏切换（默认 500ms）",
+            keywords = "延迟 防抖 误触 重力 毫秒",
+            visible = autoRotateMode > 0,
+        ) { pos ->
+            val clampedDelay = autoRotateDelayMs.coerceIn(0, AUTO_ROTATE_MAX_DELAY_MS)
+            val sliderState = rememberDraftIntSliderState(clampedDelay / AUTO_ROTATE_DELAY_STEP_MS)
+            val previewMs = sliderState.roundedInt * AUTO_ROTATE_DELAY_STEP_MS
+            SettingsSliderRow(
+                value = sliderState.draftValue,
+                onValueChange = { sliderState.draftValue = it },
+                onValueChangeFinished = {
+                    val committed = (sliderState.draftValue.roundToInt() * AUTO_ROTATE_DELAY_STEP_MS)
+                        .coerceIn(0, AUTO_ROTATE_MAX_DELAY_MS)
+                    onAutoRotateDelayMsChange(committed)
+                },
+                title = "重力切换延迟",
+                summary = "保持目标方向超过该时长后才触发横竖屏切换（默认 500ms）",
+                valueText = if (previewMs == 0) "无延迟" else "${previewMs} ms",
+                valueRange = 0f..(AUTO_ROTATE_MAX_DELAY_MS / AUTO_ROTATE_DELAY_STEP_MS).toFloat(),
+                steps = (AUTO_ROTATE_MAX_DELAY_MS / AUTO_ROTATE_DELAY_STEP_MS) - 1,
+                modifier = Modifier.testTag("settings_auto_rotate_delay"),
+                cardListPosition = pos,
+            )
+        },
+        SettingsEntry(
+            id = "auto_rotate_angle_degrees",
+            title = "倾斜角度阈值",
+            summary = "手机从平放抬起超过该角度才触发重力转向（PiliPlus 默认 30°）",
+            keywords = "倾斜 角度 阈值 重力 防误触 平放 灵敏度 PiliPlus",
+            visible = platformSupportsOrientationAngleThreshold && autoRotateMode > 0,
+        ) { pos ->
+            val sliderState = rememberDraftIntSliderState(
+                autoRotateAngleDegrees.coerceIn(
+                    AUTO_ROTATE_MIN_ANGLE_DEGREES,
+                    AUTO_ROTATE_MAX_ANGLE_DEGREES,
+                ),
+            )
+            SettingsSliderRow(
+                value = sliderState.draftValue,
+                onValueChange = { sliderState.draftValue = it },
+                onValueChangeFinished = { sliderState.commit(onAutoRotateAngleDegreesChange) },
+                title = "倾斜角度阈值",
+                summary = "手机从平放抬起超过该角度才触发重力转向（PiliPlus 默认 30°）",
+                valueText = "${sliderState.roundedInt}°",
+                valueRange = AUTO_ROTATE_MIN_ANGLE_DEGREES.toFloat()..
+                    AUTO_ROTATE_MAX_ANGLE_DEGREES.toFloat(),
+                steps = AUTO_ROTATE_MAX_ANGLE_DEGREES - AUTO_ROTATE_MIN_ANGLE_DEGREES - 1,
+                modifier = Modifier.testTag("settings_auto_rotate_angle_degrees"),
+                cardListPosition = pos,
+            )
+        },
+        SettingsEntry(
+            id = "auto_rotate_ignore_system_lock",
+            title = "忽略系统方向锁定",
+            summary = "开启后即使系统关闭自动旋转，播放页仍按重力切换（仅安卓）",
+            keywords = "系统 自动旋转 锁定 强制重力 PiliPlus",
+            visible = platformSupportsOrientationAngleThreshold && autoRotateMode > 0,
+        ) { pos ->
+            SettingsSwitchRow(
+                checked = autoRotateIgnoreSystemLock,
+                onCheckedChange = onAutoRotateIgnoreSystemLockChange,
+                title = "忽略系统方向锁定",
+                summary = "开启后即使系统关闭自动旋转，播放页仍按重力切换（仅安卓）",
+                modifier = Modifier.testTag("settings_auto_rotate_ignore_lock"),
+                cardListPosition = pos,
             )
         },
         SettingsEntry(
@@ -696,5 +795,10 @@ internal fun playerSettingsSections(
     )
 }
 
-private val AUTO_ROTATE_OPTIONS = listOf("关闭", "迟钝 (防误触, ±15°)", "标准 (±25°)", "灵敏 (±35°)")
+private val AUTO_ROTATE_OPTIONS_ANDROID = listOf("关闭", "迟钝 (防误触, ±15°)", "标准 (±25°)", "灵敏 (±35°)")
+private val AUTO_ROTATE_OPTIONS_IOS = listOf("关闭", "跟随系统方向")
+private const val AUTO_ROTATE_MIN_ANGLE_DEGREES = 10
+private const val AUTO_ROTATE_MAX_ANGLE_DEGREES = 90
+private const val AUTO_ROTATE_MAX_DELAY_MS = 1500
+private const val AUTO_ROTATE_DELAY_STEP_MS = 100
 private val LONG_PRESS_SPEED_OPTIONS = listOf(150, 200, 250, 300, 400)

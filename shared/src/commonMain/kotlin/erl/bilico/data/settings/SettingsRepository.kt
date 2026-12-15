@@ -20,6 +20,9 @@ import erl.bilico.data.settings.SettingsKeys.KEY_ADVANCED_PLUS_ONE
 import erl.bilico.data.settings.SettingsKeys.KEY_AUTO_CHECK_UPDATE
 import erl.bilico.data.settings.SettingsKeys.KEY_AUTO_PIP
 import erl.bilico.data.settings.SettingsKeys.KEY_AUTO_PLAY_NEXT
+import erl.bilico.data.settings.SettingsKeys.KEY_AUTO_ROTATE_ANGLE_DEGREES
+import erl.bilico.data.settings.SettingsKeys.KEY_AUTO_ROTATE_DELAY_MS
+import erl.bilico.data.settings.SettingsKeys.KEY_AUTO_ROTATE_IGNORE_SYSTEM_LOCK
 import erl.bilico.data.settings.SettingsKeys.KEY_AUTO_ROTATE_MODE
 import erl.bilico.data.settings.SettingsKeys.KEY_IOS_FULLSCREEN_MODE
 import erl.bilico.data.settings.SettingsKeys.KEY_IOS_IN_PLACE_FULLSCREEN
@@ -399,8 +402,21 @@ class SettingsRepository(
     private val _lockedSpeed = MutableStateFlow(1f)
     val lockedSpeed: StateFlow<Float> = _lockedSpeed.asStateFlow()
 
+    /** 自动横屏模式：0 关闭、1 迟钝 (±15°)、2 标准 (±25°)、3 灵敏 (±35°)。 */
     private val _autoRotateMode = MutableStateFlow(1)
     val autoRotateMode: StateFlow<Int> = _autoRotateMode.asStateFlow()
+
+    /** Android 重力感应倾斜角度阈值（10°~90°，默认 30°，与 PiliPlus 一致）。 */
+    private val _autoRotateAngleDegrees = MutableStateFlow(30)
+    val autoRotateAngleDegrees: StateFlow<Int> = _autoRotateAngleDegrees.asStateFlow()
+
+    /** 重力感应防抖延迟（毫秒，默认 500ms，0~1500ms）。 */
+    private val _autoRotateDelayMs = MutableStateFlow(500)
+    val autoRotateDelayMs: StateFlow<Int> = _autoRotateDelayMs.asStateFlow()
+
+    /** Android 是否忽略系统方向锁定，强制按重力转屏（对应 PiliPlus gravity 模式）。 */
+    private val _autoRotateIgnoreSystemLock = MutableStateFlow(false)
+    val autoRotateIgnoreSystemLock: StateFlow<Boolean> = _autoRotateIgnoreSystemLock.asStateFlow()
 
     /** C5: iOS 全屏横屏方式（仅 iOS 生效：平滑缩放 / 直接旋转 / 应用内无缝旋转）。 */
     private val _iosFullscreenMode = MutableStateFlow(IosFullscreenMode.SMOOTH_SYSTEM)
@@ -578,7 +594,10 @@ class SettingsRepository(
         _swipeDownLockLongPressSpeed.value = swipeDownLock
         _speedLocked.value = prefs[KEY_SPEED_LOCKED] ?: false
         _lockedSpeed.value = (prefs[KEY_LOCKED_SPEED] ?: 1f).coerceIn(0.25f, 4f)
-        _autoRotateMode.value = prefs[KEY_AUTO_ROTATE_MODE] ?: 1
+        _autoRotateMode.value = (prefs[KEY_AUTO_ROTATE_MODE] ?: 1).coerceIn(0, 3)
+        _autoRotateAngleDegrees.value = (prefs[KEY_AUTO_ROTATE_ANGLE_DEGREES] ?: 30).coerceIn(10, 90)
+        _autoRotateDelayMs.value = (prefs[KEY_AUTO_ROTATE_DELAY_MS] ?: 500).coerceIn(0, 1500)
+        _autoRotateIgnoreSystemLock.value = prefs[KEY_AUTO_ROTATE_IGNORE_SYSTEM_LOCK] ?: false
         val legacyInPlace = prefs[KEY_IOS_IN_PLACE_FULLSCREEN] ?: false
         val iosMode = prefs[KEY_IOS_FULLSCREEN_MODE]?.let(IosFullscreenMode::fromId)
             ?: if (legacyInPlace) IosFullscreenMode.IN_PLACE else IosFullscreenMode.SMOOTH_SYSTEM
@@ -670,6 +689,27 @@ class SettingsRepository(
     fun setAutoRotateMode(mode: Int) {
         _autoRotateMode.value = mode.coerceIn(0, 3)
         scope.launch { context.biliDataStore.edit { it[KEY_AUTO_ROTATE_MODE] = _autoRotateMode.value } }
+    }
+
+    fun setAutoRotateAngleDegrees(degrees: Int) {
+        _autoRotateAngleDegrees.value = degrees.coerceIn(10, 90)
+        scope.launch {
+            context.biliDataStore.edit { it[KEY_AUTO_ROTATE_ANGLE_DEGREES] = _autoRotateAngleDegrees.value }
+        }
+    }
+
+    fun setAutoRotateDelayMs(delayMs: Int) {
+        _autoRotateDelayMs.value = delayMs.coerceIn(0, 1500)
+        scope.launch {
+            context.biliDataStore.edit { it[KEY_AUTO_ROTATE_DELAY_MS] = _autoRotateDelayMs.value }
+        }
+    }
+
+    fun setAutoRotateIgnoreSystemLock(ignore: Boolean) {
+        _autoRotateIgnoreSystemLock.value = ignore
+        scope.launch {
+            context.biliDataStore.edit { it[KEY_AUTO_ROTATE_IGNORE_SYSTEM_LOCK] = ignore }
+        }
     }
 
     fun setIosFullscreenMode(mode: IosFullscreenMode) {

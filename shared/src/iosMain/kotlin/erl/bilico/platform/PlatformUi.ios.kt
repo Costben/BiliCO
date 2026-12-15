@@ -12,8 +12,6 @@ import io.github.suqi8.coui.kmp.theme.COUITheme
 import io.github.suqi8.coui.kmp.utils.CouiSystemBarsApplier
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
-import kotlin.math.abs
-import kotlin.math.atan2
 import kotlinx.cinterop.*
 import kotlinx.coroutines.suspendCancellableCoroutine
 import org.jetbrains.skia.Image
@@ -21,7 +19,6 @@ import org.jetbrains.skia.RuntimeEffect
 import org.jetbrains.skia.RuntimeShaderBuilder
 import platform.CoreGraphics.*
 import platform.CoreImage.*
-import platform.CoreMotion.CMMotionManager
 import platform.Foundation.*
 import platform.Photos.*
 import platform.PhotosUI.*
@@ -186,6 +183,16 @@ actual fun currentWindowLandscapeOrientation(context: PlatformContext): Platform
         UIInterfaceOrientationLandscapeLeft -> PlatformOrientation.LandscapeLeft
         else -> null
     }
+}
+
+internal actual suspend fun awaitWindowLandscapeOrientation(
+    context: PlatformContext,
+    target: PlatformOrientation,
+    timeoutMs: Long,
+    onSettledImmediately: () -> Unit,
+): Boolean {
+    onSettledImmediately()
+    return true
 }
 
 @OptIn(ExperimentalForeignApi::class)
@@ -386,52 +393,88 @@ actual fun BiliWebView(
     )
 }
 
-@OptIn(ExperimentalForeignApi::class)
+private fun mapIosDeviceOrientation(raw: UIDeviceOrientation): DeviceSensorOrientation? = when (raw) {
+    UIDeviceOrientation.UIDeviceOrientationPortrait -> DeviceSensorOrientation.PortraitUp
+    UIDeviceOrientation.UIDeviceOrientationPortraitUpsideDown -> DeviceSensorOrientation.PortraitDown
+    UIDeviceOrientation.UIDeviceOrientationLandscapeLeft -> DeviceSensorOrientation.LandscapeRight
+    UIDeviceOrientation.UIDeviceOrientationLandscapeRight -> DeviceSensorOrientation.LandscapeLeft
+    else -> null
+}
+
 @Composable
-actual fun rememberDeviceOrientationSide(mode: Int): Int {
-    if (mode == 0 || !LocalRouteIsTop.current) return 0
-    var side by remember { mutableIntStateOf(0) }
-    DisposableEffect(mode) {
-        val manager = CMMotionManager()
-        if (!manager.accelerometerAvailable) {
-            return@DisposableEffect onDispose {}
+actual fun rememberDeviceOrientationReading(
+    mode: Int,
+    angleDegrees: Int,
+    delayMs: Int,
+): DeviceOrientationReading {
+    if (mode <= 0 || !LocalRouteIsTop.current) return DeviceOrientationReading()
+    val clampedDelayMs = delayMs.coerceIn(0, 1500).toLong()
+    var reading by remember(mode, clampedDelayMs) { mutableStateOf(DeviceOrientationReading()) }
+    DisposableEffect(mode, clampedDelayMs) {
+        var lastOrientation: DeviceSensorOrientation? = null
+        var sequence = 0L
+        var pendingTimer: NSTimer? = null
+        var pendingTarget: DeviceSensorOrientation? = null
+
+        fun cancelPending() {
+            pendingTimer?.invalidate()
+            pendingTimer = null
+            pendingTarget = null
         }
-        manager.accelerometerUpdateInterval = 0.1
-        var pendingTarget: Int? = null
-        var pendingSinceMs = 0L
-        manager.startAccelerometerUpdatesToQueue(NSOperationQueue.mainQueue) { data, _ ->
-            val accel = data ?: return@startAccelerometerUpdatesToQueue
-            val (ax, ay) = accel.acceleration.useContents { x to y }
-            if (abs(ax) < 0.35 && abs(ay) < 0.35) return@startAccelerometerUpdatesToQueue
-            val angleDeg = ((atan2(ax, -ay) * 180.0 / kotlin.math.PI) + 360.0) % 360.0
-            val delta = when (mode) {
-                1 -> 30.0
-                2 -> 38.0
-                else -> 45.0
+
+        fun commitOrientation(target: DeviceSensorOrientation) {
+            lastOrientation = target
+            sequence += 1L
+            reading = DeviceOrientationReading(
+                orientation = target,
+                isSystemAutoRotate = true,
+                sequence = sequence,
+            )
+        }
+
+        fun handleOrientation(raw: UIDeviceOrientation, immediate: Boolean) {
+            if (UIApplication.sharedApplication.applicationState == UIApplicationState.UIApplicationStateBackground) {
+                cancelPending()
+                return
             }
-            val target = when {
-                angleDeg in (270.0 - delta)..(270.0 + delta) -> 1
-                angleDeg in (90.0 - delta)..(90.0 + delta) -> -1
-                angleDeg <= (90.0 - delta - 10.0) || angleDeg >= (270.0 + delta + 10.0) -> 0
-                else -> null
+            val mapped = mapIosDeviceOrientation(raw)
+            if (mapped == null || mapped == lastOrientation) {
+                cancelPending()
+                return
             }
-            if (target == null || target == side) {
-                pendingTarget = null
-                pendingSinceMs = 0L
-            } else if (pendingTarget == target) {
-                if (uptimeMillis() - pendingSinceMs >= 500L) {
-                    side = target
+            if (immediate || clampedDelayMs <= 0L) {
+                cancelPending()
+                commitOrientation(mapped)
+            } else if (pendingTarget != mapped) {
+                cancelPending()
+                pendingTarget = mapped
+                pendingTimer = NSTimer.scheduledTimerWithTimeInterval(
+                    interval = clampedDelayMs / 1000.0,
+                    repeats = false,
+                ) { _ ->
+                    pendingTimer = null
                     pendingTarget = null
-                    pendingSinceMs = 0L
+                    commitOrientation(mapped)
                 }
-            } else {
-                pendingTarget = target
-                pendingSinceMs = uptimeMillis()
             }
         }
-        onDispose { manager.stopAccelerometerUpdates() }
+
+        UIDevice.currentDevice.beginGeneratingDeviceOrientationNotifications()
+        handleOrientation(UIDevice.currentDevice.orientation, immediate = true)
+        val observer = NSNotificationCenter.defaultCenter.addObserverForName(
+            name = UIDeviceOrientationDidChangeNotification,
+            `object` = null,
+            queue = NSOperationQueue.mainQueue,
+        ) { _ ->
+            handleOrientation(UIDevice.currentDevice.orientation, immediate = false)
+        }
+        onDispose {
+            cancelPending()
+            NSNotificationCenter.defaultCenter.removeObserver(observer)
+            UIDevice.currentDevice.endGeneratingDeviceOrientationNotifications()
+        }
     }
-    return side
+    return reading
 }
 
 private fun ByteArray.matchesBytes(offset: Int, vararg expected: Int): Boolean =

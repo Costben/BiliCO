@@ -19,6 +19,8 @@ actual val platformUsesOffscreenExpandCompositing: Boolean = false
 
 actual val platformSupportsInPlaceFullscreenOption: Boolean = true
 
+actual val platformSupportsOrientationAngleThreshold: Boolean = false
+
 actual fun syncPlatformIosFullscreenSmoothTransition(enabled: Boolean) {
     IosFullscreenTransitionBridge.useCustomTransition = enabled
 }

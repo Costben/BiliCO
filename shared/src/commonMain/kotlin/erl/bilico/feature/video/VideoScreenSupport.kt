@@ -17,6 +17,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -41,13 +42,14 @@ import erl.bilico.data.settings.SettingsRepository
 import erl.bilico.data.util.VideoAspectCache
 import erl.bilico.di.AppContainer
 import erl.bilico.di.LocalAppContainer
+import erl.bilico.platform.DeviceSensorOrientation
 import erl.bilico.platform.LocalScreenConfig
 import erl.bilico.platform.PlatformContext
 import erl.bilico.platform.PlatformOrientation
 import erl.bilico.platform.currentWindowLandscapeOrientation
-import erl.bilico.platform.rememberDeviceOrientationSide
+import erl.bilico.platform.platformSupportsOrientationAngleThreshold
+import erl.bilico.platform.rememberDeviceOrientationReading
 import erl.bilico.platform.shareText
-import erl.bilico.platform.uptimeMillis
 import erl.bilico.player.BiliPlayer
 import erl.bilico.player.BiliPlayerListener
 import erl.bilico.player.PlaybackBridge
@@ -60,8 +62,6 @@ import io.github.suqi8.coui.kmp.squircle.SquircleShape
 import io.github.suqi8.coui.kmp.theme.COUITheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
-
-internal const val MANUAL_FULLSCREEN_COOLDOWN_MS = 3000L
 
 internal fun currentLandscapeSide(context: PlatformContext): Int =
     if (currentWindowLandscapeOrientation(context) == PlatformOrientation.LandscapeLeft) -1 else 1
@@ -123,6 +123,9 @@ internal fun rememberPlayerFullscreenController(
     val settings = LocalAppContainer.current?.settings
     val allowLandscape = settings?.allowLandscape?.collectAsStateWithLifecycle()?.value ?: true
     val landscapeAutoFullscreen = settings?.landscapeAutoFullscreen?.collectAsStateWithLifecycle()?.value ?: false
+    val angleDegrees = settings?.autoRotateAngleDegrees?.collectAsStateWithLifecycle()?.value ?: 30
+    val delayMs = settings?.autoRotateDelayMs?.collectAsStateWithLifecycle()?.value ?: 500
+    val ignoreSystemLock = settings?.autoRotateIgnoreSystemLock?.collectAsStateWithLifecycle()?.value ?: false
     var fullscreen by rememberSaveable {
         mutableStateOf(windowLandscape && allowLandscape && landscapeAutoFullscreen)
     }
@@ -133,46 +136,75 @@ internal fun rememberPlayerFullscreenController(
     )
     val allowAutoLandscape = videoAspect >= 1f
     val autoFullscreenOnSensor = landscapeAutoFullscreen || !allowLandscape
-    val deviceSide = rememberDeviceOrientationSide(if (orientationEnabled) autoRotateMode else 0)
-    var manualFullscreenExit by rememberSaveable { mutableStateOf(false) }
-    var lastManualActionTime by remember { mutableLongStateOf(0L) }
-    var manualEnterAwaitingLandscape by remember { mutableStateOf(false) }
+    val sensorEnabled = orientationEnabled && autoRotateMode > 0
+    val checkIsAutoRotate = platformSupportsOrientationAngleThreshold && !ignoreSystemLock
+    val reading = rememberDeviceOrientationReading(
+        mode = if (sensorEnabled) autoRotateMode else 0,
+        angleDegrees = angleDegrees,
+        delayMs = delayMs,
+    )
+    var deviceSide by remember { mutableIntStateOf(0) }
+    var isManualFS by rememberSaveable { mutableStateOf(false) }
+    var lastHandledSequence by remember { mutableLongStateOf(0L) }
     val applyFullscreen: (Boolean) -> Unit = { value ->
-        lastManualActionTime = uptimeMillis()
-        manualFullscreenExit = !value
-        manualEnterAwaitingLandscape = value && allowAutoLandscape && deviceSide == 0
+        isManualFS = true
         fullscreen = value
     }
 
-    var wasLandscape by remember { mutableStateOf(deviceSide != 0) }
     LaunchedEffect(
-        deviceSide,
-        manualFullscreenExit,
-        manualEnterAwaitingLandscape,
+        reading,
+        sensorEnabled,
+        checkIsAutoRotate,
         allowAutoLandscape,
         autoFullscreenOnSensor,
         inPipMode,
     ) {
-        if (inPipMode) return@LaunchedEffect
-        if (!allowAutoLandscape) {
-            manualEnterAwaitingLandscape = false
-            wasLandscape = deviceSide != 0
+        if (!sensorEnabled) {
+            deviceSide = 0
+            lastHandledSequence = 0L
             return@LaunchedEffect
         }
-        val now = uptimeMillis()
-        val inCooldown = lastManualActionTime > 0L &&
-            now - lastManualActionTime < MANUAL_FULLSCREEN_COOLDOWN_MS
-        if (deviceSide != 0) {
-            if (manualEnterAwaitingLandscape) manualEnterAwaitingLandscape = false
-            if (manualFullscreenExit && !inCooldown) manualFullscreenExit = false
-            if (autoFullscreenOnSensor && !manualFullscreenExit && !inCooldown && !fullscreen) fullscreen = true
-        } else {
-            if (manualFullscreenExit) manualFullscreenExit = false
-            if (wasLandscape && !inCooldown && !manualEnterAwaitingLandscape && fullscreen) {
-                fullscreen = false
+        if (reading.sequence < lastHandledSequence) {
+            lastHandledSequence = 0L
+        }
+        if (reading.sequence == 0L || reading.sequence == lastHandledSequence) {
+            return@LaunchedEffect
+        }
+        lastHandledSequence = reading.sequence
+        if (inPipMode) return@LaunchedEffect
+
+        val orientation = reading.orientation ?: return@LaunchedEffect
+        when (orientation) {
+            DeviceSensorOrientation.PortraitUp -> deviceSide = 0
+            DeviceSensorOrientation.LandscapeLeft -> deviceSide = -1
+            DeviceSensorOrientation.LandscapeRight -> deviceSide = 1
+            DeviceSensorOrientation.PortraitDown -> Unit
+        }
+        if (checkIsAutoRotate &&
+            !reading.isSystemAutoRotate &&
+            (!fullscreen ||
+                !allowAutoLandscape ||
+                orientation == DeviceSensorOrientation.PortraitUp ||
+                orientation == DeviceSensorOrientation.PortraitDown)
+        ) {
+            return@LaunchedEffect
+        }
+        when (orientation) {
+            DeviceSensorOrientation.PortraitUp -> {
+                if (autoFullscreenOnSensor && allowAutoLandscape && fullscreen && !isManualFS) {
+                    fullscreen = false
+                }
+            }
+            DeviceSensorOrientation.PortraitDown -> Unit
+            DeviceSensorOrientation.LandscapeLeft,
+            DeviceSensorOrientation.LandscapeRight,
+            -> {
+                if (autoFullscreenOnSensor && allowAutoLandscape && !fullscreen) {
+                    isManualFS = false
+                    fullscreen = true
+                }
             }
         }
-        wasLandscape = deviceSide != 0
     }
 
     return PlayerFullscreenController(

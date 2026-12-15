@@ -49,6 +49,7 @@ import erl.bilico.di.LocalAppContainer
 import erl.bilico.platform.PlatformContext
 import erl.bilico.platform.PlatformOrientation
 import erl.bilico.platform.UnspecifiedExitBehavior
+import erl.bilico.platform.awaitWindowLandscapeOrientation
 import erl.bilico.platform.currentWindowLandscapeOrientation
 import erl.bilico.platform.platformRotatesFullscreenInPlace
 import erl.bilico.platform.platformSupportsInPlaceFullscreenOption
@@ -257,6 +258,7 @@ internal fun LandscapeFlipEffect(
     reorient: Animatable<Float, AnimationVector1D>,
     context: PlatformContext,
     frameHolder: StageFrameHolder,
+    onFlipSettlingChange: (target: PlatformOrientation?, settled: Boolean) -> Unit = { _, _ -> },
 ) {
     LaunchedEffect(
         landscapeSide,
@@ -269,10 +271,12 @@ internal fun LandscapeFlipEffect(
         nativeRotation,
     ) {
         if (screenLocked) {
+            onFlipSettlingChange(null, false)
             reorient.snapTo(0f)
             return@LaunchedEffect
         }
         if (rotatesInPlace) {
+            onFlipSettlingChange(null, false)
             // 竖屏窗口内原地旋转：把机身翻到另一侧时，画面跟着原路转 180°，不改窗口方向。
             if (portraitStage || !fullscreen || landscapeSide == 0 || progress.value < 0.999f) {
                 reorient.snapTo(0f)
@@ -298,6 +302,7 @@ internal fun LandscapeFlipEffect(
             return@LaunchedEffect
         }
         if (nativeRotation) {
+            onFlipSettlingChange(null, false)
             reorient.snapTo(0f)
             if (!portraitStage && fullscreen && landscapeSide != 0) {
                 val target = sideToDegrees(landscapeSide)
@@ -314,10 +319,12 @@ internal fun LandscapeFlipEffect(
             return@LaunchedEffect
         }
         val target = sideToDegrees(landscapeSide)
+        val targetOrientation = degreesToLandscapeOrientation(target)
         val delta = target - angle.value
         if (delta == 0f) {
+            onFlipSettlingChange(null, false)
             reorient.snapTo(0f)
-            setScreenOrientation(context, degreesToLandscapeOrientation(target))
+            setScreenOrientation(context, targetOrientation)
             return@LaunchedEffect
         }
         try {
@@ -325,13 +332,25 @@ internal fun LandscapeFlipEffect(
                 delta,
                 tween(COLOROS_VIDEO_ROTATE_DURATION_MS, easing = ColorOSMoveEase),
             )
+            // 动画播完后必须保持 reorient 在 ±180°，等系统窗口真正完成 180° 翻转后再归零，
+            // 避免提前 snapTo(0f) 在旧方向窗口上闪回旋转前的倒置画面。
+            onFlipSettlingChange(targetOrientation, false)
+            angle.snapTo(target)
+            setScreenOrientation(context, targetOrientation)
+            awaitWindowLandscapeOrientation(
+                context = context,
+                target = targetOrientation,
+                timeoutMs = ORIENTATION_SETTLE_TIMEOUT_MS,
+            ) {
+                onFlipSettlingChange(targetOrientation, true)
+            }
+            reorient.snapTo(0f)
+            onFlipSettlingChange(null, false)
         } catch (e: CancellationException) {
+            onFlipSettlingChange(null, false)
             reorient.snapTo(0f)
             throw e
         }
-        angle.snapTo(target)
-        setScreenOrientation(context, degreesToLandscapeOrientation(target))
-        reorient.snapTo(0f)
     }
 }
 

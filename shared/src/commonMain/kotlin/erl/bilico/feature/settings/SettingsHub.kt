@@ -82,6 +82,9 @@ internal fun rememberSettingsHub(
     val adjustableLongPressSpeed by container.settings.adjustableLongPressSpeed.collectAsStateWithLifecycle()
     val swipeDownLockLongPressSpeed by container.settings.swipeDownLockLongPressSpeed.collectAsStateWithLifecycle()
     val autoRotateMode by container.settings.autoRotateMode.collectAsStateWithLifecycle()
+    val autoRotateAngleDegrees by container.settings.autoRotateAngleDegrees.collectAsStateWithLifecycle()
+    val autoRotateDelayMs by container.settings.autoRotateDelayMs.collectAsStateWithLifecycle()
+    val autoRotateIgnoreSystemLock by container.settings.autoRotateIgnoreSystemLock.collectAsStateWithLifecycle()
     val iosFullscreenMode by container.settings.iosFullscreenMode.collectAsStateWithLifecycle()
     val portraitVideoAutoExpand by container.settings.portraitVideoAutoExpand.collectAsStateWithLifecycle()
     val gestureVolBright by container.settings.gestureVolumeBrightness.collectAsStateWithLifecycle()
@@ -239,6 +242,9 @@ internal fun rememberSettingsHub(
                 backgroundPlay = backgroundPlay,
                 autoPip = autoPip,
                 autoRotateMode = autoRotateMode,
+                autoRotateAngleDegrees = autoRotateAngleDegrees,
+                autoRotateDelayMs = autoRotateDelayMs,
+                autoRotateIgnoreSystemLock = autoRotateIgnoreSystemLock,
                 iosFullscreenMode = iosFullscreenMode,
                 portraitVideoAutoExpand = portraitVideoAutoExpand,
                 longPressSpeed = longPressSpeed,
@@ -266,6 +272,9 @@ internal fun rememberSettingsHub(
                 onBackgroundPlayChange = container.settings::setBackgroundPlay,
                 onAutoPipChange = container.settings::setAutoPip,
                 onAutoRotateModeChange = container.settings::setAutoRotateMode,
+                onAutoRotateAngleDegreesChange = container.settings::setAutoRotateAngleDegrees,
+                onAutoRotateDelayMsChange = container.settings::setAutoRotateDelayMs,
+                onAutoRotateIgnoreSystemLockChange = container.settings::setAutoRotateIgnoreSystemLock,
                 onIosFullscreenModeChange = container.settings::setIosFullscreenMode,
                 onPortraitVideoAutoExpandChange = container.settings::setPortraitVideoAutoExpand,
                 onLongPressSpeedChange = container.settings::setLongPressSpeed,

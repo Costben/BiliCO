@@ -49,7 +49,9 @@ import erl.bilico.data.util.isPortraitVideoAspect
 import erl.bilico.di.LocalAppContainer
 import erl.bilico.platform.LocalPlatformContext
 import erl.bilico.platform.LocalScreenConfig
+import erl.bilico.platform.PlatformOrientation
 import erl.bilico.platform.WideScreenMinWidthDp
+import erl.bilico.platform.currentWindowLandscapeOrientation
 import io.github.suqi8.coui.kmp.basic.ListDetailViewDefaults
 import io.github.suqi8.coui.kmp.squircle.SquircleDefaults
 import io.github.suqi8.coui.kmp.squircle.addSquircleRect
@@ -171,6 +173,8 @@ internal fun VideoFullscreenStage(
     val progress = remember { Animatable(if (fullscreen) 1f else 0f) }
     val angle = remember { Animatable(sideToDegrees(preferredSide)) }
     val reorient = remember { Animatable(0f) }
+    var pendingFlipTarget by remember { mutableStateOf<PlatformOrientation?>(null) }
+    var pendingFlipSettled by remember { mutableStateOf(false) }
     val frameHolder = rememberStageFrameHolder()
     val currentOnScreenLockedChange by rememberUpdatedState(onScreenLockedChange)
 
@@ -259,6 +263,10 @@ internal fun VideoFullscreenStage(
         reorient = reorient,
         context = context,
         frameHolder = frameHolder,
+        onFlipSettlingChange = { target, settled ->
+            pendingFlipTarget = target
+            pendingFlipSettled = settled
+        },
     )
 
     LaunchedEffect(fullscreen, windowLandscape) {
@@ -386,13 +394,24 @@ internal fun VideoFullscreenStage(
         }
     }
 
+    val effectiveReorient: () -> Float = remember(context) {
+        {
+            val flipTarget = pendingFlipTarget
+            when {
+                flipTarget != null &&
+                    (pendingFlipSettled || currentWindowLandscapeOrientation(context) == flipTarget) -> 0f
+                else -> reorient.value
+            }
+        }
+    }
+
     // 原生视频层（iOS UIKitView）不参与 Compose 绘制，需要读出同一个角度自己跟着舞台转。
     val stageRotateZ: () -> Float = remember {
         {
             when {
                 currentLandscapeForLayer || currentPortraitStage -> 0f
                 currentSurfaceViewPlayer && !frameHolder.frozen -> 0f
-                else -> progress.value * angle.value + reorient.value
+                else -> progress.value * angle.value + effectiveReorient()
             }
         }
     }
@@ -644,7 +663,7 @@ internal fun VideoFullscreenStage(
                             rotationZ = if (windowLandscape &&
                                 (!currentSurfaceViewPlayer || frameHolder.frozen)
                             ) {
-                                reorient.value
+                                effectiveReorient()
                             } else {
                                 0f
                             }
