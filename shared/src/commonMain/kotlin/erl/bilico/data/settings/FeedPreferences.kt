@@ -559,6 +559,10 @@ class FeedPreferences(
         updateHomeTopBarShortcuts(_homeTopBarShortcuts.value.moveRight(from, to))
     }
 
+    fun setHomeTopBarShortcuts(layout: HomeTopBarShortcutsLayout) {
+        updateHomeTopBarShortcuts(layout)
+    }
+
     fun resetHomeTopBarShortcuts() {
         updateHomeTopBarShortcuts(HomeTopBarShortcutsLayout())
     }

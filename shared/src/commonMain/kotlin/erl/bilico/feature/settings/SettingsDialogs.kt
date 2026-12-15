@@ -197,6 +197,7 @@ internal fun SettingsDialogsHost(
     onDismissLogout: () -> Unit,
 ) {
     val appLoginAvailable by container.session.appLoginAvailable.collectAsStateWithLifecycle()
+    val singleRowTopBar by container.settings.feed.singleRowTopBar.collectAsStateWithLifecycle()
     if (pickAccentColor) {
         AccentColorPickerDialog(
             darkMode = darkMode,
@@ -254,10 +255,8 @@ internal fun SettingsDialogsHost(
     if (showHomeTopBarShortcuts) {
         HomeTopBarShortcutsDialog(
             layout = homeTopBarShortcuts,
-            onSetLeft = container.settings.feed::setHomeTopBarLeft,
-            onAddRight = container.settings.feed::addHomeTopBarRight,
-            onRemoveRight = container.settings.feed::removeHomeTopBarRight,
-            onMoveRight = container.settings.feed::moveHomeTopBarRight,
+            initialSingleRow = singleRowTopBar,
+            onUpdateLayout = container.settings.feed::setHomeTopBarShortcuts,
             onReset = container.settings.feed::resetHomeTopBarShortcuts,
             onDismiss = onDismissHomeTopBarShortcuts,
         )

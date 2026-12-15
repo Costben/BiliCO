@@ -26,6 +26,12 @@ enum class HomeTopBarShortcut(
     }
 }
 
+/** 首页顶栏快捷入口槽位位置。 */
+sealed interface HomeTopBarSlotTarget {
+    data object Left : HomeTopBarSlotTarget
+    data class Right(val index: Int) : HomeTopBarSlotTarget
+}
+
 /**
  * 首页顶栏快捷入口布局：左侧最多 1 个图标，右侧最多 3 个图标，同一入口不重复放置。
  */
@@ -41,6 +47,11 @@ data class HomeTopBarShortcutsLayout(
             .take(MAX_RIGHT)
             .toList()
         return copy(right = cleanedRight)
+    }
+
+    fun shortcutAt(target: HomeTopBarSlotTarget): HomeTopBarShortcut? = when (target) {
+        HomeTopBarSlotTarget.Left -> left
+        is HomeTopBarSlotTarget.Right -> right.getOrNull(target.index)
     }
 
     fun withLeft(shortcut: HomeTopBarShortcut?): HomeTopBarShortcutsLayout {
@@ -66,6 +77,89 @@ data class HomeTopBarShortcutsLayout(
             add(to, removeAt(from))
         }
         return copy(right = reordered)
+    }
+
+    fun removeSlot(target: HomeTopBarSlotTarget): HomeTopBarShortcutsLayout = when (target) {
+        HomeTopBarSlotTarget.Left -> withLeft(null)
+        is HomeTopBarSlotTarget.Right -> right.getOrNull(target.index)?.let(::removeRight) ?: this
+    }
+
+    fun swapSlots(from: HomeTopBarSlotTarget, to: HomeTopBarSlotTarget): HomeTopBarShortcutsLayout {
+        if (from == to) return this
+        val valFrom = shortcutAt(from) ?: return this
+        val valTo = shortcutAt(to)
+        return when {
+            from is HomeTopBarSlotTarget.Right && to is HomeTopBarSlotTarget.Right -> {
+                if (valTo == null) {
+                    val reordered = right.filterIndexed { i, _ -> i != from.index } + valFrom
+                    copy(right = reordered).normalized()
+                } else {
+                    val reordered = right.toMutableList().apply {
+                        this[from.index] = valTo
+                        this[to.index] = valFrom
+                    }
+                    copy(right = reordered).normalized()
+                }
+            }
+            from is HomeTopBarSlotTarget.Left && to is HomeTopBarSlotTarget.Right -> {
+                if (valTo != null) {
+                    val nextRight = right.toMutableList().apply { this[to.index] = valFrom }
+                    HomeTopBarShortcutsLayout(left = valTo, right = nextRight).normalized()
+                } else if (right.size < MAX_RIGHT) {
+                    HomeTopBarShortcutsLayout(left = null, right = right + valFrom).normalized()
+                } else {
+                    this
+                }
+            }
+            from is HomeTopBarSlotTarget.Right && to is HomeTopBarSlotTarget.Left -> {
+                if (valTo != null) {
+                    val nextRight = right.toMutableList().apply { this[from.index] = valTo }
+                    HomeTopBarShortcutsLayout(left = valFrom, right = nextRight).normalized()
+                } else {
+                    val nextRight = right.filterIndexed { i, _ -> i != from.index }
+                    HomeTopBarShortcutsLayout(left = valFrom, right = nextRight).normalized()
+                }
+            }
+            else -> this
+        }
+    }
+
+    fun placeShortcutAt(
+        shortcut: HomeTopBarShortcut,
+        target: HomeTopBarSlotTarget,
+    ): HomeTopBarShortcutsLayout = when (target) {
+        HomeTopBarSlotTarget.Left -> withLeft(shortcut)
+        is HomeTopBarSlotTarget.Right -> {
+            val existingIdx = right.indexOf(shortcut)
+            when {
+                existingIdx != -1 && target.index in right.indices ->
+                    swapSlots(HomeTopBarSlotTarget.Right(existingIdx), target)
+                existingIdx != -1 ->
+                    if (existingIdx == right.lastIndex) this else moveRight(existingIdx, right.lastIndex)
+                target.index in right.indices -> {
+                    val nextLeft = if (left == shortcut) null else left
+                    val nextRight = right.toMutableList().apply { this[target.index] = shortcut }
+                    HomeTopBarShortcutsLayout(left = nextLeft, right = nextRight).normalized()
+                }
+                right.size < MAX_RIGHT -> addRight(shortcut)
+                else -> this
+            }
+        }
+    }
+
+    fun insertRightAt(shortcut: HomeTopBarShortcut, index: Int): HomeTopBarShortcutsLayout {
+        val nextLeft = if (left == shortcut) null else left
+        val oldIdx = right.indexOf(shortcut)
+        if (oldIdx != -1) {
+            val without = right.filterIndexed { i, _ -> i != oldIdx }.toMutableList()
+            val bounded = index.coerceIn(0, without.size)
+            without.add(bounded, shortcut)
+            return HomeTopBarShortcutsLayout(left = nextLeft, right = without).normalized()
+        }
+        if (right.size >= MAX_RIGHT) return this
+        val bounded = index.coerceIn(0, right.size)
+        val nextRight = right.toMutableList().apply { add(bounded, shortcut) }
+        return HomeTopBarShortcutsLayout(left = nextLeft, right = nextRight).normalized()
     }
 
     fun availableShortcuts(): List<HomeTopBarShortcut> =
