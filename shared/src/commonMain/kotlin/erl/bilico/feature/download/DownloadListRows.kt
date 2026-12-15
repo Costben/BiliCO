@@ -2,7 +2,6 @@ package erl.bilico.feature.download
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -111,11 +110,12 @@ internal fun ActiveDownloadCard(
         if (coverUrl.startsWith("file://")) coverUrl else Formatters.sizedImageUrl(coverUrl, coverWidthPx, coverHeightPx)
     }
 
+    // C11: 使用 Card 内置 onClick/onLongPress，防止点击与长按漏出直角阴影。
     Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick),
+        modifier = Modifier.fillMaxWidth(),
         insideMargin = PaddingValues(inset),
+        onClick = onClick,
+        onLongPress = onLongClick,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(

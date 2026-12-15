@@ -1,7 +1,6 @@
 package erl.bilico.feature.message
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -51,7 +50,7 @@ import io.github.suqi8.coui.kmp.basic.BindScrollToTop
 import io.github.suqi8.coui.kmp.basic.Icon
 import io.github.suqi8.coui.kmp.basic.Text
 import io.github.suqi8.coui.kmp.basic.TextButton
-import io.github.suqi8.coui.kmp.squircle.SquircleShape
+import io.github.suqi8.coui.kmp.squircle.squircleBorder
 import io.github.suqi8.coui.kmp.theme.COUITheme
 import io.github.suqi8.coui.kmp.utils.scrollEndHaptic
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -74,11 +73,13 @@ internal fun MessageRow(
     } else {
         CardDefaults.defaultColors()
     }
+    // C11: 走 Card 内置 onClick 与 squircleBorder，避免外层点击态漏出直角阴影。
     val borderModifier = if (highlighted) {
-        Modifier.border(
+        Modifier.squircleBorder(
             width = 1.dp,
             color = COUITheme.colorScheme.primary.copy(alpha = if (isDark) 0.36f else 0.24f),
-            shape = SquircleShape(CardDefaults.CornerRadius),
+            cornerRadius = CardDefaults.CornerRadius,
+            weight = CardDefaults.Weight,
         )
     } else {
         Modifier
@@ -86,10 +87,10 @@ internal fun MessageRow(
     Card(
         modifier = modifier
             .fillMaxWidth()
-            .then(borderModifier)
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
+            .then(borderModifier),
         insideMargin = PaddingValues(12.dp),
         colors = cardColors,
+        onClick = onClick,
     ) {
         Row {
             if (avatarUrl.isNullOrBlank()) {
@@ -277,11 +278,11 @@ private fun SessionRow(
     onOpenUser: (() -> Unit)?,
 ) {
     val avatarUrl = remember(session.face) { Formatters.sizedImageUrl(session.face, 132, 132) }
+    // C11: 使用 Card 内置 onClick，防止按下卡片漏出直角阴影。
     Card(
-        modifier = modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick),
+        modifier = modifier.fillMaxWidth(),
         insideMargin = PaddingValues(12.dp),
+        onClick = onClick,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box {
