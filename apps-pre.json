@@ -14,6 +14,15 @@
       "screenshotURLs": [],
       "versions": [
         {
+          "version": "0.5.2-pre",
+          "buildVersion": "155",
+          "date": "2026-12-15T10:06:29Z",
+          "localizedDescription": "- 优化播放器重力感应自动横竖屏切换，联动系统自动旋转开关与手动全屏锁定并支持灵敏度与延迟调节 (011ff69)\n- 重构首页顶栏快捷入口弹窗与拖拽交互，支持顶部实时预览、长按换位挤让动效并消除松手闪帧及角标生硬贴出 (40c1f90, bbf408f)\n- 修复圆角卡片按下漏出直角按压阴影的问题并补齐构建期防回归检查 (eb93f2f)\n\n\niOS 版（ BiliCO-0.5.2-pre-unsigned.ipa ）需自行签名后安装。",
+          "downloadURL": "https://github.com/Costben/BiliCO/releases/download/v0.5.2-pre/BiliCO-0.5.2-pre-unsigned.ipa",
+          "size": 27748945,
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "0.5.1-pre",
           "buildVersion": "154",
           "date": "2026-12-14T12:26:54Z",
@@ -131,12 +140,12 @@
           "minOSVersion": "17.0"
         }
       ],
-      "version": "0.5.1-pre",
-      "buildVersion": "154",
-      "versionDate": "2026-12-14T12:26:54Z",
-      "versionDescription": "- 新增首页顶栏快捷入口自定义设置，支持自选并调整左侧（最多 1 个）与右侧（最多 3 个）快捷图标 (db54a84)\n- 新增播放器「竖屏视频自动展开」开关，并在后台补全推荐流视频比例以即时显示竖屏标识 (80cea68, cb7c8c0)\n- 对齐历史记录页面顶栏标题字号，与其它二级页面保持一致 (a6216bf)\n\n\niOS 版（ BiliCO-0.5.1-pre-unsigned.ipa ）需自行签名后安装。",
-      "downloadURL": "https://github.com/Costben/BiliCO/releases/download/v0.5.1-pre/BiliCO-0.5.1-pre-unsigned.ipa",
-      "size": 27679464
+      "version": "0.5.2-pre",
+      "buildVersion": "155",
+      "versionDate": "2026-12-15T10:06:29Z",
+      "versionDescription": "- 优化播放器重力感应自动横竖屏切换，联动系统自动旋转开关与手动全屏锁定并支持灵敏度与延迟调节 (011ff69)\n- 重构首页顶栏快捷入口弹窗与拖拽交互，支持顶部实时预览、长按换位挤让动效并消除松手闪帧及角标生硬贴出 (40c1f90, bbf408f)\n- 修复圆角卡片按下漏出直角按压阴影的问题并补齐构建期防回归检查 (eb93f2f)\n\n\niOS 版（ BiliCO-0.5.2-pre-unsigned.ipa ）需自行签名后安装。",
+      "downloadURL": "https://github.com/Costben/BiliCO/releases/download/v0.5.2-pre/BiliCO-0.5.2-pre-unsigned.ipa",
+      "size": 27748945
     }
   ],
   "news": []
