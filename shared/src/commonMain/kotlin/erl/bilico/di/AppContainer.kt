@@ -108,7 +108,10 @@ class AppContainer(context: PlatformContext) {
 
     val subtitles = SubtitleRepository(client.api, client.wbi, client.buvid, client.http)
 
-    val sponsorBlock = SponsorBlockRepository(client.http)
+    val sponsorBlock = SponsorBlockRepository(
+        http = client.http,
+        customServerProvider = { settings.sponsorServerUrl.value },
+    )
 
     val reports = ReportRepository(client.api, client.buvid, client.cookieStore, session)
 

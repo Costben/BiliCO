@@ -9,25 +9,27 @@ internal fun sponsorSettingsEntries(
     skipMode: Int,
     skipModeOptions: List<String>,
     selectedCategoryCount: Int,
+    serverUrl: String,
     sponsorBadgeEnabled: Boolean,
     promotionBadgeEnabled: Boolean,
     onEnabledChange: (Boolean) -> Unit,
     onSkipModeChange: (Int) -> Unit,
     onOpenCategories: () -> Unit,
+    onOpenServerDialog: () -> Unit,
     onSponsorBadgeChange: (Boolean) -> Unit,
     onPromotionBadgeChange: (Boolean) -> Unit,
 ): List<SettingsEntry> = listOf(
     SettingsEntry(
         id = "sponsor_block",
         title = "空降助手",
-        summary = "跳过或标记视频内的赞助广告、三连与片头片尾",
+        summary = "跳过或标记广告、三连和片头片尾",
         keywords = "SponsorBlock sponsor ad skip 广告 恰饭 跳过",
     ) { pos ->
         SettingsSwitchRow(
             checked = enabled,
             onCheckedChange = onEnabledChange,
             title = "空降助手",
-            summary = "跳过或标记视频内的赞助广告、三连与片头片尾",
+            summary = "跳过或标记广告、三连和片头片尾",
             modifier = Modifier.testTag("settings_sponsor_block"),
             cardListPosition = pos,
         )
@@ -65,16 +67,32 @@ internal fun sponsorSettingsEntries(
         )
     },
     SettingsEntry(
+        id = "sponsor_server",
+        title = "服务器地址",
+        summary = sponsorServerSummary(serverUrl),
+        keywords = "SponsorBlock server url mirror 服务器 节点 镜像 域名 接口",
+        visible = enabled,
+    ) { pos ->
+        SettingsArrowRow(
+            title = "服务器地址",
+            summary = sponsorServerSummary(serverUrl),
+            enabled = enabled,
+            modifier = Modifier.testTag("settings_sponsor_server"),
+            cardListPosition = pos,
+            onClick = onOpenServerDialog,
+        )
+    },
+    SettingsEntry(
         id = "sponsor_badge",
         title = "详情页标记商单",
-        summary = "用空降助手识别商单广告，在详情页 BV 号旁标注「商单」或「疑似商单」",
+        summary = "在 BV 号旁标注商单广告",
         keywords = "恰饭 广告 商单 标识",
     ) { pos ->
         SettingsSwitchRow(
             checked = sponsorBadgeEnabled,
             onCheckedChange = onSponsorBadgeChange,
             title = "详情页标记商单",
-            summary = "用空降助手识别商单广告，在详情页 BV 号旁标注「商单」或「疑似商单」",
+            summary = "在 BV 号旁标注商单广告",
             modifier = Modifier.testTag("settings_sponsor_badge"),
             cardListPosition = pos,
         )
@@ -82,16 +100,23 @@ internal fun sponsorSettingsEntries(
     SettingsEntry(
         id = "promotion_badge",
         title = "详情页标记推广",
-        summary = "在视频详情页的标题前标注「推广」；关闭后推荐流会过滤掉推广卡片",
+        summary = "在标题前标注「推广」，关闭后过滤推广卡片",
         keywords = "商业推广 小火箭 广告 过滤",
     ) { pos ->
         SettingsSwitchRow(
             checked = promotionBadgeEnabled,
             onCheckedChange = onPromotionBadgeChange,
             title = "详情页标记推广",
-            summary = "在视频详情页的标题前标注「推广」；关闭后推荐流会过滤掉推广卡片",
+            summary = "在标题前标注「推广」，关闭后过滤推广卡片",
             modifier = Modifier.testTag("settings_promotion_badge"),
             cardListPosition = pos,
         )
     },
 )
+
+private fun sponsorServerSummary(serverUrl: String): String =
+    if (serverUrl.isBlank()) {
+        "默认节点"
+    } else {
+        serverUrl.removePrefix("https://").removePrefix("http://")
+    }

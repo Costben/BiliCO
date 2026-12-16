@@ -211,6 +211,7 @@ internal class LocalBackupRepository(private val context: PlatformContext) {
             SettingsKeys.KEY_SPONSOR_SKIP_MODE.name,
             SettingsKeys.KEY_SPONSOR_CATEGORIES.name,
             SettingsKeys.KEY_SPONSOR_USER_ID.name,
+            SettingsKeys.KEY_SPONSOR_SERVER_URL.name,
             SettingsKeys.KEY_AUTO_CHECK_UPDATE.name,
             SettingsKeys.KEY_ACCEPT_PRERELEASE.name,
             SettingsKeys.KEY_IN_APP_UPDATE.name,

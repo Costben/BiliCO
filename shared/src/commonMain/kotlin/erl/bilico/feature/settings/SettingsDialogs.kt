@@ -175,6 +175,7 @@ internal fun SettingsDialogsHost(
     homeTabsLayout: HomeTabsLayout,
     homeTopBarShortcuts: HomeTopBarShortcutsLayout,
     sponsorCategories: Set<String>,
+    sponsorServerUrl: String,
     account: Account?,
     sessions: List<StoredSession>,
     pickAccentColor: Boolean,
@@ -184,6 +185,7 @@ internal fun SettingsDialogsHost(
     showHomeTabsSettings: Boolean,
     showHomeTopBarShortcuts: Boolean,
     showSponsorCategories: Boolean,
+    showSponsorServerDialog: Boolean,
     switchAccounts: Boolean,
     confirmLogout: Boolean,
     onDismissAccentColor: () -> Unit,
@@ -193,6 +195,7 @@ internal fun SettingsDialogsHost(
     onDismissHomeTabs: () -> Unit,
     onDismissHomeTopBarShortcuts: () -> Unit,
     onDismissSponsorCategories: () -> Unit,
+    onDismissSponsorServerDialog: () -> Unit,
     onDismissSwitchAccounts: () -> Unit,
     onDismissLogout: () -> Unit,
 ) {
@@ -267,6 +270,15 @@ internal fun SettingsDialogsHost(
             enabledIds = sponsorCategories,
             onToggle = container.settings::setSponsorCategoryEnabled,
             onDismiss = onDismissSponsorCategories,
+        )
+    }
+
+    if (showSponsorServerDialog) {
+        SponsorServerDialog(
+            currentUrl = sponsorServerUrl,
+            repository = container.sponsorBlock,
+            onSave = container.settings::setSponsorServerUrl,
+            onDismiss = onDismissSponsorServerDialog,
         )
     }
 

@@ -128,6 +128,7 @@ internal fun rememberSettingsHub(
     val promotionBadgeEnabled by container.settings.promotionBadgeEnabled.collectAsStateWithLifecycle()
     val sponsorSkipMode by container.settings.sponsorSkipMode.collectAsStateWithLifecycle()
     val sponsorCategories by container.settings.sponsorCategories.collectAsStateWithLifecycle()
+    val sponsorServerUrl by container.settings.sponsorServerUrl.collectAsStateWithLifecycle()
     val statsOverlayEnabled by container.settings.statsOverlay.enabled.collectAsStateWithLifecycle()
     val statsOverlayX by container.settings.statsOverlay.xFraction.collectAsStateWithLifecycle()
     val statsOverlayY by container.settings.statsOverlay.yFraction.collectAsStateWithLifecycle()
@@ -150,6 +151,7 @@ internal fun rememberSettingsHub(
     var showHomeTabsSettings by remember { mutableStateOf(false) }
     var showHomeTopBarShortcuts by remember { mutableStateOf(false) }
     var showSponsorCategories by remember { mutableStateOf(false) }
+    var showSponsorServerDialog by remember { mutableStateOf(false) }
     var confirmLogout by remember { mutableStateOf(false) }
     var switchAccounts by remember { mutableStateOf(false) }
     var cacheCleared by remember { mutableIntStateOf(0) }
@@ -310,11 +312,13 @@ internal fun rememberSettingsHub(
                     skipMode = sponsorSkipMode,
                     skipModeOptions = SPONSOR_SKIP_MODES,
                     selectedCategoryCount = sponsorCategories.size,
+                    serverUrl = sponsorServerUrl,
                     sponsorBadgeEnabled = sponsorBadgeEnabled,
                     promotionBadgeEnabled = promotionBadgeEnabled,
                     onEnabledChange = container.settings::setSponsorBlockEnabled,
                     onSkipModeChange = container.settings::setSponsorSkipMode,
                     onOpenCategories = { showSponsorCategories = true },
+                    onOpenServerDialog = { showSponsorServerDialog = true },
                     onSponsorBadgeChange = container.settings::setSponsorBadgeEnabled,
                     onPromotionBadgeChange = container.settings::setPromotionBadgeEnabled,
                 ),
@@ -683,6 +687,7 @@ internal fun rememberSettingsHub(
                 homeTabsLayout = homeTabsLayout,
                 homeTopBarShortcuts = homeTopBarShortcuts,
                 sponsorCategories = sponsorCategories,
+                sponsorServerUrl = sponsorServerUrl,
                 account = account,
                 sessions = sessions,
                 pickAccentColor = pickAccentColor,
@@ -692,6 +697,7 @@ internal fun rememberSettingsHub(
                 showHomeTabsSettings = showHomeTabsSettings,
                 showHomeTopBarShortcuts = showHomeTopBarShortcuts,
                 showSponsorCategories = showSponsorCategories,
+                showSponsorServerDialog = showSponsorServerDialog,
                 switchAccounts = switchAccounts,
                 confirmLogout = confirmLogout,
                 onDismissAccentColor = { pickAccentColor = false },
@@ -701,6 +707,7 @@ internal fun rememberSettingsHub(
                 onDismissHomeTabs = { showHomeTabsSettings = false },
                 onDismissHomeTopBarShortcuts = { showHomeTopBarShortcuts = false },
                 onDismissSponsorCategories = { showSponsorCategories = false },
+                onDismissSponsorServerDialog = { showSponsorServerDialog = false },
                 onDismissSwitchAccounts = { switchAccounts = false },
                 onDismissLogout = { confirmLogout = false },
             )

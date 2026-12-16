@@ -8,6 +8,7 @@ import erl.bilico.data.biliDataStore
 import erl.bilico.data.model.PlaybackEndMode
 import erl.bilico.data.model.SponsorCategory
 import erl.bilico.data.repository.CdnOption
+import erl.bilico.data.repository.SponsorBlockRepository
 import erl.bilico.data.settings.SettingsKeys.DEFAULT_LONG_PRESS_SPEED
 import erl.bilico.data.settings.SettingsKeys.HISTORY_LIMIT
 import erl.bilico.data.settings.SettingsKeys.KEY_ACCEPT_PRERELEASE
@@ -100,6 +101,7 @@ import erl.bilico.data.settings.SettingsKeys.KEY_PROMOTION_BADGE_ENABLED
 import erl.bilico.data.settings.SettingsKeys.KEY_SPONSOR_BADGE_ENABLED
 import erl.bilico.data.settings.SettingsKeys.KEY_SPONSOR_BLOCK_ENABLED
 import erl.bilico.data.settings.SettingsKeys.KEY_SPONSOR_CATEGORIES
+import erl.bilico.data.settings.SettingsKeys.KEY_SPONSOR_SERVER_URL
 import erl.bilico.data.settings.SettingsKeys.KEY_SPONSOR_SKIP_MODE
 import erl.bilico.data.settings.SettingsKeys.KEY_SPONSOR_USER_ID
 import erl.bilico.data.settings.SettingsKeys.KEY_SWIPE_DOWN_LOCK_LONG_PRESS_SPEED
@@ -476,6 +478,9 @@ class SettingsRepository(
     private val _sponsorCategories = MutableStateFlow(SponsorCategory.DEFAULT_IDS)
     val sponsorCategories: StateFlow<Set<String>> = _sponsorCategories.asStateFlow()
 
+    private val _sponsorServerUrl = MutableStateFlow("")
+    val sponsorServerUrl: StateFlow<String> = _sponsorServerUrl.asStateFlow()
+
     @Volatile
     private var sponsorUserIdCache: String = ""
 
@@ -637,6 +642,9 @@ class SettingsRepository(
             ?.toSet()
             ?: SponsorCategory.DEFAULT_IDS
         sponsorUserIdCache = prefs[KEY_SPONSOR_USER_ID]?.takeIf { it.length >= 30 }.orEmpty()
+        _sponsorServerUrl.value = SponsorBlockRepository.normalizeServerOrigin(
+            prefs[KEY_SPONSOR_SERVER_URL].orEmpty(),
+        )
         _autoCheckUpdate.value = prefs[KEY_AUTO_CHECK_UPDATE] ?: true
         _acceptPrerelease.value = prefs[KEY_ACCEPT_PRERELEASE] ?: true
         _inAppUpdate.value = prefs[KEY_IN_APP_UPDATE] ?: true
@@ -831,6 +839,20 @@ class SettingsRepository(
         _sponsorCategories.value = next
         val encoded = next.sorted().joinToString(",")
         scope.launch { context.biliDataStore.edit { it[KEY_SPONSOR_CATEGORIES] = encoded } }
+    }
+
+    fun setSponsorServerUrl(url: String) {
+        val normalized = SponsorBlockRepository.normalizeServerOrigin(url)
+        _sponsorServerUrl.value = normalized
+        scope.launch {
+            context.biliDataStore.edit { prefs ->
+                if (normalized.isEmpty()) {
+                    prefs.remove(KEY_SPONSOR_SERVER_URL)
+                } else {
+                    prefs[KEY_SPONSOR_SERVER_URL] = normalized
+                }
+            }
+        }
     }
 
     fun setLongPressSpeed(percent: Int) {

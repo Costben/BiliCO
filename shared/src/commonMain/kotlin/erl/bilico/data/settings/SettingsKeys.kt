@@ -90,6 +90,7 @@ internal object SettingsKeys {
     val KEY_SPONSOR_SKIP_MODE = intPreferencesKey("sponsor_skip_mode")
     val KEY_SPONSOR_CATEGORIES = stringPreferencesKey("sponsor_categories")
     val KEY_SPONSOR_USER_ID = stringPreferencesKey("sponsor_block_user_id")
+    val KEY_SPONSOR_SERVER_URL = stringPreferencesKey("sponsor_server_url")
     val KEY_AUTO_CHECK_UPDATE = booleanPreferencesKey("auto_check_update")
     val KEY_ACCEPT_PRERELEASE = booleanPreferencesKey("accept_prerelease")
     val KEY_IN_APP_UPDATE = booleanPreferencesKey("in_app_update")
