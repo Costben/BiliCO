@@ -263,9 +263,9 @@ internal fun playerSettingsSections(
             id = "auto_rotate",
             title = "自动横屏",
             summary = if (platformSupportsOrientationAngleThreshold) {
-                if (autoRotateMode == 0) "仅通过全屏按钮或手势切换横竖屏" else "在 PiliPlus 判定基础上的横竖屏灵敏度档位"
+                if (autoRotateMode == 0) "仅手动切换横竖屏" else "按重力感应灵敏度自动切换"
             } else {
-                if (autoRotateMode == 0) "仅通过全屏按钮或手势切换横竖屏" else "跟随系统控制中心方向锁定"
+                if (autoRotateMode == 0) "仅手动切换横竖屏" else "跟随系统方向锁定"
             },
             keywords = "旋转 重力 方向 全屏 竖屏 灵敏度 迟钝 标准",
         ) { pos ->
@@ -280,9 +280,9 @@ internal fun playerSettingsSections(
                 if (autoRotateMode > 0) 1 else 0
             }
             val summary = if (platformSupportsOrientationAngleThreshold) {
-                if (autoRotateMode == 0) "仅通过全屏按钮或手势切换横竖屏" else "在 PiliPlus 判定基础上的横竖屏灵敏度档位"
+                if (autoRotateMode == 0) "仅手动切换横竖屏" else "按重力感应灵敏度自动切换"
             } else {
-                if (autoRotateMode == 0) "仅通过全屏按钮或手势切换横竖屏" else "跟随系统控制中心方向锁定"
+                if (autoRotateMode == 0) "仅手动切换横竖屏" else "跟随系统方向锁定"
             }
             SettingsDropdownRow(
                 items = options,
@@ -297,7 +297,7 @@ internal fun playerSettingsSections(
         SettingsEntry(
             id = "auto_rotate_delay_ms",
             title = "重力切换延迟",
-            summary = "保持目标方向超过该时长后才触发横竖屏切换（默认 500ms）",
+            summary = "保持方向超过该时长后切换",
             keywords = "延迟 防抖 误触 重力 毫秒",
             visible = autoRotateMode > 0,
         ) { pos ->
@@ -313,7 +313,7 @@ internal fun playerSettingsSections(
                     onAutoRotateDelayMsChange(committed)
                 },
                 title = "重力切换延迟",
-                summary = "保持目标方向超过该时长后才触发横竖屏切换（默认 500ms）",
+                summary = "保持方向超过该时长后切换",
                 valueText = if (previewMs == 0) "无延迟" else "${previewMs} ms",
                 valueRange = 0f..(AUTO_ROTATE_MAX_DELAY_MS / AUTO_ROTATE_DELAY_STEP_MS).toFloat(),
                 steps = (AUTO_ROTATE_MAX_DELAY_MS / AUTO_ROTATE_DELAY_STEP_MS) - 1,
@@ -324,8 +324,8 @@ internal fun playerSettingsSections(
         SettingsEntry(
             id = "auto_rotate_angle_degrees",
             title = "倾斜角度阈值",
-            summary = "手机从平放抬起超过该角度才触发重力转向（PiliPlus 默认 30°）",
-            keywords = "倾斜 角度 阈值 重力 防误触 平放 灵敏度 PiliPlus",
+            summary = "手机平放抬起超过该角度时切换",
+            keywords = "倾斜 角度 阈值 重力 防误触 平放 灵敏度",
             visible = platformSupportsOrientationAngleThreshold && autoRotateMode > 0,
         ) { pos ->
             val sliderState = rememberDraftIntSliderState(
@@ -339,7 +339,7 @@ internal fun playerSettingsSections(
                 onValueChange = { sliderState.draftValue = it },
                 onValueChangeFinished = { sliderState.commit(onAutoRotateAngleDegreesChange) },
                 title = "倾斜角度阈值",
-                summary = "手机从平放抬起超过该角度才触发重力转向（PiliPlus 默认 30°）",
+                summary = "手机平放抬起超过该角度时切换",
                 valueText = "${sliderState.roundedInt}°",
                 valueRange = AUTO_ROTATE_MIN_ANGLE_DEGREES.toFloat()..
                     AUTO_ROTATE_MAX_ANGLE_DEGREES.toFloat(),
@@ -351,15 +351,15 @@ internal fun playerSettingsSections(
         SettingsEntry(
             id = "auto_rotate_ignore_system_lock",
             title = "忽略系统方向锁定",
-            summary = "开启后即使系统关闭自动旋转，播放页仍按重力切换（仅安卓）",
-            keywords = "系统 自动旋转 锁定 强制重力 PiliPlus",
+            summary = "系统关闭自动旋转时仍按重力切换",
+            keywords = "系统 自动旋转 锁定 强制重力",
             visible = platformSupportsOrientationAngleThreshold && autoRotateMode > 0,
         ) { pos ->
             SettingsSwitchRow(
                 checked = autoRotateIgnoreSystemLock,
                 onCheckedChange = onAutoRotateIgnoreSystemLockChange,
                 title = "忽略系统方向锁定",
-                summary = "开启后即使系统关闭自动旋转，播放页仍按重力切换（仅安卓）",
+                summary = "系统关闭自动旋转时仍按重力切换",
                 modifier = Modifier.testTag("settings_auto_rotate_ignore_lock"),
                 cardListPosition = pos,
             )
@@ -368,11 +368,11 @@ internal fun playerSettingsSections(
             id = "ios_fullscreen_mode",
             title = "全屏横屏方式",
             summary = when (iosFullscreenMode) {
-                IosFullscreenMode.SMOOTH_SYSTEM -> "YouTube 样式"
-                IosFullscreenMode.DIRECT_SYSTEM -> "PiliPlus 样式"
-                IosFullscreenMode.IN_PLACE -> "应用内样式（状态栏仍在侧边）"
+                IosFullscreenMode.SMOOTH_SYSTEM -> "缩放旋转进入系统横屏"
+                IosFullscreenMode.DIRECT_SYSTEM -> "系统直接横屏"
+                IosFullscreenMode.IN_PLACE -> "应用内旋转，不转动系统界面"
             },
-            keywords = "全屏 横屏 旋转 无缝 状态栏 控制中心 YouTube PiliPlus fullscreen rotation",
+            keywords = "全屏 横屏 旋转 无缝 状态栏 控制中心 fullscreen rotation",
             visible = platformSupportsInPlaceFullscreenOption,
         ) { pos ->
             val modeEntry = remember(iosFullscreenMode) {
@@ -380,19 +380,19 @@ internal fun playerSettingsSections(
                     listOf(
                         DropdownItem(
                             text = IosFullscreenMode.SMOOTH_SYSTEM.label,
-                            summary = "YouTube 样式",
+                            summary = "缩放旋转进入系统横屏",
                             selected = iosFullscreenMode == IosFullscreenMode.SMOOTH_SYSTEM,
                             onClick = { onIosFullscreenModeChange(IosFullscreenMode.SMOOTH_SYSTEM) },
                         ),
                         DropdownItem(
                             text = IosFullscreenMode.DIRECT_SYSTEM.label,
-                            summary = "PiliPlus 样式",
+                            summary = "系统直接横屏",
                             selected = iosFullscreenMode == IosFullscreenMode.DIRECT_SYSTEM,
                             onClick = { onIosFullscreenModeChange(IosFullscreenMode.DIRECT_SYSTEM) },
                         ),
                         DropdownItem(
                             text = IosFullscreenMode.IN_PLACE.label,
-                            summary = "应用内样式（状态栏仍在侧边）",
+                            summary = "应用内旋转，不转动系统界面",
                             selected = iosFullscreenMode == IosFullscreenMode.IN_PLACE,
                             onClick = { onIosFullscreenModeChange(IosFullscreenMode.IN_PLACE) },
                         ),
@@ -410,14 +410,14 @@ internal fun playerSettingsSections(
         SettingsEntry(
             id = "portrait_video_auto_expand",
             title = "竖屏视频自动展开",
-            summary = "关闭时先保持横屏框、下拉再展开；开启后像 PiliPlus 一样直接以竖屏高度展示",
-            keywords = "竖屏 视频 自动展开 高度 PiliPlus 下拉 上滑",
+            summary = "进入竖屏视频时直接按竖屏高度展开",
+            keywords = "竖屏 视频 自动展开 高度 下拉 上滑",
         ) { pos ->
             SettingsSwitchRow(
                 checked = portraitVideoAutoExpand,
                 onCheckedChange = onPortraitVideoAutoExpandChange,
                 title = "竖屏视频自动展开",
-                summary = "关闭时先保持横屏框、下拉再展开；开启后像 PiliPlus 一样直接以竖屏高度展示",
+                summary = "进入竖屏视频时直接按竖屏高度展开",
                 modifier = Modifier.testTag("settings_portrait_video_auto_expand"),
                 cardListPosition = pos,
             )
@@ -634,12 +634,12 @@ internal fun playerSettingsSections(
         SettingsEntry(
             id = "player_top_bar",
             title = "播放器顶栏",
-            summary = "设置全屏与竖屏时顶栏显示哪些按钮",
+            summary = "自定义全屏与竖屏顶栏按钮",
             keywords = "按钮 排序 投屏 画中画 顶部栏",
         ) { pos ->
             SettingsArrowRow(
                 title = "播放器顶栏",
-                summary = "设置全屏与竖屏时顶栏显示哪些按钮",
+                summary = "自定义全屏与竖屏顶栏按钮",
                 modifier = Modifier.testTag("settings_player_top_bar"),
                 cardListPosition = pos,
                 onClick = onOpenTopBarSettings,
@@ -687,14 +687,14 @@ internal fun playerSettingsSections(
         SettingsEntry(
             id = "player_conic_light",
             title = "进度条光感",
-            summary = "播放或拖动视频进度条时显示锥形光效",
-            keywords = "光效 ColorOS 进度条",
+            summary = "进度条显示锥形光效",
+            keywords = "光效 进度条",
         ) { pos ->
             SettingsSwitchRow(
                 checked = playerConicLight,
                 onCheckedChange = onPlayerConicLightChange,
                 title = "进度条光感",
-                summary = "播放或拖动视频进度条时显示锥形光效",
+                summary = "进度条显示锥形光效",
                 modifier = Modifier.testTag("settings_player_conic_light"),
                 cardListPosition = pos,
             )
@@ -703,16 +703,16 @@ internal fun playerSettingsSections(
             id = "auto_next_popup",
             title = "推荐视频连播弹窗",
             summary = if (autoNextPopupIncludesSelections) {
-                "自动连播时在右下角弹出下一P、合集下一集或下一个推荐视频"
+                "连播前在右下角弹出下一集提示"
             } else {
-                "自动连播且非分P或合集连播时，在右下角弹出下一个推荐视频"
+                "推荐连播前在右下角弹出提示"
             },
             keywords = "自动连播 下一集 连续播放",
         ) { pos ->
             val summary = if (autoNextPopupIncludesSelections) {
-                "自动连播时在右下角弹出下一P、合集下一集或下一个推荐视频"
+                "连播前在右下角弹出下一集提示"
             } else {
-                "自动连播且非分P或合集连播时，在右下角弹出下一个推荐视频"
+                "推荐连播前在右下角弹出提示"
             }
             SettingsSwitchRow(
                 checked = autoNextRecommendPopup,
@@ -726,7 +726,7 @@ internal fun playerSettingsSections(
         SettingsEntry(
             id = "auto_next_popup_includes_selections",
             title = "分P与合集连播弹窗",
-            summary = "开启后，分P 自动播放下一P 与合集自动连播下一集也会先弹出连播弹窗",
+            summary = "分P 和合集自动连播前也弹出提示",
             keywords = "自动连播 连播弹窗 分P 分批 合集 选集 下一P 下一集",
             visible = autoNextRecommendPopup,
         ) { pos ->
@@ -734,7 +734,7 @@ internal fun playerSettingsSections(
                 checked = autoNextPopupIncludesSelections,
                 onCheckedChange = onAutoNextPopupIncludesSelectionsChange,
                 title = "分P与合集连播弹窗",
-                summary = "开启后，分P 自动播放下一P 与合集自动连播下一集也会先弹出连播弹窗",
+                summary = "分P 和合集自动连播前也弹出提示",
                 enabled = autoNextRecommendPopup,
                 modifier = Modifier.testTag("settings_auto_next_popup_includes_selections"),
                 cardListPosition = pos,
@@ -743,7 +743,7 @@ internal fun playerSettingsSections(
         SettingsEntry(
             id = "auto_next_countdown",
             title = "连播倒计时",
-            summary = "倒计时结束后自动播放下一个推荐视频",
+            summary = "倒计时结束后自动播放下一集",
             keywords = "自动连播 秒数 下一集",
             visible = autoNextRecommendPopup,
         ) { pos ->
@@ -758,7 +758,7 @@ internal fun playerSettingsSections(
                 onValueChange = { sliderState.draftValue = it },
                 onValueChangeFinished = { sliderState.commit(onAutoNextCountdownSecondsChange) },
                 title = "连播倒计时",
-                summary = "倒计时结束后自动播放下一个推荐视频",
+                summary = "倒计时结束后自动播放下一集",
                 valueText = "${sliderState.roundedInt} 秒",
                 enabled = autoNextRecommendPopup,
                 valueRange = AutoNextPreferences.MIN_COUNTDOWN_SECONDS.toFloat()..

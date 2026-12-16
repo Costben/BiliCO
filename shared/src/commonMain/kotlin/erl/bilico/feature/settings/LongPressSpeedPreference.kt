@@ -70,8 +70,8 @@ internal fun LongPressSpeedPreference(
     val valueText = speedLabel(speedOptions[selectedIndex] / 100f)
     val titleText = "长按倍速"
     val baseSummary = when {
-        adjustableSpeed -> "可调变速：上下滑动调节，步进 0.25x"
-        swipeDownLock -> "下滑锁定：长按倍速时下滑锁定当前倍速"
+        adjustableSpeed -> "上下滑动调节，步进 0.25x"
+        swipeDownLock -> "长按时下滑锁定倍速"
         else -> null
     }
     val searchCtx = LocalSettingsSearchRenderContext.current
