@@ -119,6 +119,12 @@ internal class FrozenPortrait {
         this.width = width
         this.height = height
     }
+
+    fun clear() {
+        configuration = null
+        width = 0
+        height = 0
+    }
 }
 
 internal const val LandedProgress = 0.2f

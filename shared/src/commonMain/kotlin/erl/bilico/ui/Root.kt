@@ -449,6 +449,13 @@ fun BiliCoRoot(
             // 折叠屏模式：外屏（最大宽度较窄）强制竖屏，展开后才允许非视频页面横屏。
             val nonVideoLandscapeAllowed = allowLandscape &&
                 (!foldableMode || screenConfig.maxScreenWidthDp >= WideScreenMinWidthDp)
+            if (!windowPortrait && !activePlayback && !anyPlaybackExiting) {
+                frozenPortrait.clear()
+            }
+            val freezeCoveredForPlayback = (activePlayback || anyPlaybackExiting) &&
+                !windowPortrait &&
+                frozenPortrait.ready &&
+                !nonVideoLandscapeAllowed
             LaunchedEffect(activePlayback, anyPlaybackExiting, nonVideoLandscapeAllowed, inPipMode) {
                 if (!activePlayback && !anyPlaybackExiting && !inPipMode) {
                     setScreenOrientation(
@@ -505,11 +512,7 @@ fun BiliCoRoot(
                                     nav = nav,
                                     container = container,
                                     screenConfig = screenConfig,
-                                    frozen = if (windowPortrait || !frozenPortrait.ready || nonVideoLandscapeAllowed) {
-                                        null
-                                    } else {
-                                        frozenPortrait
-                                    },
+                                    frozen = if (freezeCoveredForPlayback) frozenPortrait else null,
                                 )
                             }
                         }
