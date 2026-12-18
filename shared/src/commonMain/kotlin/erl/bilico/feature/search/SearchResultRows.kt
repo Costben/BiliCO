@@ -45,6 +45,7 @@ import erl.bilico.data.settings.CoverAspect
 import erl.bilico.data.util.Formatters
 import erl.bilico.data.util.VideoAspectCache
 import erl.bilico.platform.quantizeCoverWidthPx
+import erl.bilico.ui.ExternalLink
 import erl.bilico.ui.NavState
 import erl.bilico.ui.Route
 import erl.bilico.ui.RowScrollState
@@ -55,8 +56,10 @@ import erl.bilico.ui.components.CoverImage
 import erl.bilico.ui.components.EmptyState
 import erl.bilico.ui.components.ErrorState
 import erl.bilico.ui.components.LoadingState
+import erl.bilico.ui.components.LocalOpenBvid
 import erl.bilico.ui.components.PortraitVideoCoverBadge
 import erl.bilico.ui.expandOrigin
+import erl.bilico.ui.parseExternalLink
 import erl.bilico.ui.rememberExpandOrigin
 import io.github.suqi8.coui.kmp.basic.Card
 import io.github.suqi8.coui.kmp.basic.Icon
@@ -117,6 +120,20 @@ internal fun LazyGridScope.searchResultItems(
 
     when (tab) {
         SearchTab.All -> {
+            if (state.allActivities.isNotEmpty()) {
+                items(
+                    items = state.allActivities,
+                    key = { "all_activity_${it.id}_${it.url}" },
+                    span = { GridItemSpan(maxLineSpan) },
+                    contentType = { "search-activity" },
+                ) { activity ->
+                    val openBvid = LocalOpenBvid.current
+                    SearchActivityRow(
+                        activity = activity,
+                        onClick = { openActivityTarget(activity.url, activity.title, nav, openBvid) },
+                    )
+                }
+            }
             if (state.allUsers.isNotEmpty()) {
                 items(
                     items = state.allUsers,
@@ -298,6 +315,37 @@ internal fun LazyGridScope.searchResultItems(
         item(key = "loading-more", span = { GridItemSpan(maxLineSpan) }) {
             LoadingState()
         }
+    }
+}
+
+private fun openActivityTarget(
+    url: String,
+    title: String,
+    nav: NavState,
+    openBvid: ((String) -> Unit)?,
+) {
+    when (val parsed = parseExternalLink(url)) {
+        is ExternalLink.Video -> {
+            val bvid = parsed.bvid
+            if (!bvid.isNullOrBlank()) {
+                nav.push(Route.Video(bvid = bvid, startSec = parsed.startSec))
+            } else if (parsed.aid != null && openBvid != null) {
+                openBvid("av${parsed.aid}")
+            } else {
+                nav.push(Route.WebPage(url = url, title = title, impersonateBiliApp = true))
+            }
+        }
+        is ExternalLink.Article -> nav.push(Route.Article(cvId = parsed.cvId, title = title))
+        is ExternalLink.Opus -> nav.push(Route.Opus(dynamicId = parsed.dynamicId, title = title))
+        is ExternalLink.Pgc -> nav.push(Route.Pgc(seasonId = parsed.seasonId, epId = parsed.epId, startSec = parsed.startSec))
+        is ExternalLink.LiveRoom -> nav.push(Route.LiveRoom(roomId = parsed.roomId))
+        is ExternalLink.Space -> nav.push(Route.Space(mid = parsed.mid))
+        is ExternalLink.Search -> if (parsed.query.isNotBlank()) nav.push(Route.Search(parsed.query))
+        is ExternalLink.WebPage -> nav.push(Route.WebPage(url = parsed.url, title = title, impersonateBiliApp = true))
+        is ExternalLink.ShortLink,
+        ExternalLink.Home,
+        null,
+        -> nav.push(Route.WebPage(url = url, title = title, impersonateBiliApp = true))
     }
 }
 

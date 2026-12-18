@@ -256,6 +256,7 @@ internal fun SearchPanelBody(
     val safePadding = rememberHorizontalSafePadding()
     val layoutDirection = LocalLayoutDirection.current
     val visibleState = remember(
+        state.allActivities,
         state.allVideos,
         state.videos,
         state.allUsers,

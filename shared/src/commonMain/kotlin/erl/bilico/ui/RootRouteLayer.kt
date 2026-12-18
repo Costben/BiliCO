@@ -411,7 +411,7 @@ private fun RouteContent(route: Route, nav: NavState, container: AppContainer) {
         Route.WebLogin -> WebLoginScreen(container, nav)
         Route.WebProfileEdit -> WebProfileEditScreen(container, nav)
         is Route.EmoteManager -> EmoteManagerScreen(container, nav, route.url)
-        is Route.WebPage -> InAppWebScreen(container, nav, route.url, route.title)
+        is Route.WebPage -> InAppWebScreen(container, nav, route.url, route.title, route.impersonateBiliApp)
         Route.Update -> UpdateScreen(container, nav)
         is Route.Article -> ArticleScreen(
             container = container,

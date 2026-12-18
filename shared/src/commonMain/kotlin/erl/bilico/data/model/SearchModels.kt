@@ -128,6 +128,11 @@ data class SearchItem(
     @Serializable(with = FlexibleLongSerializer::class)
     val online: Long = 0,
     @SerialName("cate_name") val cateName: String = "",
+    // 活动 / 专题卡片结果的字段
+    val url: String = "",
+    val corner: String = "",
+    @SerialName("card_type") val cardType: Int = 0,
+    @SerialName("card_value") val cardValue: String = "",
 )
 
 @Serializable

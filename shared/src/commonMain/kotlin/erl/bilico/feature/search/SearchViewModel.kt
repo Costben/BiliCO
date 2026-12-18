@@ -112,6 +112,7 @@ class SearchViewModel(
                 submitted = trimmed,
                 suggestions = emptyList(),
                 suggestionsLoading = false,
+                allActivities = emptyList(),
                 allUsers = emptyList(),
                 allPgc = emptyList(),
                 allVideos = emptyList(),
@@ -217,6 +218,7 @@ class SearchViewModel(
         }
         val current = next.currentTab
         val resetState = next.copy(
+            allActivities = if (SearchTab.All in targets) emptyList() else next.allActivities,
             allUsers = if (SearchTab.All in targets) emptyList() else next.allUsers,
             allPgc = if (SearchTab.All in targets) emptyList() else next.allPgc,
             allVideos = if (SearchTab.All in targets) emptyList() else next.allVideos,
@@ -255,6 +257,7 @@ class SearchViewModel(
                             if (bundle.videos.isEmpty()) endedTabs.add(target) else endedTabs.remove(target)
                             updateSuccess(target) {
                                 copy(
+                                    allActivities = bundle.activities,
                                     allUsers = bundle.users,
                                     allPgc = bundle.pgc,
                                     allVideos = bundle.videos,

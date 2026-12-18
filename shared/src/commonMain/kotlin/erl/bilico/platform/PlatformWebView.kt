@@ -45,11 +45,13 @@ expect fun RichBiliWebView(
     cookieDomains: List<String> = emptyList(),
     clearCookiesOnInit: Boolean = false,
     userAgent: String = platformMobileWebUserAgent,
+    documentStartScript: String? = null,
     controller: BiliWebViewController = rememberBiliWebViewController(),
     onProgressChanged: (Int) -> Unit = {},
     onCookiesChanged: (Map<String, String>) -> Unit = {},
     onUrlChanged: (String) -> Unit = {},
     onTitleChanged: (String) -> Unit = {},
     onCloseRequest: () -> Unit = {},
+    onCustomScheme: (String) -> Boolean = { false },
     modifier: Modifier = Modifier,
 )

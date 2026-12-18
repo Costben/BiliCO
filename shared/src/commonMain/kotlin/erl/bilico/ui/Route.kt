@@ -46,7 +46,11 @@ sealed interface Route {
     data object WebLogin : Route
     data object WebProfileEdit : Route
     data class EmoteManager(val url: String) : Route
-    data class WebPage(val url: String, val title: String = "网页") : Route
+    data class WebPage(
+        val url: String,
+        val title: String = "网页",
+        val impersonateBiliApp: Boolean = false,
+    ) : Route
     data object Update : Route
     data class Article(
         val cvId: Long,

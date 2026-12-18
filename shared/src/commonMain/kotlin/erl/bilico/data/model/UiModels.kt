@@ -563,7 +563,17 @@ data class SearchPageResult<T>(
     val numResults: Int,
 )
 
+data class SearchActivity(
+    val id: Long,
+    val title: String,
+    val desc: String,
+    val cover: String,
+    val corner: String = "",
+    val url: String,
+)
+
 data class SearchAllBundle(
+    val activities: List<SearchActivity> = emptyList(),
     val users: List<SearchUser> = emptyList(),
     val pgc: List<SearchPgc> = emptyList(),
     val videos: List<SearchVideo> = emptyList(),

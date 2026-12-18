@@ -1,6 +1,7 @@
 package erl.bilico.feature.search
 
 import androidx.compose.ui.graphics.vector.ImageVector
+import erl.bilico.data.model.SearchActivity
 import erl.bilico.data.model.SearchArticle
 import erl.bilico.data.model.SearchLive
 import erl.bilico.data.model.SearchPgc
@@ -35,6 +36,7 @@ data class SearchUiState(
     val hotLoading: Boolean = false,
     val suggestions: List<SearchSuggestion> = emptyList(),
     val suggestionsLoading: Boolean = false,
+    val allActivities: List<SearchActivity> = emptyList(),
     val allUsers: List<SearchUser> = emptyList(),
     val allPgc: List<SearchPgc> = emptyList(),
     val allVideos: List<SearchVideo> = emptyList(),
@@ -58,7 +60,7 @@ data class SearchUiState(
             videoPubTime != VideoPubTimeOption.All
 
     fun currentTabItemCount(): Int = when (currentTab) {
-        SearchTab.All -> allUsers.size + (if (allPgc.isNotEmpty()) 1 else 0) + allVideos.size
+        SearchTab.All -> allActivities.size + allUsers.size + (if (allPgc.isNotEmpty()) 1 else 0) + allVideos.size
         SearchTab.Video -> videos.size
         SearchTab.Bangumi -> bangumis.size
         SearchTab.Movie -> movies.size

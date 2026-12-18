@@ -1,9 +1,16 @@
 package erl.bilico.platform
 
 import android.annotation.SuppressLint
+import android.content.pm.ApplicationInfo
+import android.graphics.Bitmap
+import android.util.Log
+import android.view.View
+import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -31,12 +38,14 @@ actual fun RichBiliWebView(
     cookieDomains: List<String>,
     clearCookiesOnInit: Boolean,
     userAgent: String,
+    documentStartScript: String?,
     controller: BiliWebViewController,
     onProgressChanged: (Int) -> Unit,
     onCookiesChanged: (Map<String, String>) -> Unit,
     onUrlChanged: (String) -> Unit,
     onTitleChanged: (String) -> Unit,
     onCloseRequest: () -> Unit,
+    onCustomScheme: (String) -> Boolean,
     modifier: Modifier,
 ) {
     val context = LocalContext.current
@@ -45,6 +54,8 @@ actual fun RichBiliWebView(
     val currentOnUrl by rememberUpdatedState(onUrlChanged)
     val currentOnTitle by rememberUpdatedState(onTitleChanged)
     val currentOnClose by rememberUpdatedState(onCloseRequest)
+    val currentOnCustomScheme by rememberUpdatedState(onCustomScheme)
+    val currentStartScript by rememberUpdatedState(documentStartScript)
     val domains = remember(cookieDomains) { cookieDomains.ifEmpty { DEFAULT_COOKIE_DOMAINS } }
 
     val webView = remember(url, clearCookiesOnInit) {
@@ -58,6 +69,13 @@ actual fun RichBiliWebView(
             syncAndroidWebCookies(initialCookies, domains)
         }
         WebView(context).apply {
+            layoutParams = ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT,
+            )
+            if ((context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+                WebView.setWebContentsDebuggingEnabled(true)
+            }
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
             settings.useWideViewPort = true
@@ -65,6 +83,7 @@ actual fun RichBiliWebView(
             settings.setSupportZoom(true)
             settings.builtInZoomControls = true
             settings.displayZoomControls = false
+            settings.mediaPlaybackRequiresUserGesture = false
             settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
             settings.userAgentString = userAgent
             CookieManager.getInstance().setAcceptCookie(true)
@@ -93,12 +112,52 @@ actual fun RichBiliWebView(
                     if (scheme == "http" || scheme == "https") return false
                     if (scheme == "bilibili" && uri.host == "browser" && uri.path?.contains("close") == true) {
                         currentOnClose()
+                    } else {
+                        currentOnCustomScheme(uri.toString())
                     }
                     emitCookies(view.url)
                     return true
                 }
 
+                override fun onReceivedError(
+                    view: WebView,
+                    request: WebResourceRequest,
+                    error: WebResourceError,
+                ) {
+                    if (request.isForMainFrame || error.errorCode != 0) {
+                        Log.w(
+                            "BiliWebView",
+                            "error url=${request.url} code=${error.errorCode} desc=${error.description}",
+                        )
+                    }
+                }
+
+                override fun onReceivedHttpError(
+                    view: WebView,
+                    request: WebResourceRequest,
+                    errorResponse: WebResourceResponse,
+                ) {
+                    if (errorResponse.statusCode >= 400) {
+                        Log.w(
+                            "BiliWebView",
+                            "httpError url=${request.url} status=${errorResponse.statusCode}",
+                        )
+                    }
+                }
+
+                override fun onPageStarted(view: WebView, pageUrl: String?, favicon: Bitmap?) {
+                    val script = currentStartScript
+                    if (!script.isNullOrBlank()) {
+                        view.evaluateJavascript(script, null)
+                    }
+                    super.onPageStarted(view, pageUrl, favicon)
+                }
+
                 override fun onPageCommitVisible(view: WebView, pageUrl: String?) {
+                    val script = currentStartScript
+                    if (!script.isNullOrBlank()) {
+                        view.evaluateJavascript(script, null)
+                    }
                     controller.canGoBack = view.canGoBack()
                     if (!pageUrl.isNullOrBlank()) {
                         controller.currentUrl = pageUrl
@@ -130,7 +189,32 @@ actual fun RichBiliWebView(
                     emitCookies(pageUrl)
                 }
             }
-            loadUrl(url)
+            // 等 WebView 拿到真实尺寸后再首次 loadUrl，避免 Compose AndroidView 初始测量期间把 100vh 锁死成 0px。
+            var initialLoadDispatched = false
+            val dispatchInitialLoad = {
+                if (!initialLoadDispatched) {
+                    initialLoadDispatched = true
+                    loadUrl(url)
+                }
+            }
+            addOnLayoutChangeListener(object : View.OnLayoutChangeListener {
+                override fun onLayoutChange(
+                    v: View,
+                    left: Int,
+                    top: Int,
+                    right: Int,
+                    bottom: Int,
+                    oldLeft: Int,
+                    oldTop: Int,
+                    oldRight: Int,
+                    oldBottom: Int,
+                ) {
+                    if (right - left > 0 && bottom - top > 0) {
+                        v.removeOnLayoutChangeListener(this)
+                        dispatchInitialLoad()
+                    }
+                }
+            })
         }
     }
 

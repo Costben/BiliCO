@@ -16,6 +16,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -28,9 +29,12 @@ import erl.bilico.platform.RichBiliWebView
 import erl.bilico.platform.openExternalUrl
 import erl.bilico.platform.platformMobileWebUserAgent
 import erl.bilico.platform.rememberBiliWebViewController
+import erl.bilico.ui.ExternalLink
 import erl.bilico.ui.NavState
 import erl.bilico.ui.PinnedBarDensity
+import erl.bilico.ui.Route
 import erl.bilico.ui.pageContainerColor
+import erl.bilico.ui.parseExternalLink
 import erl.bilico.ui.pinnedHeight
 import io.github.suqi8.coui.kmp.basic.HighlightedIconButton
 import io.github.suqi8.coui.kmp.basic.Icon
@@ -41,6 +45,7 @@ import io.github.suqi8.coui.kmp.icon.COUIIcons
 import io.github.suqi8.coui.kmp.icon.line.OpenInBrowser
 import io.github.suqi8.coui.kmp.icon.line.WebRefresh
 import io.github.suqi8.coui.kmp.theme.COUITheme
+import kotlinx.coroutines.launch
 
 private val IN_APP_COOKIE_DOMAINS = listOf(
     "https://www.bilibili.com",
@@ -56,6 +61,85 @@ private val IN_APP_COOKIE_DOMAINS = listOf(
     "https://message.bilibili.com",
 )
 
+private fun isBiliActivityWebUrl(url: String): Boolean {
+    val lower = url.lowercase()
+    return lower.contains("bilibili.com/blackboard/") ||
+        lower.contains("bilibili.com/activity/") ||
+        lower.contains("timemachine")
+}
+
+// 伪装端内容器时仅补齐最基础的桥接应答：让 Bjax 快速回落到带 Cookie 的网页请求，
+// 避免端内脚本无限等待原生容器注入而卡在 99%，同时把关闭与 scheme 跳转交回应用内处理。
+private val BILI_APP_BRIDGE_SHIM_JS = """
+(function() {
+    if (window.biliInject || window.biliInjectV2) return;
+    function parsePayload(raw) {
+        var msg = typeof raw === 'string' ? JSON.parse(raw) : raw;
+        var data = msg && msg.data;
+        if (typeof data === 'string') {
+            try { data = JSON.parse(data); } catch (e) {}
+        }
+        return { method: (msg && msg.method) || '', data: data || {} };
+    }
+    function reply(bridgeObj, callbackId, result) {
+        setTimeout(function() {
+            if (bridgeObj && typeof bridgeObj.biliCallbackReceived === 'function') {
+                bridgeObj.biliCallbackReceived(callbackId, result);
+            }
+        }, 0);
+    }
+    window.biliInject = {
+        postMessage: function(raw) {
+            try {
+                var p = parsePayload(raw);
+                var cbId = p.data.callbackId;
+                if (cbId === undefined || cbId === null) return;
+                reply(window.biliInject, cbId, p.method === 'global.getAllSupport' ? [] : null);
+            } catch (e) {}
+        }
+    };
+    window.biliInjectV2 = {
+        postMessage: function(raw) {
+            try {
+                var p = parsePayload(raw);
+                var cbId = p.data.callbackId;
+                if (cbId === undefined || cbId === null) return;
+                var res = { code: 103, data: null, message: 'not support' };
+                if (p.method === 'global.getAllSupport') {
+                    res = {
+                        code: 0,
+                        data: {
+                            methods: [
+                                'global.closeBrowser',
+                                'ability.openScheme',
+                                'ui.setScrollBounces',
+                                'ui.setNavigationHide',
+                                'system.observeScreenshot'
+                            ]
+                        },
+                        message: ''
+                    };
+                } else if (p.method === 'global.closeBrowser') {
+                    res = { code: 0, data: {}, message: '' };
+                    setTimeout(function() { location.href = 'bilibili://browser/close'; }, 0);
+                } else if (p.method === 'ability.openScheme' && p.data && p.data.url) {
+                    res = { code: 0, data: {}, message: '' };
+                    var targetUrl = String(p.data.url);
+                    setTimeout(function() { location.href = targetUrl; }, 0);
+                } else if (
+                    p.method === 'ui.setScrollBounces' ||
+                    p.method === 'ui.setNavigationHide' ||
+                    p.method === 'system.observeScreenshot'
+                ) {
+                    res = { code: 0, data: {}, message: '' };
+                }
+                reply(window.biliInjectV2, cbId, res);
+            } catch (e) {}
+        }
+    };
+})();
+""".trimIndent()
+
 /** 通用应用内 H5 WebView 页面：自动同步 B 站登录 Cookie，支持互动抽奖、活动网页链接等直接访问。 */
 @Composable
 fun InAppWebScreen(
@@ -63,12 +147,27 @@ fun InAppWebScreen(
     nav: NavState,
     url: String,
     defaultTitle: String = "网页",
+    impersonateBiliApp: Boolean = false,
 ) {
     val context = LocalPlatformContext.current
+    val scope = rememberCoroutineScope()
     val controller = rememberBiliWebViewController()
     var progress by remember { mutableIntStateOf(0) }
     var pageTitle by remember(url, defaultTitle) { mutableStateOf(defaultTitle.ifBlank { "网页" }) }
     var currentUrl by remember(url) { mutableStateOf(url) }
+    val useBiliAppEnv = remember(url, impersonateBiliApp) {
+        impersonateBiliApp || isBiliActivityWebUrl(url)
+    }
+    val resolvedUserAgent = remember(useBiliAppEnv) {
+        if (useBiliAppEnv) {
+            "$platformMobileWebUserAgent BiliApp/8240010"
+        } else {
+            platformMobileWebUserAgent
+        }
+    }
+    val documentStartScript = remember(useBiliAppEnv) {
+        if (useBiliAppEnv) BILI_APP_BRIDGE_SHIM_JS else null
+    }
 
     PlatformBackHandler {
         if (!controller.goBack()) nav.pop()
@@ -111,7 +210,8 @@ fun InAppWebScreen(
                 url = url,
                 initialCookies = initialCookies,
                 cookieDomains = IN_APP_COOKIE_DOMAINS,
-                userAgent = platformMobileWebUserAgent,
+                userAgent = resolvedUserAgent,
+                documentStartScript = documentStartScript,
                 controller = controller,
                 onProgressChanged = { progress = it },
                 onTitleChanged = { title ->
@@ -123,6 +223,52 @@ fun InAppWebScreen(
                     if (nextUrl.isNotBlank()) currentUrl = nextUrl
                 },
                 onCloseRequest = { nav.pop() },
+                onCustomScheme = { customUrl ->
+                    when (val parsed = parseExternalLink(customUrl)) {
+                        is ExternalLink.Video -> {
+                            val bvid = parsed.bvid
+                            if (!bvid.isNullOrBlank()) {
+                                nav.push(Route.Video(bvid = bvid, startSec = parsed.startSec))
+                            } else if (parsed.aid != null) {
+                                scope.launch {
+                                    container.messages.resolveBvid(parsed.aid).getOrNull()?.let {
+                                        nav.push(Route.Video(bvid = it, startSec = parsed.startSec))
+                                    }
+                                }
+                            }
+                            true
+                        }
+                        is ExternalLink.Article -> {
+                            nav.push(Route.Article(cvId = parsed.cvId))
+                            true
+                        }
+                        is ExternalLink.Opus -> {
+                            nav.push(Route.Opus(dynamicId = parsed.dynamicId))
+                            true
+                        }
+                        is ExternalLink.Pgc -> {
+                            nav.push(Route.Pgc(seasonId = parsed.seasonId, epId = parsed.epId, startSec = parsed.startSec))
+                            true
+                        }
+                        is ExternalLink.LiveRoom -> {
+                            nav.push(Route.LiveRoom(roomId = parsed.roomId))
+                            true
+                        }
+                        is ExternalLink.Space -> {
+                            nav.push(Route.Space(mid = parsed.mid))
+                            true
+                        }
+                        is ExternalLink.Search -> {
+                            if (parsed.query.isNotBlank()) nav.push(Route.Search(parsed.query))
+                            true
+                        }
+                        is ExternalLink.WebPage -> {
+                            nav.push(Route.WebPage(url = parsed.url, impersonateBiliApp = isBiliActivityWebUrl(parsed.url)))
+                            true
+                        }
+                        else -> false
+                    }
+                },
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth(),

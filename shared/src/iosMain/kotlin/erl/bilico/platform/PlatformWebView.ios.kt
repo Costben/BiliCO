@@ -36,6 +36,7 @@ import platform.WebKit.WKNavigationDelegateProtocol
 import platform.WebKit.WKUIDelegateProtocol
 import platform.WebKit.WKUserScript
 import platform.WebKit.WKUserScriptInjectionTime
+import platform.WebKit.WKAudiovisualMediaTypeNone
 import platform.WebKit.WKWebView
 import platform.WebKit.WKWebViewConfiguration
 import platform.WebKit.WKWebsiteDataStore
@@ -159,12 +160,14 @@ actual fun RichBiliWebView(
     cookieDomains: List<String>,
     clearCookiesOnInit: Boolean,
     userAgent: String,
+    documentStartScript: String?,
     controller: BiliWebViewController,
     onProgressChanged: (Int) -> Unit,
     onCookiesChanged: (Map<String, String>) -> Unit,
     onUrlChanged: (String) -> Unit,
     onTitleChanged: (String) -> Unit,
     onCloseRequest: () -> Unit,
+    onCustomScheme: (String) -> Boolean,
     modifier: Modifier,
 ) {
     var reloadNonce by remember(url, clearCookiesOnInit) { mutableIntStateOf(0) }
@@ -175,12 +178,14 @@ actual fun RichBiliWebView(
             initialCookies = initialCookies,
             clearCookiesOnInit = clearCookiesOnInit,
             userAgent = userAgent,
+            documentStartScript = documentStartScript,
             controller = controller,
             onProgressChanged = onProgressChanged,
             onCookiesChanged = onCookiesChanged,
             onUrlChanged = onUrlChanged,
             onTitleChanged = onTitleChanged,
             onCloseRequest = onCloseRequest,
+            onCustomScheme = onCustomScheme,
             onRequestRecreate = { reloadNonce++ },
             modifier = modifier,
         )
@@ -194,12 +199,14 @@ private fun IosRichBiliWebViewInstance(
     initialCookies: Map<String, String>,
     clearCookiesOnInit: Boolean,
     userAgent: String,
+    documentStartScript: String?,
     controller: BiliWebViewController,
     onProgressChanged: (Int) -> Unit,
     onCookiesChanged: (Map<String, String>) -> Unit,
     onUrlChanged: (String) -> Unit,
     onTitleChanged: (String) -> Unit,
     onCloseRequest: () -> Unit,
+    onCustomScheme: (String) -> Boolean,
     onRequestRecreate: () -> Unit,
     modifier: Modifier,
 ) {
@@ -208,6 +215,7 @@ private fun IosRichBiliWebViewInstance(
     val currentOnUrl by rememberUpdatedState(onUrlChanged)
     val currentOnTitle by rememberUpdatedState(onTitleChanged)
     val currentOnClose by rememberUpdatedState(onCloseRequest)
+    val currentOnCustomScheme by rememberUpdatedState(onCustomScheme)
     val currentOnRecreate by rememberUpdatedState(onRequestRecreate)
 
     val holder = remember { IosWebViewHolder() }
@@ -289,6 +297,8 @@ private fun IosRichBiliWebViewInstance(
                     targetUrl.path?.contains("close") == true
                 ) {
                     currentOnClose()
+                } else {
+                    targetUrl?.absoluteString?.takeIf { it.isNotBlank() }?.let(currentOnCustomScheme)
                 }
                 collectCookiesFrom(webView.configuration.websiteDataStore.httpCookieStore)
                 decisionHandler(WKNavigationActionPolicy.WKNavigationActionPolicyCancel)
@@ -423,6 +433,16 @@ private fun IosRichBiliWebViewInstance(
                     WKWebsiteDataStore.defaultDataStore()
                 }
                 allowsInlineMediaPlayback = true
+                mediaTypesRequiringUserActionForPlayback = WKAudiovisualMediaTypeNone
+                if (!documentStartScript.isNullOrBlank()) {
+                    userContentController.addUserScript(
+                        WKUserScript(
+                            source = documentStartScript,
+                            injectionTime = WKUserScriptInjectionTime.WKUserScriptInjectionTimeAtDocumentStart,
+                            forMainFrameOnly = false,
+                        ),
+                    )
+                }
                 if (!clearCookiesOnInit && initialCookies.isNotEmpty()) {
                     buildJsCookieSyncScript(initialCookies)?.let { js ->
                         userContentController.addUserScript(

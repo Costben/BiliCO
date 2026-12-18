@@ -1,5 +1,6 @@
 package erl.bilico.data.repository
 
+import erl.bilico.data.model.SearchActivity
 import erl.bilico.data.model.SearchAllBundle
 import erl.bilico.data.model.SearchArticle
 import erl.bilico.data.model.SearchItem
@@ -92,6 +93,7 @@ class SearchRepository(
             if (response.code != 0) error(response.message.ifBlank { "搜索失败(${response.code})" })
             val data = response.data
             if (data?.vVoucher != null) error("触发风控验证，请稍后再试")
+            val activities = mutableListOf<SearchActivity>()
             val users = mutableListOf<SearchUser>()
             val pgc = mutableListOf<SearchPgc>()
             val videos = mutableListOf<SearchVideo>()
@@ -100,12 +102,14 @@ class SearchRepository(
                     runCatching { BiliClient.json.decodeFromJsonElement<SearchItem>(obj) }.getOrNull()
                 }
                 when (section.resultType) {
+                    "activity" -> activities += items.mapNotNull { it.toActivity() }
                     "bili_user" -> users += items.filter { it.mid > 0L }.map { it.toUser() }
                     "media_bangumi", "media_ft" -> pgc += items.mapNotNull { it.toPgc() }
                     "video" -> videos += items.mapNotNull { it.toVideo() }
                 }
             }
             SearchAllBundle(
+                activities = activities.distinctBy { it.url },
                 users = users.distinctBy { it.mid },
                 pgc = pgc.distinctBy { it.seasonId },
                 videos = videos.distinctBy { it.bvid },
@@ -332,6 +336,32 @@ class SearchRepository(
             cateName = cleanTitle(cateName),
             onlineText = if (online > 0L) "${Formatters.formatStat(online)}围观" else "",
         )
+    }
+
+    private fun SearchItem.toActivity(): SearchActivity? {
+        val targetUrl = normalizeActivityUrl(url)
+        val cleanTitle = cleanTitle(title)
+        if (cleanTitle.isBlank() || targetUrl.isBlank()) return null
+        return SearchActivity(
+            id = id.takeIf { it > 0L } ?: cardValue.toLongOrNull() ?: targetUrl.hashCode().toLong(),
+            title = cleanTitle,
+            desc = cleanTitle(desc),
+            cover = Formatters.normalizeImageUrl(cover.ifBlank { pic }),
+            corner = cleanTitle(corner),
+            url = targetUrl,
+        )
+    }
+
+    private fun normalizeActivityUrl(raw: String): String {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty()) return ""
+        return when {
+            trimmed.startsWith("//") -> "https:$trimmed"
+            trimmed.startsWith("http://", ignoreCase = true) ||
+                trimmed.startsWith("https://", ignoreCase = true) ||
+                trimmed.startsWith("bilibili://", ignoreCase = true) -> trimmed
+            else -> ""
+        }
     }
 
     private fun cleanTitle(raw: String): String =

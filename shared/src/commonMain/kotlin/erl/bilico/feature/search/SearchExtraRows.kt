@@ -27,11 +27,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import erl.bilico.platform.LocalScreenConfig
+import erl.bilico.platform.quantizeCoverWidthPx
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import erl.bilico.data.model.SearchActivity
 import erl.bilico.data.model.SearchLive
 import erl.bilico.data.model.SearchPgc
 import erl.bilico.data.model.SearchUser
@@ -49,12 +51,92 @@ import io.github.suqi8.coui.kmp.basic.Card
 import io.github.suqi8.coui.kmp.basic.Text
 import io.github.suqi8.coui.kmp.theme.COUITheme
 
+private val ActivityCoverWidth = 144.dp
+private val ActivityCoverHeight = ActivityCoverWidth * 9f / 16f
 private val PgcCoverWidth = 90.dp
 private val PgcCoverHeight = 120.dp
 private val LiveCoverWidth = 144.dp
 private val LiveCoverHeight = LiveCoverWidth * 9f / 16f
 private val ExtraRowThumbShape = RoundedCornerShape(8.dp)
 private val ExtraRowBadgeShape = RoundedCornerShape(4.dp)
+
+@Composable
+internal fun SearchActivityRow(
+    activity: SearchActivity,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier.fillMaxWidth(),
+) {
+    val density = LocalDensity.current
+    val coverWidthPx = remember(density) { quantizeCoverWidthPx(with(density) { ActivityCoverWidth.roundToPx() }) }
+    val coverHeightPx = remember(coverWidthPx) { coverWidthPx * 9 / 16 }
+    val coverUrl = remember(activity.cover, coverWidthPx, coverHeightPx) {
+        Formatters.sizedImageUrl(activity.cover, coverWidthPx, coverHeightPx)
+    }
+    val tagLabel = activity.corner.ifBlank { "官方活动" }
+
+    Card(
+        modifier = modifier,
+        insideMargin = PaddingValues(10.dp),
+        onClick = onClick,
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (activity.cover.isNotBlank()) {
+                Box(
+                    modifier = Modifier
+                        .width(ActivityCoverWidth)
+                        .height(ActivityCoverHeight)
+                        .clip(ExtraRowThumbShape)
+                        .background(COUITheme.colorScheme.surfaceContainerHigh),
+                ) {
+                    CoverImage(url = coverUrl, modifier = Modifier.fillMaxSize())
+                }
+            }
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .then(if (activity.cover.isNotBlank()) Modifier.heightIn(min = ActivityCoverHeight).padding(start = 10.dp) else Modifier),
+                verticalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = tagLabel,
+                        modifier = Modifier
+                            .clip(ExtraRowBadgeShape)
+                            .background(COUITheme.colorScheme.primary.copy(alpha = 0.12f))
+                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                        fontSize = 10.sp,
+                        lineHeight = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = COUITheme.colorScheme.primary,
+                        maxLines = 1,
+                    )
+                    Text(
+                        text = activity.title,
+                        fontSize = 15.sp,
+                        lineHeight = 20.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = COUITheme.colorScheme.onSurface,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Text(
+                    text = activity.desc.ifBlank { "点击查看详情" },
+                    modifier = Modifier.padding(top = 6.dp),
+                    fontSize = 12.sp,
+                    lineHeight = 16.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = COUITheme.colorScheme.primary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
 
 @Composable
 internal fun SearchAllPgcStrip(
