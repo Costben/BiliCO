@@ -14,6 +14,15 @@
       "screenshotURLs": [],
       "versions": [
         {
+          "version": "0.5.3-pre",
+          "buildVersion": "156",
+          "date": "2026-12-18T05:28:20Z",
+          "localizedDescription": "- 修复空降助手失效并支持自定义服务器与连通测试 (90e6334)\n- 精简播放器设置说明文字并移除来源名称 (40f2864)\n- 支持在搜索页预览与查看年度报告及官方活动页 (1c42c04)\n- 支持展示并打开动态中的通用分享、活动、番剧与预约卡片 (4881c49)",
+          "downloadURL": "https://github.com/Costben/BiliCO/releases/download/v0.5.3-pre/BiliCO-0.5.3-pre-unsigned.ipa",
+          "size": 27897610,
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "0.5.2-pre",
           "buildVersion": "155",
           "date": "2026-12-15T10:06:29Z",
@@ -140,12 +149,12 @@
           "minOSVersion": "17.0"
         }
       ],
-      "version": "0.5.2-pre",
-      "buildVersion": "155",
-      "versionDate": "2026-12-15T10:06:29Z",
-      "versionDescription": "- 优化播放器重力感应自动横竖屏切换，联动系统自动旋转开关与手动全屏锁定并支持灵敏度与延迟调节 (011ff69)\n- 重构首页顶栏快捷入口弹窗与拖拽交互，支持顶部实时预览、长按换位挤让动效并消除松手闪帧及角标生硬贴出 (40c1f90, bbf408f)\n- 修复圆角卡片按下漏出直角按压阴影的问题并补齐构建期防回归检查 (eb93f2f)\n\n\niOS 版（ BiliCO-0.5.2-pre-unsigned.ipa ）需自行签名后安装。",
-      "downloadURL": "https://github.com/Costben/BiliCO/releases/download/v0.5.2-pre/BiliCO-0.5.2-pre-unsigned.ipa",
-      "size": 27748945
+      "version": "0.5.3-pre",
+      "buildVersion": "156",
+      "versionDate": "2026-12-18T05:28:20Z",
+      "versionDescription": "- 修复空降助手失效并支持自定义服务器与连通测试 (90e6334)\n- 精简播放器设置说明文字并移除来源名称 (40f2864)\n- 支持在搜索页预览与查看年度报告及官方活动页 (1c42c04)\n- 支持展示并打开动态中的通用分享、活动、番剧与预约卡片 (4881c49)",
+      "downloadURL": "https://github.com/Costben/BiliCO/releases/download/v0.5.3-pre/BiliCO-0.5.3-pre-unsigned.ipa",
+      "size": 27897610
     }
   ],
   "news": []
