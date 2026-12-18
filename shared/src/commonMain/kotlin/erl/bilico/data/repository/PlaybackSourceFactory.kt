@@ -5,6 +5,7 @@ import erl.bilico.data.model.PlayUrlData
 import erl.bilico.data.model.PlaybackSource
 import erl.bilico.data.model.QualityOption
 import erl.bilico.platform.platformSupportsAv1Dash
+import erl.bilico.platform.platformSupportsDolbyVision
 
 /**
  * playurl 的 dash / durl 转成播放器直接能用的两种流。
@@ -64,7 +65,7 @@ internal fun PlayUrlData.toPlaybackSource(
                 track.id == video.id &&
                     track !== video &&
                     track.baseUrl.isNotBlank() &&
-                    (platformSupportsAv1Dash || !track.codecs.startsWith("av01", ignoreCase = true))
+                    isTrackPlayable(track)
             }
             .sortedBy(::videoCodecPriority)
             .flatMap { sibling ->
@@ -123,16 +124,24 @@ private fun videoCodecPriority(track: DashTrack): Int {
     }
 }
 
+private fun isDolbyVisionProfile5(codecs: String): Boolean {
+    val c = codecs.lowercase()
+    return c.startsWith("dvh1.05") ||
+        c.startsWith("dvhe.05") ||
+        c.startsWith("dva1.05") ||
+        c.startsWith("dvav.05")
+}
+
+private fun isTrackPlayable(track: DashTrack): Boolean =
+    (platformSupportsAv1Dash || !track.codecs.startsWith("av01", ignoreCase = true)) &&
+        (platformSupportsDolbyVision || !isDolbyVisionProfile5(track.codecs))
+
 private fun pickDashVideo(videos: List<DashTrack>, targetQn: Int): DashTrack? {
     val playable = videos.filter { it.baseUrl.isNotBlank() }
     if (playable.isEmpty()) return null
-    // Apple AVPlayer 解码 av01 DASH 流会出现 0x0 黑屏：仅在不支持 AV1 的平台优先排除 av01，
-    // Android ExoPlayer 保持全编码轨道池（优先 AVC，不因 AV1 而降级高画质）。
-    val preferredPool = if (platformSupportsAv1Dash) {
-        playable
-    } else {
-        playable.filterNot { it.codecs.startsWith("av01", ignoreCase = true) }.ifEmpty { playable }
-    }
+    // Apple AVPlayer 解码 av01 DASH 流会出现 0x0 黑屏；Profile 5 杜比视界无 HEVC 后备，
+    // 在无硬件杜比视界解码能力的设备上排除后自动回退到可播档位，Profile 8 仍可走 HDR10 回退。
+    val preferredPool = playable.filter(::isTrackPlayable).ifEmpty { playable }
     val within = preferredPool.filter { it.id <= targetQn }
     val comparator = if (within.isNotEmpty()) {
         compareByDescending<DashTrack> { it.id }

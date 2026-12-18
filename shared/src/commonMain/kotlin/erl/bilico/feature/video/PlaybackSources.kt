@@ -1,6 +1,7 @@
 package erl.bilico.feature.video
 
 import erl.bilico.data.model.PlaybackSource
+import erl.bilico.data.model.isHdr
 import erl.bilico.platform.currentTimeMillis
 import erl.bilico.player.BiliPlayer
 
@@ -32,6 +33,7 @@ internal fun BiliPlayer.loadAttempt(
     speed: Float,
     seekMs: Long,
     playWhenReady: Boolean = true,
+    isHdr: Boolean = false,
 ) {
     setPlaybackSpeed(speed)
     setMedia(
@@ -41,6 +43,7 @@ internal fun BiliPlayer.loadAttempt(
         startPositionMs = seekMs,
         playWhenReady = playWhenReady,
         isLive = false,
+        isHdr = isHdr,
     )
 }
 
@@ -78,6 +81,7 @@ internal class PlaybackAttempts(
 ) {
     private var attempts: List<PlaybackAttempt> = emptyList()
     private var headers: Map<String, String> = emptyMap()
+    private var currentIsHdr: Boolean = false
     private var index = 0
     var currentMediaId: String = ""
         private set
@@ -93,11 +97,12 @@ internal class PlaybackAttempts(
     ) {
         this.headers = headers
         this.currentMediaId = mediaId
+        this.currentIsHdr = source.isHdr
         attempts = source.streamAttempts()
         index = 0
         val first = attempts.firstOrNull() ?: return
         val from = if (seekMs > 0L) seekMs else PlaybackPositions.last(mediaId)
-        player.loadAttempt(headers, first, speed(), from, playWhenReady)
+        player.loadAttempt(headers, first, speed(), from, playWhenReady, isHdr = currentIsHdr)
     }
 
     fun rememberPosition(positionMs: Long) {
@@ -107,6 +112,7 @@ internal class PlaybackAttempts(
     fun adopt(source: PlaybackSource, headers: Map<String, String>, mediaId: String) {
         this.headers = headers
         this.currentMediaId = mediaId
+        this.currentIsHdr = source.isHdr
         attempts = source.streamAttempts()
         index = 0
     }
@@ -115,7 +121,7 @@ internal class PlaybackAttempts(
         val next = index + 1
         if (next >= attempts.size) return false
         index = next
-        player.loadAttempt(headers, attempts[next], speed(), player.currentPosition, player.playWhenReady)
+        player.loadAttempt(headers, attempts[next], speed(), player.currentPosition, player.playWhenReady, isHdr = currentIsHdr)
         return true
     }
 }

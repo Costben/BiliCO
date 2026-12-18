@@ -170,6 +170,7 @@ actual class BiliPlayer actual constructor(context: PlatformContext) {
         startPositionMs: Long,
         playWhenReady: Boolean,
         isLive: Boolean,
+        isHdr: Boolean,
     ) {
         desiredPlayWhenReady = playWhenReady
         pendingSeekMs = if (startPositionMs > 0L && !isLive) startPositionMs else 0L

@@ -1,6 +1,7 @@
 package erl.bilico.platform
 
 import android.icu.text.Transliterator
+import android.media.MediaCodecList
 import android.os.Build
 import android.view.RoundedCorner
 import android.webkit.CookieManager
@@ -18,6 +19,14 @@ import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 
 actual val platformSupportsAv1Dash: Boolean = true
+
+actual val platformSupportsDolbyVision: Boolean by lazy {
+    runCatching {
+        MediaCodecList(MediaCodecList.ALL_CODECS).codecInfos.any { info ->
+            !info.isEncoder && info.supportedTypes.any { it.equals("video/dolby-vision", ignoreCase = true) }
+        }
+    }.getOrDefault(false)
+}
 
 actual val platformNeedsSurfaceViewGuard: Boolean = true
 

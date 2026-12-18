@@ -337,6 +337,7 @@ internal fun VideoPlayer(
                     BiliPlayerSurface(
                         player = player,
                         resizeMode = VideoResizeMode.FIT,
+                        hdrVideo = hdrVideo,
                         modifier = Modifier
                             .fitVideoSurfaceAspect(stageVideoAspect)
                             .graphicsLayer {

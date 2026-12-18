@@ -68,6 +68,7 @@ expect class BiliPlayer(context: PlatformContext) {
         startPositionMs: Long = 0L,
         playWhenReady: Boolean = true,
         isLive: Boolean = false,
+        isHdr: Boolean = false,
     )
 
     fun prepareForMediaSwitch()
@@ -93,5 +94,6 @@ internal expect fun prewarmMediaSubsystem(context: PlatformContext)
 expect fun BiliPlayerSurface(
     player: BiliPlayer,
     resizeMode: VideoResizeMode = VideoResizeMode.FIT,
+    hdrVideo: Boolean = false,
     modifier: Modifier = Modifier,
 )

@@ -13,6 +13,8 @@ import platform.UIKit.UIUserInterfaceIdiomPad
 
 actual val platformSupportsAv1Dash: Boolean = false
 
+actual val platformSupportsDolbyVision: Boolean = true
+
 actual val platformNeedsSurfaceViewGuard: Boolean = false
 
 actual val platformUsesOffscreenExpandCompositing: Boolean = false

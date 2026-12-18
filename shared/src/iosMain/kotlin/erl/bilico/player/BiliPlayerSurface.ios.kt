@@ -269,6 +269,7 @@ internal class PlayerContainerView(
 actual fun BiliPlayerSurface(
     player: BiliPlayer,
     resizeMode: VideoResizeMode,
+    hdrVideo: Boolean,
     modifier: Modifier,
 ) {
     val isTop = LocalRouteIsTop.current
