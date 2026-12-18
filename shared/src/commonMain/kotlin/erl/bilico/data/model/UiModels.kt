@@ -307,6 +307,15 @@ data class DynamicArticleCard(
     val dynamicId: String = "",
 )
 
+/** 分享活动、H5 页面、课程、音乐或番剧等通用动态卡片。 */
+data class DynamicCommonCard(
+    val title: String,
+    val subtitle: String = "",
+    val cover: String = "",
+    val badge: String = "",
+    val jumpUrl: String = "",
+)
+
 /** 动态卡片内嵌的投票摘要；详细选项与实时票数按 `voteId` 从 `vote_info` 拉取。 */
 data class DynamicVoteSummary(
     val voteId: Long,
@@ -350,6 +359,7 @@ data class DynamicItemUi(
     /** 专栏或图文长文：点开进阅读页。 */
     val article: DynamicArticleCard? = null,
     val vote: DynamicVoteSummary? = null,
+    val commonCard: DynamicCommonCard? = null,
     val forward: DynamicItemUi? = null,
     val forwardCount: Int = 0,
     val commentCount: Int = 0,

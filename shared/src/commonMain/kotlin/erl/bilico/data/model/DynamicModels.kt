@@ -192,6 +192,53 @@ data class DynamicContent(
 data class DynamicAdditional(
     val type: String = "",
     val vote: DynamicAdditionalVote? = null,
+    val common: DynamicAdditionalCommon? = null,
+    val ugc: DynamicAdditionalUgc? = null,
+    val reserve: DynamicAdditionalReserve? = null,
+)
+
+@Serializable
+data class DynamicAdditionalCommon(
+    val title: String = "",
+    val desc1: String = "",
+    val desc2: String = "",
+    val cover: String = "",
+    @SerialName("head_text") val headText: String = "",
+    @SerialName("jump_url") val jumpUrl: String = "",
+    val button: DynamicAdditionalButton? = null,
+)
+
+@Serializable
+data class DynamicAdditionalUgc(
+    val title: String = "",
+    val cover: String = "",
+    @SerialName("desc_second") val descSecond: String = "",
+    val duration: String = "",
+    @SerialName("head_text") val headText: String = "",
+    @SerialName("jump_url") val jumpUrl: String = "",
+    val bvid: String = "",
+)
+
+@Serializable
+data class DynamicAdditionalReserve(
+    val title: String = "",
+    val desc1: DynamicAdditionalText? = null,
+    val desc2: DynamicAdditionalText? = null,
+    @SerialName("jump_url") val jumpUrl: String = "",
+    val button: DynamicAdditionalButton? = null,
+)
+
+@Serializable
+data class DynamicAdditionalText(
+    val text: String = "",
+)
+
+@Serializable
+data class DynamicAdditionalButton(
+    @SerialName("jump_url") val jumpUrl: String = "",
+    @SerialName("jump_style") val jumpStyle: DynamicAdditionalText? = null,
+    val check: DynamicAdditionalText? = null,
+    val uncheck: DynamicAdditionalText? = null,
 )
 
 @Serializable
@@ -303,6 +350,52 @@ data class DynamicMajor(
     val live: LiveMajor? = null,
     /** 开播动态的直播间信息塞在 content 里，是一段 JSON 文本。 */
     @SerialName("live_rcmd") val liveRcmd: LiveRcmdMajor? = null,
+    val common: DynamicCommonMajor? = null,
+    val pgc: DynamicPgcMajor? = null,
+    val courses: DynamicSimpleCardMajor? = null,
+    val music: DynamicSimpleCardMajor? = null,
+    val medialist: DynamicSimpleCardMajor? = null,
+    val applet: DynamicSimpleCardMajor? = null,
+)
+
+@Serializable
+data class DynamicBadge(
+    val text: String = "",
+)
+
+@Serializable
+data class DynamicCommonMajor(
+    val id: String = "",
+    val title: String = "",
+    val desc: String = "",
+    val cover: String = "",
+    @SerialName("jump_url") val jumpUrl: String = "",
+    val badge: DynamicBadge? = null,
+)
+
+@Serializable
+data class DynamicPgcMajor(
+    @SerialName("season_id")
+    @Serializable(with = FlexibleLongSerializer::class)
+    val seasonId: Long = 0L,
+    @Serializable(with = FlexibleLongSerializer::class)
+    val epid: Long = 0L,
+    val title: String = "",
+    val cover: String = "",
+    @SerialName("jump_url") val jumpUrl: String = "",
+    val badge: DynamicBadge? = null,
+    val stat: ArchiveStat? = null,
+)
+
+@Serializable
+data class DynamicSimpleCardMajor(
+    val id: String = "",
+    val title: String = "",
+    @SerialName("sub_title") val subTitle: String = "",
+    val label: String = "",
+    val cover: String = "",
+    @SerialName("jump_url") val jumpUrl: String = "",
+    val badge: DynamicBadge? = null,
 )
 
 /** 开播动态：`live_rcmd.content` 解出来就是这一层。 */

@@ -1,6 +1,7 @@
 package erl.bilico.feature.dynamic
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -11,7 +12,9 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -22,6 +25,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import coil3.compose.AsyncImage
 import erl.bilico.platform.LocalScreenConfig
@@ -33,13 +37,20 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import erl.bilico.data.model.DynamicCommonCard
 import erl.bilico.data.model.DynamicImage
 import erl.bilico.data.model.DynamicLiveCard
 import erl.bilico.data.util.Formatters
 import erl.bilico.feature.live.rememberOnlineRankCount
+import erl.bilico.ui.ExternalLink
+import erl.bilico.ui.LocalNavState
+import erl.bilico.ui.Route
 import erl.bilico.ui.imageOrigin
 import erl.bilico.ui.components.COUISmoothCapsuleShape
 import erl.bilico.ui.components.LoadingImage
+import erl.bilico.ui.components.LocalOpenBvid
+import erl.bilico.ui.components.LocalOpenUrl
+import erl.bilico.ui.parseExternalLink
 import io.github.suqi8.coui.kmp.basic.Text
 import io.github.suqi8.coui.kmp.squircle.SquircleShape
 import io.github.suqi8.coui.kmp.theme.COUITheme
@@ -58,6 +69,123 @@ internal fun cardContentWidthDp(): Dp {
         ((cfg.screenWidthDp - 48) / 2f - 28f).coerceAtLeast(240f).dp
     } else {
         (cfg.screenWidthDp - 52).coerceAtLeast(200).dp
+    }
+}
+
+@Composable
+internal fun DynamicCommonCardView(
+    card: DynamicCommonCard,
+    modifier: Modifier = Modifier,
+) {
+    val nav = LocalNavState.current
+    val openBvid = LocalOpenBvid.current
+    val openUrl = LocalOpenUrl.current
+    val isDark = COUITheme.colorScheme.background.luminance() < 0.5f
+    val containerColor = if (isDark) Color(0xFF2B2D31) else Color(0xFFF2F3F5)
+    val borderColor = if (isDark) Color(0xFF3A3D42) else Color(0x14000000)
+    val cardShape = SquircleShape(10.dp)
+    val density = LocalDensity.current
+    val thumbSize = 68.dp
+    val thumbPx = remember(density) { with(density) { thumbSize.roundToPx() } }
+    val coverUrl = remember(card.cover, thumbPx) {
+        Formatters.sizedImageUrl(card.cover, thumbPx, thumbPx)
+    }
+    val hasAction = card.jumpUrl.isNotBlank()
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(cardShape)
+            .background(containerColor)
+            .border(0.5.dp, borderColor, cardShape)
+            .then(
+                if (hasAction) {
+                    Modifier.clickable {
+                        val url = card.jumpUrl
+                        when (val parsed = parseExternalLink(url)) {
+                            is ExternalLink.Video -> {
+                                val bvid = parsed.bvid
+                                if (!bvid.isNullOrBlank()) {
+                                    nav?.push(Route.Video(bvid = bvid, startSec = parsed.startSec))
+                                } else if (parsed.aid != null) {
+                                    openBvid?.invoke("av${parsed.aid}")
+                                }
+                            }
+                            is ExternalLink.Article -> nav?.push(Route.Article(cvId = parsed.cvId, title = card.title))
+                            is ExternalLink.Opus -> nav?.push(Route.Opus(dynamicId = parsed.dynamicId, title = card.title))
+                            is ExternalLink.Pgc -> nav?.push(Route.Pgc(seasonId = parsed.seasonId, epId = parsed.epId, startSec = parsed.startSec))
+                            is ExternalLink.LiveRoom -> nav?.push(Route.LiveRoom(roomId = parsed.roomId))
+                            is ExternalLink.Space -> nav?.push(Route.Space(mid = parsed.mid))
+                            is ExternalLink.Search -> if (parsed.query.isNotBlank()) nav?.push(Route.Search(parsed.query))
+                            is ExternalLink.ShortLink -> openBvid?.invoke(parsed.url) ?: openUrl?.invoke(parsed.url, card.title)
+                            is ExternalLink.WebPage -> openUrl?.invoke(parsed.url, card.title)
+                            ExternalLink.Home, null -> openUrl?.invoke(url, card.title)
+                        }
+                    }
+                } else {
+                    Modifier
+                },
+            )
+            .padding(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (coverUrl.isNotBlank()) {
+            Box(
+                modifier = Modifier
+                    .size(thumbSize)
+                    .clip(MediaSingleShape)
+                    .background(COUITheme.colorScheme.surfaceContainerHigh),
+            ) {
+                LoadingImage(
+                    url = coverUrl,
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop,
+                )
+            }
+        }
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .then(if (coverUrl.isNotBlank()) Modifier.heightIn(min = thumbSize).padding(start = 10.dp) else Modifier),
+            verticalArrangement = Arrangement.SpaceBetween,
+        ) {
+            if (card.badge.isNotBlank()) {
+                Text(
+                    text = card.badge,
+                    modifier = Modifier
+                        .padding(bottom = 4.dp)
+                        .clip(MediaGridThumbShape)
+                        .background(COUITheme.colorScheme.primary.copy(alpha = 0.12f))
+                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                    fontSize = 10.sp,
+                    lineHeight = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = COUITheme.colorScheme.primary,
+                    maxLines = 1,
+                )
+            }
+            Text(
+                text = card.title,
+                fontSize = 14.sp,
+                lineHeight = 19.sp,
+                fontWeight = FontWeight.Medium,
+                color = COUITheme.colorScheme.onSurface,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            val subText = card.subtitle.ifBlank { if (hasAction) "点击查看详情" else "" }
+            if (subText.isNotBlank()) {
+                Text(
+                    text = subText,
+                    modifier = Modifier.padding(top = 4.dp),
+                    fontSize = 12.sp,
+                    lineHeight = 16.sp,
+                    color = if (card.subtitle.isBlank() && hasAction) COUITheme.colorScheme.primary else COUITheme.colorScheme.onSurfaceSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
     }
 }
 

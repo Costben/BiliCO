@@ -207,6 +207,12 @@ internal fun DynamicCard(
                 modifier = Modifier.padding(top = 8.dp),
             )
         }
+        item.commonCard?.let { commonCard ->
+            DynamicCommonCardView(
+                card = commonCard,
+                modifier = Modifier.padding(top = 8.dp),
+            )
+        }
 
         val forward = item.forward
         when {
@@ -553,6 +559,12 @@ private fun ForwardBox(
         item.vote?.let { vote ->
             DynamicVoteCard(
                 vote = vote,
+                modifier = Modifier.padding(top = 8.dp),
+            )
+        }
+        item.commonCard?.let { commonCard ->
+            DynamicCommonCardView(
+                card = commonCard,
                 modifier = Modifier.padding(top = 8.dp),
             )
         }

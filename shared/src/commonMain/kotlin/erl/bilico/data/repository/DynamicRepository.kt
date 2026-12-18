@@ -3,6 +3,8 @@ package erl.bilico.data.repository
 import erl.bilico.data.model.ArchiveMajor
 import erl.bilico.data.model.DynamicArticleCard
 import erl.bilico.data.model.DynamicBlocked
+import erl.bilico.data.model.DynamicCommonCard
+import erl.bilico.data.model.DynamicContent
 import erl.bilico.data.model.DynamicDesc
 import erl.bilico.data.model.DynamicHotReply
 import erl.bilico.data.model.DynamicImage
@@ -379,6 +381,7 @@ class DynamicRepository(
         val video = (major?.archive ?: major?.ugcSeason)?.toCard()
         val live = major?.toLiveCard(authorMid = resolvedAuthorMid)
         val vote = extractDynamicVote(content, rawNodes)
+        val commonCard = extractCommonCard(content)
 
         val articleId = major?.article?.id ?: 0L
         val article = if (articleId > 0L || selfId.isNotBlank()) {
@@ -397,7 +400,7 @@ class DynamicRepository(
             live != null -> DynamicKind.LIVE
             video != null -> DynamicKind.VIDEO
             images.isNotEmpty() -> DynamicKind.IMAGES
-            text.isNotEmpty() || resolvedTitle.isNotEmpty() || articleId > 0L || vote != null || chargeLocked -> DynamicKind.TEXT
+            text.isNotEmpty() || resolvedTitle.isNotEmpty() || articleId > 0L || vote != null || commonCard != null || chargeLocked -> DynamicKind.TEXT
             else -> DynamicKind.UNSUPPORTED
         }
         if (kind == DynamicKind.UNSUPPORTED && author == null) return null
@@ -452,6 +455,7 @@ class DynamicRepository(
             live = live,
             article = article,
             vote = vote,
+            commonCard = commonCard,
             forward = nested,
             forwardCount = stat?.forward?.count ?: 0,
             commentCount = stat?.comment?.count ?: 0,
@@ -472,6 +476,115 @@ class DynamicRepository(
      * 开播动态：`major.live` 和 `major.live_rcmd.content` 里是同一份直播间信息，
      * 后者是 JSON 文本，要先解一层。
      */
+    private fun extractCommonCard(content: DynamicContent?): DynamicCommonCard? {
+        val major = content?.major
+        major?.common?.let { c ->
+            val title = c.title.trim()
+            val desc = c.desc.trim()
+            val cover = Formatters.normalizeImageUrl(c.cover)
+            val jump = normalizeJumpUrl(c.jumpUrl)
+            if (title.isNotEmpty() || desc.isNotEmpty() || cover.isNotEmpty()) {
+                return DynamicCommonCard(
+                    title = title.ifBlank { desc },
+                    subtitle = if (title.isNotBlank()) desc else "",
+                    cover = cover,
+                    badge = c.badge?.text.orEmpty().trim(),
+                    jumpUrl = jump,
+                )
+            }
+        }
+        major?.pgc?.let { p ->
+            val title = p.title.trim()
+            val jump = normalizeJumpUrl(p.jumpUrl).ifBlank {
+                if (p.seasonId > 0L) "https://www.bilibili.com/bangumi/play/ss${p.seasonId}"
+                else if (p.epid > 0L) "https://www.bilibili.com/bangumi/play/ep${p.epid}"
+                else ""
+            }
+            if (title.isNotEmpty()) {
+                return DynamicCommonCard(
+                    title = title,
+                    subtitle = listOfNotNull(
+                        p.stat?.play?.takeIf { it.isNotBlank() }?.let { "${it}播放" },
+                        p.stat?.danmaku?.takeIf { it.isNotBlank() }?.let { "${it}弹幕" },
+                    ).joinToString(" · "),
+                    cover = Formatters.normalizeImageUrl(p.cover),
+                    badge = p.badge?.text.orEmpty().trim().ifBlank { "番剧" },
+                    jumpUrl = jump,
+                )
+            }
+        }
+        val simple = major?.courses ?: major?.music ?: major?.medialist ?: major?.applet
+        if (simple != null) {
+            val title = simple.title.trim()
+            val sub = simple.subTitle.ifBlank { simple.label }.trim()
+            val cover = Formatters.normalizeImageUrl(simple.cover)
+            if (title.isNotEmpty() || sub.isNotEmpty() || cover.isNotEmpty()) {
+                return DynamicCommonCard(
+                    title = title.ifBlank { sub },
+                    subtitle = if (title.isNotBlank()) sub else "",
+                    cover = cover,
+                    badge = simple.badge?.text.orEmpty().trim(),
+                    jumpUrl = normalizeJumpUrl(simple.jumpUrl),
+                )
+            }
+        }
+        val add = content?.additional
+        add?.common?.let { c ->
+            val title = c.title.trim()
+            val sub = c.desc1.ifBlank { c.desc2 }.trim()
+            val jump = normalizeJumpUrl(c.jumpUrl.ifBlank { c.button?.jumpUrl.orEmpty() })
+            if (title.isNotEmpty() || sub.isNotEmpty()) {
+                return DynamicCommonCard(
+                    title = title.ifBlank { sub },
+                    subtitle = if (title.isNotBlank()) sub else "",
+                    cover = Formatters.normalizeImageUrl(c.cover),
+                    badge = c.headText.trim(),
+                    jumpUrl = jump,
+                )
+            }
+        }
+        add?.ugc?.let { u ->
+            val title = u.title.trim()
+            val jump = normalizeJumpUrl(u.jumpUrl).ifBlank {
+                if (u.bvid.isNotBlank()) "https://www.bilibili.com/video/${u.bvid}" else ""
+            }
+            if (title.isNotEmpty()) {
+                return DynamicCommonCard(
+                    title = title,
+                    subtitle = u.descSecond.trim(),
+                    cover = Formatters.normalizeImageUrl(u.cover),
+                    badge = u.headText.trim(),
+                    jumpUrl = jump,
+                )
+            }
+        }
+        add?.reserve?.let { r ->
+            val title = r.title.trim()
+            val sub = listOfNotNull(
+                r.desc1?.text?.trim()?.takeIf { it.isNotEmpty() },
+                r.desc2?.text?.trim()?.takeIf { it.isNotEmpty() },
+            ).joinToString(" · ")
+            if (title.isNotEmpty()) {
+                return DynamicCommonCard(
+                    title = title,
+                    subtitle = sub,
+                    badge = "预约",
+                    jumpUrl = normalizeJumpUrl(r.jumpUrl.ifBlank { r.button?.jumpUrl.orEmpty() }),
+                )
+            }
+        }
+        return null
+    }
+
+    private fun normalizeJumpUrl(raw: String): String {
+        val trimmed = raw.trim()
+        return when {
+            trimmed.isEmpty() -> ""
+            trimmed.startsWith("//") -> "https:$trimmed"
+            else -> trimmed
+        }
+    }
+
     private fun DynamicMajor.toLiveCard(authorMid: Long): DynamicLiveCard? {
         val info = live ?: liveRcmd?.content
             ?.takeIf { it.isNotBlank() }
