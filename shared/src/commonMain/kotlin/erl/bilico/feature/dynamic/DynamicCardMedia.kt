@@ -72,6 +72,23 @@ internal fun cardContentWidthDp(): Dp {
     }
 }
 
+/**
+ * 单图布局沿用动态客户端的尺寸规则。横图占满内容宽度，方图和竖图使用
+ * 两列或一列半的宽度，长图高度最多保留 2.6 倍，避免低分辨率图片被硬拉伸。
+ */
+internal fun dynamicSingleImageWidthDp(contentWidth: Dp, image: DynamicImage): Dp {
+    val width = image.width.toFloat()
+    val height = image.height.toFloat()
+    if (width <= 0f || height <= 0f) return (contentWidth * 0.68f).coerceAtLeast(160.dp)
+    val ratio = width / height
+    val cell = ((contentWidth - 10.dp) / 3f).coerceAtLeast(1.dp)
+    return when {
+        ratio > 1.45f -> contentWidth
+        ratio >= 1f || (height > width && height / width < 1.5f) -> (cell * 2f).coerceAtMost(contentWidth)
+        else -> (cell * 1.5f).coerceAtMost(contentWidth)
+    }
+}
+
 @Composable
 internal fun DynamicCommonCardView(
     card: DynamicCommonCard,
@@ -85,7 +102,8 @@ internal fun DynamicCommonCardView(
     val borderColor = if (isDark) Color(0xFF3A3D42) else Color(0x14000000)
     val cardShape = SquircleShape(10.dp)
     val density = LocalDensity.current
-    val thumbSize = 68.dp
+    // 方案 A 使用轻量缩略图，避免竖图动态右侧被大封面和多行标题挤空。
+    val thumbSize = 56.dp
     val thumbPx = remember(density) { with(density) { thumbSize.roundToPx() } }
     val coverUrl = remember(card.cover, thumbPx) {
         Formatters.sizedImageUrl(card.cover, thumbPx, thumbPx)
@@ -149,25 +167,23 @@ internal fun DynamicCommonCardView(
                 .then(if (coverUrl.isNotBlank()) Modifier.heightIn(min = thumbSize).padding(start = 10.dp) else Modifier),
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
-            if (card.badge.isNotBlank()) {
-                Text(
-                    text = card.badge,
-                    modifier = Modifier
-                        .padding(bottom = 4.dp)
-                        .clip(MediaGridThumbShape)
-                        .background(COUITheme.colorScheme.primary.copy(alpha = 0.12f))
-                        .padding(horizontal = 6.dp, vertical = 2.dp),
-                    fontSize = 10.sp,
-                    lineHeight = 12.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = COUITheme.colorScheme.primary,
-                    maxLines = 1,
-                )
-            }
+            Text(
+                text = card.badge.ifBlank { "相关内容" },
+                modifier = Modifier
+                    .padding(bottom = 3.dp)
+                    .clip(MediaGridThumbShape)
+                    .background(COUITheme.colorScheme.primary.copy(alpha = 0.12f))
+                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                fontSize = 10.sp,
+                lineHeight = 12.sp,
+                fontWeight = FontWeight.Medium,
+                color = COUITheme.colorScheme.primary,
+                maxLines = 1,
+            )
             Text(
                 text = card.title,
-                fontSize = 14.sp,
-                lineHeight = 19.sp,
+                fontSize = 13.sp,
+                lineHeight = 18.sp,
                 fontWeight = FontWeight.Medium,
                 color = COUITheme.colorScheme.onSurface,
                 maxLines = 2,
@@ -178,8 +194,8 @@ internal fun DynamicCommonCardView(
                 Text(
                     text = subText,
                     modifier = Modifier.padding(top = 4.dp),
-                    fontSize = 12.sp,
-                    lineHeight = 16.sp,
+                    fontSize = 11.sp,
+                    lineHeight = 15.sp,
                     color = if (card.subtitle.isBlank() && hasAction) COUITheme.colorScheme.primary else COUITheme.colorScheme.onSurfaceSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -369,12 +385,12 @@ internal fun DynamicImageGrid(
     if (images.size == 1) {
         val image = images.first()
         val ratio = if (image.width > 0 && image.height > 0) {
-            (image.width.toFloat() / image.height.toFloat()).coerceIn(0.65f, 1.85f)
+            (image.width.toFloat() / image.height.toFloat()).coerceAtLeast(1f / 2.6f)
         } else {
             4f / 3f
         }
-        val singleWidthDp = remember(contentWidth) {
-            (contentWidth * 0.68f).coerceAtLeast(160.dp).coerceAtMost(contentWidth)
+        val singleWidthDp = remember(contentWidth, image.width, image.height) {
+            dynamicSingleImageWidthDp(contentWidth, image)
         }
         val singleWidthPx = remember(density, singleWidthDp) {
             quantizeCoverWidthPx(with(density) { singleWidthDp.roundToPx() })

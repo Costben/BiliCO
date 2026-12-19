@@ -207,9 +207,9 @@ internal fun DynamicCard(
                 modifier = Modifier.padding(top = 8.dp),
             )
         }
-        item.commonCard?.let { commonCard ->
+        if (item.commonCard != null && item.images.isEmpty()) {
             DynamicCommonCardView(
-                card = commonCard,
+                card = item.commonCard,
                 modifier = Modifier.padding(top = 8.dp),
             )
         }
@@ -249,11 +249,19 @@ internal fun DynamicCard(
 
             pendingImages -> OpusImagePlaceholder(modifier = Modifier.padding(top = 8.dp))
 
-            item.images.isNotEmpty() -> DynamicImageGrid(
-                images = item.images,
-                onOpenImage = onOpenImage,
-                modifier = Modifier.padding(top = 8.dp),
-            )
+            item.images.isNotEmpty() -> Column {
+                DynamicImageGrid(
+                    images = item.images,
+                    onOpenImage = onOpenImage,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+                item.commonCard?.let { commonCard ->
+                    DynamicCommonCardView(
+                        card = commonCard,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                }
+            }
 
             item.kind == DynamicKind.UNSUPPORTED -> Text(
                 text = "暂不支持的动态类型",
@@ -562,9 +570,9 @@ private fun ForwardBox(
                 modifier = Modifier.padding(top = 8.dp),
             )
         }
-        item.commonCard?.let { commonCard ->
+        if (item.commonCard != null && item.images.isEmpty()) {
             DynamicCommonCardView(
-                card = commonCard,
+                card = item.commonCard,
                 modifier = Modifier.padding(top = 8.dp),
             )
         }
@@ -580,11 +588,20 @@ private fun ForwardBox(
                 rowKey = rowKey,
             )
 
-            item.images.isNotEmpty() -> DynamicImageGrid(
-                images = item.images.take(9),
-                onOpenImage = onOpenImage,
-                modifier = Modifier.padding(top = 8.dp),
-            )
+            item.images.isNotEmpty() -> Column {
+                val images = item.images.take(9)
+                DynamicImageGrid(
+                    images = images,
+                    onOpenImage = onOpenImage,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+                item.commonCard?.let { commonCard ->
+                    DynamicCommonCardView(
+                        card = commonCard,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                }
+            }
         }
     }
 }
