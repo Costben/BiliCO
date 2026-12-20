@@ -1,8 +1,18 @@
 package erl.bilico.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
@@ -31,10 +41,12 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import kotlin.math.roundToInt
@@ -72,8 +84,10 @@ import erl.bilico.feature.update.UpdateScreen
 import erl.bilico.feature.video.VideoScreen
 import erl.bilico.data.settings.PredictiveBackBackdropStyle
 import erl.bilico.feature.watchlater.WatchLaterScreen
+import erl.bilico.platform.LocalConsumedSideSafePadding
 import erl.bilico.platform.LocalScreenConfig
 import erl.bilico.platform.ScreenConfig
+import erl.bilico.platform.WideScreenMinWidthDp
 import erl.bilico.platform.platformUsesOffscreenExpandCompositing
 import erl.bilico.ui.components.InAppWebScreen
 import io.github.suqi8.coui.kmp.basic.LocalTransitionFastGlass
@@ -302,6 +316,56 @@ internal fun RouteLayer(
         else -> 0f
     }
 
+    val verticalRailActive = LocalVerticalRailActive.current
+    val sideSafe = LocalConsumedSideSafePadding.current
+    val routeDir = LocalLayoutDirection.current
+    val outerVideoRail = verticalRailActive &&
+        !screenConfig.isLandscape &&
+        screenConfig.maxScreenWidthDp < WideScreenMinWidthDp
+    val routeFullBleed = entry.route.isPlayback() && !outerVideoRail
+    val needsRouteSidePad = verticalRailActive &&
+        !routeFullBleed &&
+        (sideSafe.left > 0.dp || sideSafe.right > 0.dp)
+    val routePadStart = if (routeDir == LayoutDirection.Rtl) sideSafe.right else sideSafe.left
+    val routePadEnd = if (routeDir == LayoutDirection.Rtl) sideSafe.left else sideSafe.right
+    val routeSurfaceColor = pageContainerColor()
+    val railBleedSlot = remember(entry) { mutableStateOf<(@Composable () -> Unit)?>(null) }
+
+    val paddedRouteContent: @Composable () -> Unit = {
+        Box(
+            if (needsRouteSidePad) {
+                Modifier.fillMaxSize().background(routeSurfaceColor)
+            } else {
+                Modifier.fillMaxSize()
+            },
+        ) {
+            if (needsRouteSidePad) {
+                railBleedSlot.value?.invoke()
+            }
+            CompositionLocalProvider(
+                LocalVerticalRailBleedSlot provides if (needsRouteSidePad) railBleedSlot else null,
+            ) {
+                Box(
+                    if (needsRouteSidePad) {
+                        Modifier
+                            .fillMaxSize()
+                            .padding(start = routePadStart, end = routePadEnd)
+                            .consumeWindowInsets(
+                                WindowInsets.displayCutout
+                                    .union(WindowInsets.navigationBars)
+                                    .union(WindowInsets.statusBars)
+                                    .only(WindowInsetsSides.Horizontal),
+                            )
+                    } else {
+                        Modifier.fillMaxSize()
+                    },
+                ) {
+                    RouteContent(entry.route, nav, container)
+                }
+            }
+        }
+    }
+
     CompositionLocalProvider(
         LocalRouteTransition provides transition,
         LocalRouteIsTop provides isTop,
@@ -326,7 +390,7 @@ internal fun RouteLayer(
                         deferCaptureFrame = freezePlaybackOnIosExit && entry.route.isPlayback(),
                         collapsedState = frozenContentCollapsed,
                     ) {
-                        RouteContent(entry.route, nav, container)
+                        paddedRouteContent()
                     }
                 }
             } else {
@@ -337,7 +401,7 @@ internal fun RouteLayer(
                     rasterizeScale = exitRasterizeScale,
                     collapsedState = frozenContentCollapsed,
                 ) {
-                    RouteContent(entry.route, nav, container)
+                    paddedRouteContent()
                 }
             }
         }

@@ -20,3 +20,23 @@ fun MainViewController(): UIViewController {
         BiliCoApp()
     }
 }
+
+fun updateDuoWindowGeometry(
+    safeLeft: Double,
+    safeTop: Double,
+    safeRight: Double,
+    safeBottom: Double,
+    verticalBarEdge: Int,
+    occlusionsEncoded: String,
+    divisionsEncoded: String,
+) {
+    erl.bilico.platform.setIosDuoWindowGeometry(
+        safeLeft = safeLeft,
+        safeTop = safeTop,
+        safeRight = safeRight,
+        safeBottom = safeBottom,
+        verticalBarEdge = verticalBarEdge,
+        occlusionsEncoded = occlusionsEncoded,
+        divisionsEncoded = divisionsEncoded,
+    )
+}

@@ -307,6 +307,35 @@ data class DynamicArticleCard(
     val dynamicId: String = "",
 )
 
+/** 动态附加卡片细分类型，用于在设置中分别控制显示。 */
+enum class DynamicCommonCardKind(val label: String, val summary: String) {
+    RESERVE("预约卡片", "视频与直播预约"),
+    ACTIVITY("活动卡片", "活动、赛事与专题"),
+    GAME("游戏链接", "游戏相关卡片"),
+    PGC("番剧与影视", "番剧与剧集卡片"),
+    VIDEO("相关视频", "动态附加视频卡片"),
+    OTHER("其他链接", "课程、音乐、装扮等"),
+}
+
+/** 动态附加预约卡片（视频预约 / 直播预约）的交互状态与元数据。 */
+data class DynamicReserveInfo(
+    val reserveId: Long = 0L,
+    val dynamicId: String = "",
+    val state: Int = 0,
+    val reserveTotal: Long = 0L,
+    val desc1: String = "",
+    val desc2: String = "",
+    val buttonType: Int = 0,
+    /** 1 表示未预约，2 表示已预约。 */
+    val buttonStatus: Int = 0,
+    val checkText: String = "已预约",
+    val uncheckText: String = "预约",
+    val jumpText: String = "",
+    val jumpUrl: String = "",
+    val disabled: Boolean = false,
+    val disabledToast: String = "",
+)
+
 /** 分享活动、H5 页面、课程、音乐或番剧等通用动态卡片。 */
 data class DynamicCommonCard(
     val title: String,
@@ -314,6 +343,8 @@ data class DynamicCommonCard(
     val cover: String = "",
     val badge: String = "",
     val jumpUrl: String = "",
+    val kind: DynamicCommonCardKind = DynamicCommonCardKind.OTHER,
+    val reserve: DynamicReserveInfo? = null,
 )
 
 /** 动态卡片内嵌的投票摘要；详细选项与实时票数按 `voteId` 从 `vote_info` 拉取。 */

@@ -45,9 +45,13 @@ import erl.bilico.feature.comment.LikeOutlineIcon
 import erl.bilico.ui.BlurEffectsEnabled
 import erl.bilico.ui.LocalRouteIsTop
 import erl.bilico.ui.LocalRouteTransition
+import erl.bilico.ui.LocalVerticalRailActive
 import erl.bilico.ui.NavState
 import erl.bilico.ui.PinnedBarDensity
+import erl.bilico.ui.PublishVerticalRailTopButtons
 import erl.bilico.ui.Route
+import erl.bilico.ui.VerticalRailButton
+import erl.bilico.ui.backRailButton
 import erl.bilico.ui.components.BackIconButton
 import erl.bilico.ui.components.AtSignIcon
 import erl.bilico.ui.components.BellOutlineIcon
@@ -88,6 +92,7 @@ import io.github.suqi8.coui.kmp.blur.rememberLayerBackdrop
 import io.github.suqi8.coui.kmp.icon.COUIIcons
 import io.github.suqi8.coui.kmp.icon.extended.GridView
 import io.github.suqi8.coui.kmp.icon.extended.Reply
+import io.github.suqi8.coui.kmp.icon.line.WebRefresh
 import io.github.suqi8.coui.kmp.theme.COUITheme
 import io.github.suqi8.coui.kmp.utils.scrollEndHaptic
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -354,15 +359,30 @@ fun MessageScreen(
                         }
                     },
                 ) {
+                    val railActive = LocalVerticalRailActive.current
+                    PublishVerticalRailTopButtons(
+                        ownerKey = "messages",
+                        topButtons = listOf(
+                            backRailButton(onClick = nav::pop),
+                            VerticalRailButton(
+                                icon = COUIIcons.Line.WebRefresh,
+                                contentDescription = "刷新",
+                                slotKey = "refresh",
+                                onClick = { viewModel.manualRefresh(settledKind) },
+                            ),
+                        ),
+                    )
                     TwoRowTitleBarRow(
                         title = "消息",
                         height = TwoRowTopAppBarDefaults.FirstRowHeight,
-                        navigationIcon = { BackIconButton(onClick = nav::pop) },
+                        navigationIcon = { if (!railActive) BackIconButton(onClick = nav::pop) },
                         actions = {
-                            SpinningRefreshButton(
-                                spinning = refreshing && isTop && !pullSpinnerActive,
-                                onClick = { viewModel.manualRefresh(settledKind) },
-                            )
+                            if (!railActive) {
+                                SpinningRefreshButton(
+                                    spinning = refreshing && isTop && !pullSpinnerActive,
+                                    onClick = { viewModel.manualRefresh(settledKind) },
+                                )
+                            }
                         },
                     )
                 }

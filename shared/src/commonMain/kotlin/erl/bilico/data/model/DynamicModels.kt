@@ -199,6 +199,7 @@ data class DynamicAdditional(
 
 @Serializable
 data class DynamicAdditionalCommon(
+    @SerialName("sub_type") val subType: String = "",
     val title: String = "",
     val desc1: String = "",
     val desc2: String = "",
@@ -221,7 +222,16 @@ data class DynamicAdditionalUgc(
 
 @Serializable
 data class DynamicAdditionalReserve(
+    @Serializable(with = FlexibleLongSerializer::class)
+    val rid: Long = 0L,
     val title: String = "",
+    @Serializable(with = FlexibleIntSerializer::class)
+    val state: Int = 0,
+    @Serializable(with = FlexibleIntSerializer::class)
+    val stype: Int = 0,
+    @SerialName("reserve_total")
+    @Serializable(with = FlexibleLongSerializer::class)
+    val reserveTotal: Long = 0L,
     val desc1: DynamicAdditionalText? = null,
     val desc2: DynamicAdditionalText? = null,
     @SerialName("jump_url") val jumpUrl: String = "",
@@ -231,14 +241,42 @@ data class DynamicAdditionalReserve(
 @Serializable
 data class DynamicAdditionalText(
     val text: String = "",
+    val toast: String = "",
+    @Serializable(with = FlexibleIntSerializer::class)
+    val disable: Int = 0,
 )
 
 @Serializable
 data class DynamicAdditionalButton(
+    @Serializable(with = FlexibleIntSerializer::class)
+    val type: Int = 0,
+    @Serializable(with = FlexibleIntSerializer::class)
+    val status: Int = 0,
+    @Serializable(with = FlexibleIntSerializer::class)
+    val disable: Int = 0,
     @SerialName("jump_url") val jumpUrl: String = "",
     @SerialName("jump_style") val jumpStyle: DynamicAdditionalText? = null,
     val check: DynamicAdditionalText? = null,
     val uncheck: DynamicAdditionalText? = null,
+)
+
+@Serializable
+data class DynamicReserveClickResponse(
+    val code: Int = 0,
+    val message: String = "",
+    val data: DynamicReserveClickData? = null,
+)
+
+@Serializable
+data class DynamicReserveClickData(
+    @SerialName("final_btn_status")
+    @Serializable(with = FlexibleIntSerializer::class)
+    val finalBtnStatus: Int = 0,
+    @SerialName("reserve_update")
+    @Serializable(with = FlexibleLongSerializer::class)
+    val reserveUpdate: Long = -1L,
+    @SerialName("desc_update") val descUpdate: String = "",
+    val toast: String = "",
 )
 
 @Serializable
@@ -366,6 +404,9 @@ data class DynamicBadge(
 @Serializable
 data class DynamicCommonMajor(
     val id: String = "",
+    @SerialName("biz_type")
+    @Serializable(with = FlexibleIntSerializer::class)
+    val bizType: Int = 0,
     val title: String = "",
     val desc: String = "",
     val cover: String = "",

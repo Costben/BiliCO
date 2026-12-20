@@ -97,6 +97,8 @@ internal object SettingsKeys {
     val KEY_UPDATE_CHECKED_AT = longPreferencesKey("update_checked_at")
     val KEY_SKIPPED_UPDATE = stringPreferencesKey("skipped_update_version")
     val KEY_SHOW_VIDEO_DISLIKE = booleanPreferencesKey("show_video_dislike")
+    val KEY_MESSAGE_BADGE_MODE = intPreferencesKey("message_badge_mode")
+    val KEY_MESSAGE_UNREAD_TYPES = stringPreferencesKey("message_unread_types")
     val KEY_TRIPLE_LIKE_STYLE = intPreferencesKey("triple_like_style")
     val KEY_RELATED_VIDEO_CARD_FRAME = booleanPreferencesKey("related_video_card_frame")
     val KEY_DETAIL_SHOW_CHAPTERS = booleanPreferencesKey("detail_show_chapters")

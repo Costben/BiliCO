@@ -57,10 +57,13 @@ import erl.bilico.ui.BlurEffectsEnabled
 import erl.bilico.ui.LocalImageOriginScope
 import erl.bilico.ui.LocalRouteTransition
 import erl.bilico.ui.LocalTopBarBounds
+import erl.bilico.ui.LocalVerticalRailActive
 import erl.bilico.ui.NavState
 import erl.bilico.ui.PinnedBarDensity
+import erl.bilico.ui.PublishVerticalRailTopButtons
 import erl.bilico.ui.Route
 import erl.bilico.ui.TopBarBounds
+import erl.bilico.ui.backRailButton
 import erl.bilico.ui.asRowScrollState
 import erl.bilico.ui.components.BackIconButton
 import erl.bilico.ui.components.EmptyState
@@ -446,6 +449,11 @@ fun DynamicDetailScreen(
             LocalEdgeToEdge provides true,
         ) {
             PinnedBarDensity {
+                val railActive = LocalVerticalRailActive.current
+                PublishVerticalRailTopButtons(
+                    ownerKey = "dynamic_detail",
+                    topButtons = listOf(backRailButton(onClick = nav::pop)),
+                )
                 SmallTopAppBar(
                     title = "动态详情",
                     modifier = Modifier
@@ -455,7 +463,7 @@ fun DynamicDetailScreen(
                     showDivider = false,
                     gradientGlass = BlurEffectsEnabled,
                     scrollBehavior = scrollBehavior,
-                    navigationIcon = { BackIconButton(onClick = nav::pop) },
+                    navigationIcon = { if (!railActive) BackIconButton(onClick = nav::pop) },
                 )
             }
         }

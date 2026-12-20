@@ -4,9 +4,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
@@ -31,8 +35,11 @@ import androidx.compose.ui.unit.dp
 import erl.bilico.data.settings.HomeTopBarShortcut
 import erl.bilico.data.settings.HomeTopBarShortcutsLayout
 import erl.bilico.ui.HomeTopBarShortcutButton
+import erl.bilico.ui.LocalVerticalRailActive
+import erl.bilico.ui.LocalVerticalRailCameraCenterY
 import erl.bilico.ui.NavState
 import erl.bilico.ui.TitleRowHeight
+import erl.bilico.ui.VerticalRailInlineSearchSlot
 import erl.bilico.ui.components.SearchClearButton
 import erl.bilico.ui.pageContainerColor
 import io.github.suqi8.coui.kmp.basic.HighlightedIconButton
@@ -85,8 +92,11 @@ internal fun FeedTitleRow(
     val titleHeightPx = with(density) { TitleRowHeight.toPx() }
     // 搜索展开时会瞬间收起右侧搜索/消息按钮，导致父容器宽度变宽；锁住标签栏常态宽度，防止淡出瞬间向右拉宽。
     var restingTabsWidthPx by remember(topBarShortcuts.left) { mutableIntStateOf(0) }
-    val showMorphingSearchButton = topBarShortcuts.right.firstOrNull() == HomeTopBarShortcut.SEARCH
-    val trailingRightShortcuts = if (showMorphingSearchButton) {
+    val verticalRailActive = LocalVerticalRailActive.current
+    val showMorphingSearchButton = !verticalRailActive && topBarShortcuts.right.firstOrNull() == HomeTopBarShortcut.SEARCH
+    val trailingRightShortcuts = if (verticalRailActive) {
+        emptyList()
+    } else if (showMorphingSearchButton) {
         topBarShortcuts.right.drop(1)
     } else {
         topBarShortcuts.right
@@ -105,6 +115,7 @@ internal fun FeedTitleRow(
         panelAlpha = panelAlpha,
         collapsed = collapsed,
         showSearchButton = showMorphingSearchButton,
+        verticalRailInlineSearch = verticalRailActive,
         titleContent = {
             if (inlineTabs != null) {
                 Row(
@@ -208,10 +219,22 @@ internal fun SearchTopAppBar(
     modifier: Modifier = Modifier,
     collapsed: () -> Float = { 0f },
     showSearchButton: Boolean = true,
+    verticalRailInlineSearch: Boolean = false,
     titleContent: (@Composable () -> Unit)? = null,
     extraActions: (@Composable RowScope.() -> Unit)? = null,
 ) {
     val titleHeightPx = with(LocalDensity.current) { TitleRowHeight.toPx() }
+    val cameraCenterY = LocalVerticalRailCameraCenterY.current
+    val statusBarTopDp = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val railHeaderTopPad = if (verticalRailInlineSearch) {
+        if (cameraCenterY != null) {
+            (cameraCenterY - statusBarTopDp - TitleRowHeight / 2f).coerceAtLeast(0.dp)
+        } else {
+            (12.dp - statusBarTopDp).coerceAtLeast(0.dp)
+        }
+    } else {
+        0.dp
+    }
     val filterTabs = remember(searchState.tabCounts) {
         buildSearchResultTabs(searchState.tabCounts)
     }
@@ -220,7 +243,7 @@ internal fun SearchTopAppBar(
         selectedFilter = searchState.tab,
         onFilterSelected = onTabChange,
         modifier = modifier,
-        firstRowHeight = TitleRowHeight,
+        firstRowHeight = TitleRowHeight + railHeaderTopPad,
         rowGap = SearchChipRowGap,
         leadingIcon = COUIIcons.Sort,
         onLeadingIconClick = onSortMenuOpen,
@@ -229,7 +252,10 @@ internal fun SearchTopAppBar(
         scrollFraction = panelAlpha,
     ) {
         Box(
-            modifier = Modifier.fillMaxWidth().height(TitleRowHeight),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(TitleRowHeight + railHeaderTopPad)
+                .then(if (verticalRailInlineSearch) Modifier.padding(top = railHeaderTopPad) else Modifier),
             contentAlignment = Alignment.Center,
         ) {
             Box(
@@ -242,44 +268,74 @@ internal fun SearchTopAppBar(
                     },
                 contentAlignment = Alignment.Center,
             ) {
-                TopAppBarSearchBar(
-                    query = searchState.query,
-                    onQueryChange = onQueryChange,
-                    expanded = searchExpanded,
-                    onExpandedChange = { isExpanded ->
-                        if (isExpanded) onSearchOpen() else onSearchCancel()
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .onPreviewKeyEvent { event ->
-                            val enter = event.key == Key.Enter ||
-                                event.key == Key.NumPadEnter ||
-                                event.key == Key.Search
-                            if (searchExpanded && event.type == KeyEventType.KeyDown && enter) {
-                                onSearchSubmit(searchState.query)
-                                true
-                            } else {
-                                false
-                            }
-                        },
-                    placeholder = "搜索视频 / 番剧 / 直播 / 用户 / 专栏",
-                    cancelText = "取消",
-                    onSearch = onSearchSubmit,
-                    onCancel = onSearchCancel,
-                    enabled = searchExpanded || collapsed() < 0.95f,
-                    showSearchButton = showSearchButton,
-                    searchButtonContentDescription = "搜索",
-                    gradientColor = Color.Transparent,
-                    titleContent = titleContent,
-                    extraActions = extraActions,
-                    trailingIcon = {
-                        if (searchState.query.isNotEmpty()) {
-                            SearchClearButton(
-                                onClick = { onQueryChange("") },
-                            )
+                val searchKeyModifier = Modifier
+                    .fillMaxWidth()
+                    .onPreviewKeyEvent { event ->
+                        val enter = event.key == Key.Enter ||
+                            event.key == Key.NumPadEnter ||
+                            event.key == Key.Search
+                        if (searchExpanded && event.type == KeyEventType.KeyDown && enter) {
+                            onSearchSubmit(searchState.query)
+                            true
+                        } else {
+                            false
                         }
-                    },
-                )
+                    }
+                val searchTrailing: @Composable () -> Unit = {
+                    if (searchState.query.isNotEmpty()) {
+                        SearchClearButton(
+                            onClick = { onQueryChange("") },
+                        )
+                    }
+                }
+                if (verticalRailInlineSearch) {
+                    VerticalRailInlineSearchSlot(
+                        expanded = searchExpanded,
+                        titleContent = { titleContent?.invoke() },
+                        searchContent = {
+                            TopAppBarSearchBar(
+                                query = searchState.query,
+                                onQueryChange = onQueryChange,
+                                expanded = true,
+                                onExpandedChange = { isExpanded ->
+                                    if (isExpanded) onSearchOpen() else onSearchCancel()
+                                },
+                                modifier = searchKeyModifier,
+                                placeholder = "搜索视频 / 番剧 / 直播 / 用户 / 专栏",
+                                cancelText = null,
+                                onSearch = onSearchSubmit,
+                                onCancel = onSearchCancel,
+                                enabled = searchExpanded || collapsed() < 0.95f,
+                                showSearchButton = false,
+                                searchButtonContentDescription = "搜索",
+                                gradientColor = Color.Transparent,
+                                titleContent = {},
+                                trailingIcon = searchTrailing,
+                            )
+                        },
+                    )
+                } else {
+                    TopAppBarSearchBar(
+                        query = searchState.query,
+                        onQueryChange = onQueryChange,
+                        expanded = searchExpanded,
+                        onExpandedChange = { isExpanded ->
+                            if (isExpanded) onSearchOpen() else onSearchCancel()
+                        },
+                        modifier = searchKeyModifier,
+                        placeholder = "搜索视频 / 番剧 / 直播 / 用户 / 专栏",
+                        cancelText = "取消",
+                        onSearch = onSearchSubmit,
+                        onCancel = onSearchCancel,
+                        enabled = searchExpanded || collapsed() < 0.95f,
+                        showSearchButton = showSearchButton,
+                        searchButtonContentDescription = "搜索",
+                        gradientColor = Color.Transparent,
+                        titleContent = titleContent,
+                        extraActions = extraActions,
+                        trailingIcon = searchTrailing,
+                    )
+                }
             }
         }
     }

@@ -43,6 +43,7 @@ import erl.bilico.di.AppContainer
 import erl.bilico.feature.comment.ReplyThreadController
 import erl.bilico.feature.feed.shareVideo
 import erl.bilico.platform.LocalPlatformContext
+import erl.bilico.platform.LocalScreenConfig
 import erl.bilico.platform.PlatformBackHandler
 import erl.bilico.platform.canEnterPip
 import erl.bilico.platform.enterPipNow
@@ -58,15 +59,22 @@ import erl.bilico.ui.LocalNavEntry
 import erl.bilico.ui.LocalRouteIsTop
 import erl.bilico.ui.LocalRouteMinimized
 import erl.bilico.ui.LocalRouteTransition
+import erl.bilico.ui.LocalVerticalRailActive
 import erl.bilico.ui.NavState
 import erl.bilico.ui.Route
+import erl.bilico.ui.PublishVerticalRailTopButtons
+import erl.bilico.ui.VerticalRailButton
+import erl.bilico.ui.backRailButton
 import erl.bilico.ui.isPlayback
 import erl.bilico.ui.components.LocalCommentSeek
 import erl.bilico.ui.components.SPONSOR_BADGE_CONFIRMED
 import erl.bilico.ui.components.SPONSOR_BADGE_TEXT
 import erl.bilico.ui.pageContainerColor
 import io.github.suqi8.coui.kmp.icon.COUIIcons
+import io.github.suqi8.coui.kmp.icon.extended.Download
 import io.github.suqi8.coui.kmp.icon.extended.Playlist
+import io.github.suqi8.coui.kmp.icon.extended.ScreenMirroring
+import io.github.suqi8.coui.kmp.icon.extended.Share
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -609,6 +617,42 @@ fun VideoScreen(
         }
     }
     val onShareVideo: () -> Unit = { shareVideo(context, state.detail?.title.orEmpty(), bvid) }
+    val screenConfig = LocalScreenConfig.current
+    val outerDuoVideo = LocalVerticalRailActive.current &&
+        !screenConfig.isLandscape && screenConfig.maxScreenWidthDp < 600
+    if (outerDuoVideo) {
+        PublishVerticalRailTopButtons(
+            ownerKey = "video_outer_screen_rail",
+            topButtons = listOf(
+                backRailButton { if (fullscreen) applyFullscreen(false) else nav.pop() },
+            ),
+            actionPill = listOf(
+                VerticalRailButton(
+                    icon = COUIIcons.Share,
+                    contentDescription = "分享",
+                    onClick = onShareVideo,
+                ),
+                VerticalRailButton(
+                    icon = COUIIcons.Playlist,
+                    contentDescription = "播放队列",
+                    onClick = { queueSheetVisible = true },
+                ),
+                VerticalRailButton(
+                    icon = COUIIcons.Download,
+                    contentDescription = "缓存",
+                    onClick = { downloadDialogVisible = true },
+                ),
+            ),
+            bottomButtons = listOf(
+                VerticalRailButton(
+                    icon = COUIIcons.ScreenMirroring,
+                    contentDescription = "全屏",
+                    slotKey = "end",
+                    onClick = { applyFullscreen(!fullscreen) },
+                ),
+            ),
+        )
+    }
     val onSeekCommentMs: (Long) -> Unit = { ms ->
         player?.let { clock.seekTo(it, ms) }
         if (player?.isPlaying == false) player.play()

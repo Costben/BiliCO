@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -33,11 +34,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.suqi8.coui.kmp.basic.Text
 import io.github.suqi8.coui.kmp.utils.CouiSystemBarsApplier
 import kotlinx.coroutines.delay
+import kotlin.math.abs
 
 data class ScreenConfig(
     val screenWidthDp: Int = 390,
@@ -49,6 +52,214 @@ data class ScreenConfig(
 
 /** 宽屏判定阈值：短边达到该宽度即视为平板或折叠屏展开态。 */
 internal const val WideScreenMinWidthDp = 600
+
+@Immutable
+data class DuoSafeAreaInsets(
+    val left: Dp = 0.dp,
+    val top: Dp = 0.dp,
+    val right: Dp = 0.dp,
+    val bottom: Dp = 0.dp,
+)
+
+enum class DuoVerticalBarEdge { None, Leading, Trailing }
+
+@Immutable
+data class DuoReservedRect(
+    val left: Dp,
+    val top: Dp,
+    val right: Dp,
+    val bottom: Dp,
+    val active: Boolean = true,
+)
+
+@Immutable
+data class DuoWindowGeometry(
+    val safeArea: DuoSafeAreaInsets = DuoSafeAreaInsets(),
+    val verticalBarEdge: DuoVerticalBarEdge = DuoVerticalBarEdge.None,
+    val occlusions: List<DuoReservedRect> = emptyList(),
+    val divisions: List<DuoReservedRect> = emptyList(),
+)
+
+@Immutable
+data class DuoExpandedInlineHeaderSpec(
+    val topPadding: Dp,
+    val rowHeight: Dp,
+    val leftClearance: Dp,
+    val rightClearance: Dp,
+) {
+    val totalHeight: Dp get() = topPadding + rowHeight
+}
+
+/** 根节点已替子树扣除的左右安全区（如折叠态垂直系统栏），防止子页面重复避让。 */
+val LocalConsumedSideSafePadding = staticCompositionLocalOf { DuoSafeAreaInsets() }
+
+internal fun parseDuoReservedRects(encoded: String): List<DuoReservedRect> {
+    if (encoded.isBlank()) return emptyList()
+    return encoded.split(';').mapNotNull { entry ->
+        val parts = entry.split(',')
+        if (parts.size < 4) return@mapNotNull null
+        val left = parts[0].toFloatOrNull() ?: return@mapNotNull null
+        val top = parts[1].toFloatOrNull() ?: return@mapNotNull null
+        val right = parts[2].toFloatOrNull() ?: return@mapNotNull null
+        val bottom = parts[3].toFloatOrNull() ?: return@mapNotNull null
+        if (right <= left || bottom <= top) return@mapNotNull null
+        DuoReservedRect(left.dp, top.dp, right.dp, bottom.dp, parts.getOrNull(4) != "0")
+    }
+}
+
+internal fun resolvePortraitSideBarSafePadding(
+    isLandscape: Boolean,
+    safeLeftDp: Float,
+    safeRightDp: Float,
+): Pair<Float, Float> {
+    if (isLandscape) return 0f to 0f
+    val maxSide = maxOf(safeLeftDp, safeRightDp)
+    val diff = abs(safeLeftDp - safeRightDp)
+    if (maxSide < 24f || diff < 16f) return 0f to 0f
+    return safeLeftDp.coerceAtLeast(0f) to safeRightDp.coerceAtLeast(0f)
+}
+
+internal fun resolveDuoVerticalBarEdge(
+    isLandscape: Boolean,
+    geometry: DuoWindowGeometry,
+): DuoVerticalBarEdge {
+    val left = geometry.safeArea.left.value
+    val right = geometry.safeArea.right.value
+    if (maxOf(left, right) < 24f || abs(left - right) < 16f) return DuoVerticalBarEdge.None
+    if (isLandscape) {
+        return when (geometry.verticalBarEdge) {
+            DuoVerticalBarEdge.Leading, DuoVerticalBarEdge.Trailing -> geometry.verticalBarEdge
+            DuoVerticalBarEdge.None -> DuoVerticalBarEdge.None
+        }
+    }
+    return when (geometry.verticalBarEdge) {
+        DuoVerticalBarEdge.Leading, DuoVerticalBarEdge.Trailing -> geometry.verticalBarEdge
+        DuoVerticalBarEdge.None -> if (right >= left) DuoVerticalBarEdge.Trailing else DuoVerticalBarEdge.Leading
+    }
+}
+
+internal fun resolveVerticalRailTopOffset(
+    edge: DuoVerticalBarEdge,
+    windowWidthDp: Float,
+    geometry: DuoWindowGeometry,
+): Dp {
+    val activeSideOcclusions = geometry.occlusions.filter { occ ->
+        if (!occ.active) return@filter false
+        if (edge == DuoVerticalBarEdge.Trailing) {
+            occ.right.value >= windowWidthDp - 96f && occ.top.value < 220f
+        } else {
+            occ.left.value <= 96f && occ.top.value < 220f
+        }
+    }
+    val fallbackBottom = if (windowWidthDp >= 600f) 118f else 174f
+    val maxBottom = activeSideOcclusions.maxOfOrNull { it.bottom.value } ?: fallbackBottom
+    return if (windowWidthDp >= 600f) {
+        (maxBottom - 10f).coerceIn(106f, 112f).dp
+    } else {
+        (maxBottom - 14f).coerceIn(96f, 220f).dp
+    }
+}
+
+internal fun resolveVerticalRailCenterOffsetX(
+    edge: DuoVerticalBarEdge,
+    windowWidthDp: Float,
+    railWidthDp: Float,
+    geometry: DuoWindowGeometry,
+): Dp {
+    if (edge == DuoVerticalBarEdge.None || railWidthDp <= 0f) return 0.dp
+    val innerOcclusions = geometry.occlusions.filter { occ ->
+        if (!occ.active) return@filter false
+        val width = occ.right.value - occ.left.value
+        val inTopBand = occ.top.value < 220f
+        val onRailSide = if (edge == DuoVerticalBarEdge.Trailing) {
+            occ.left.value >= windowWidthDp - railWidthDp - 4f
+        } else {
+            occ.right.value <= railWidthDp + 4f
+        }
+        inTopBand && onRailSide && width in 8f..(railWidthDp - 8f)
+    }
+    val anchor = innerOcclusions.minByOrNull { it.right.value - it.left.value }
+    if (anchor == null) {
+        return if (railWidthDp >= 72f) {
+            (if (edge == DuoVerticalBarEdge.Trailing) -6f else 6f).dp
+        } else {
+            0.dp
+        }
+    }
+    val targetCenter = (anchor.left.value + anchor.right.value) / 2f
+    val railCenter = if (edge == DuoVerticalBarEdge.Trailing) {
+        windowWidthDp - railWidthDp / 2f
+    } else {
+        railWidthDp / 2f
+    }
+    return (targetCenter - railCenter).coerceIn(-16f, 16f).dp
+}
+
+internal fun resolveVerticalRailCameraCenterY(
+    edge: DuoVerticalBarEdge,
+    windowWidthDp: Float,
+    railWidthDp: Float,
+    geometry: DuoWindowGeometry,
+): Dp? {
+    if (edge == DuoVerticalBarEdge.None || railWidthDp <= 0f) return null
+    val innerOcclusions = geometry.occlusions.filter { occ ->
+        if (!occ.active) return@filter false
+        val width = occ.right.value - occ.left.value
+        val inTopBand = occ.top.value < 120f
+        val onRailSide = if (edge == DuoVerticalBarEdge.Trailing) {
+            occ.left.value >= windowWidthDp - railWidthDp - 4f
+        } else {
+            occ.right.value <= railWidthDp + 4f
+        }
+        inTopBand && onRailSide && width in 8f..(railWidthDp - 8f)
+    }
+    val anchor = innerOcclusions.minByOrNull { it.right.value - it.left.value } ?: return null
+    return ((anchor.top.value + anchor.bottom.value) / 2f).dp
+}
+
+internal fun resolveExpandedInlineHeader(
+    isLandscape: Boolean,
+    windowWidthDp: Float,
+    geometry: DuoWindowGeometry,
+): DuoExpandedInlineHeaderSpec? {
+    if (isLandscape) return null
+    if (resolveDuoVerticalBarEdge(isLandscape, geometry) != DuoVerticalBarEdge.None) return null
+    val safeTop = geometry.safeArea.top.value
+    if (safeTop < 68f) return null
+    val cornerOcc = geometry.occlusions.firstOrNull { occ ->
+        if (!occ.active) return@firstOrNull false
+        val inTopBand = occ.top.value < 56f && occ.bottom.value <= safeTop + 12f && occ.bottom.value > 20f
+        val strictlyRight = occ.left.value >= windowWidthDp * 0.55f
+        val strictlyLeft = occ.right.value <= windowWidthDp * 0.45f
+        inTopBand && (strictlyRight || strictlyLeft)
+    } ?: return null
+    val rowHeight = 44f
+    val topPad = (cornerOcc.top.value + (cornerOcc.bottom.value - cornerOcc.top.value - rowHeight) / 2f)
+        .coerceIn(14f, (safeTop - 16f).coerceAtLeast(14f))
+    val isRight = cornerOcc.left.value >= windowWidthDp * 0.55f
+    val leftClear = if (!isRight) (cornerOcc.right.value + 12f) else 0f
+    val rightClear = if (isRight) (windowWidthDp - cornerOcc.left.value + 12f) else 0f
+    if (windowWidthDp - leftClear - rightClear < 260f) return null
+    return DuoExpandedInlineHeaderSpec(
+        topPadding = topPad.dp,
+        rowHeight = rowHeight.dp,
+        leftClearance = leftClear.dp,
+        rightClearance = rightClear.dp,
+    )
+}
+
+internal fun resolveActiveDivisionGap(
+    windowWidthDp: Float,
+    geometry: DuoWindowGeometry,
+): Pair<Float, Float>? {
+    val div = geometry.divisions.firstOrNull { r ->
+        r.active &&
+            r.left.value > 120f &&
+            r.right.value < windowWidthDp - 120f &&
+            (r.bottom.value - r.top.value) > (r.right.value - r.left.value) * 2f
+    } ?: return null
+    return div.left.value to div.right.value
+}
 
 /** 根据当前屏幕尺寸计算网格列数：竖屏保持 [portraitColumns]，横屏按卡片最小宽度自适应并封顶到 [maxColumns]，不强制额外增列。 */
 internal fun adaptiveGridColumns(
@@ -75,13 +286,20 @@ internal fun quantizeCoverWidthPx(rawPx: Int): Int = when {
 @Composable
 internal fun rememberHorizontalSafePadding(): PaddingValues {
     val direction = LocalLayoutDirection.current
+    val duoSafe = rememberDuoWindowGeometry().safeArea
+    val consumed = LocalConsumedSideSafePadding.current
     val insets = WindowInsets.displayCutout.union(WindowInsets.navigationBars)
         .only(WindowInsetsSides.Horizontal)
         .asPaddingValues()
-    return PaddingValues(
-        start = insets.calculateLeftPadding(direction),
-        end = insets.calculateRightPadding(direction),
-    )
+    val rawLeft = maxOf(insets.calculateLeftPadding(direction), duoSafe.left)
+    val rawRight = maxOf(insets.calculateRightPadding(direction), duoSafe.right)
+    val remainingLeft = (rawLeft - consumed.left).coerceAtLeast(0.dp)
+    val remainingRight = (rawRight - consumed.right).coerceAtLeast(0.dp)
+    return if (direction == LayoutDirection.Rtl) {
+        PaddingValues(start = remainingRight, end = remainingLeft)
+    } else {
+        PaddingValues(start = remainingLeft, end = remainingRight)
+    }
 }
 
 /** 宽屏下为单列卡片列表居中添加额外左右留白，同时保留安全区边距。 */
@@ -267,6 +485,9 @@ internal expect suspend fun awaitWindowLandscapeOrientation(
 
 /** 当前显示区域的最大宽度（dp，取自然方向短边）：折叠屏折叠时为外屏宽度，展开时为内屏宽度。 */
 expect fun platformMaxScreenWidthDp(context: PlatformContext): Int
+
+@Composable
+expect fun rememberDuoWindowGeometry(): DuoWindowGeometry
 
 expect fun setSystemBarsVisible(context: PlatformContext, visible: Boolean)
 

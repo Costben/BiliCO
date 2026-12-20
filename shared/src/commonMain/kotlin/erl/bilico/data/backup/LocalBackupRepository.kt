@@ -218,6 +218,8 @@ internal class LocalBackupRepository(private val context: PlatformContext) {
             SettingsKeys.KEY_UPDATE_CHECKED_AT.name,
             SettingsKeys.KEY_SKIPPED_UPDATE.name,
             SettingsKeys.KEY_SHOW_VIDEO_DISLIKE.name,
+            SettingsKeys.KEY_MESSAGE_BADGE_MODE.name,
+            SettingsKeys.KEY_MESSAGE_UNREAD_TYPES.name,
             SettingsKeys.KEY_TRIPLE_LIKE_STYLE.name,
             SettingsKeys.KEY_PORTRAIT_VIDEO_AUTO_EXPAND.name,
             SettingsKeys.KEY_RELATED_VIDEO_CARD_FRAME.name,
@@ -258,6 +260,13 @@ internal class LocalBackupRepository(private val context: PlatformContext) {
             "auto_next_recommend_popup",
             "auto_next_popup_includes_selections",
             "auto_next_recommend_countdown_seconds",
+            "dynamic_cards_enabled",
+            "dynamic_cards_reserve",
+            "dynamic_cards_activity",
+            "dynamic_cards_game",
+            "dynamic_cards_pgc",
+            "dynamic_cards_video",
+            "dynamic_cards_other",
         )
 
         val ALWAYS_EXCLUDED_KEYS = setOf(

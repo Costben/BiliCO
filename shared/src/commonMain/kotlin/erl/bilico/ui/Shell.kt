@@ -29,12 +29,14 @@ import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -46,18 +48,29 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import erl.bilico.platform.LocalPlatformContext
+import erl.bilico.platform.uptimeMillis
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import erl.bilico.data.settings.HomeTabType
+import erl.bilico.data.settings.HomeTopBarShortcut
+import erl.bilico.data.settings.MessageBadgeMode
+import erl.bilico.data.settings.totalFor
 import erl.bilico.di.AppContainer
 import erl.bilico.player.PlaybackBridge
 import erl.bilico.feature.dynamic.DynamicFilters
@@ -87,6 +100,17 @@ import io.github.suqi8.coui.kmp.basic.rememberSearchResultsTransitionState
 import io.github.suqi8.coui.kmp.blur.LocalBackdrop
 import io.github.suqi8.coui.kmp.blur.rememberLayerBackdrop
 import io.github.suqi8.coui.kmp.blur.rememberLayeredBackdrop
+import io.github.suqi8.coui.kmp.icon.COUIIcons
+import io.github.suqi8.coui.kmp.icon.extended.Add
+import io.github.suqi8.coui.kmp.icon.extended.Close
+import io.github.suqi8.coui.kmp.icon.extended.Settings
+import erl.bilico.ui.components.MenuEditIcon
+import erl.bilico.ui.components.NavDynamicFilledIcon
+import erl.bilico.ui.components.NavDynamicOutlineIcon
+import erl.bilico.ui.components.NavHomeFilledIcon
+import erl.bilico.ui.components.NavHomeOutlineIcon
+import erl.bilico.ui.components.NavMeFilledIcon
+import erl.bilico.ui.components.NavMeOutlineIcon
 import kotlin.math.abs
 
 /** 底栏切页的交叉淡入时长。 */
@@ -196,8 +220,24 @@ fun MainShell(nav: NavState, container: AppContainer) {
         queryKey = searchState.submitted,
     )
 
-    val topBarHeight = pinnedHeight(TitleRowHeight)
+    val verticalRailActive = LocalVerticalRailActive.current
+    val railController = LocalVerticalRailController.current
+    val railCameraCenterY = LocalVerticalRailCameraCenterY.current
+    val statusBarTopDp = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val railHeaderTopPad = if (verticalRailActive) {
+        if (railCameraCenterY != null) {
+            (railCameraCenterY - statusBarTopDp - TitleRowHeight / 2f).coerceAtLeast(0.dp)
+        } else {
+            (12.dp - statusBarTopDp).coerceAtLeast(0.dp)
+        }
+    } else {
+        0.dp
+    }
+    val topBarHeight = pinnedHeight(TitleRowHeight) + railHeaderTopPad
     val account by container.session.account.collectAsStateWithLifecycle()
+    LaunchedEffect(account?.mid, tab) {
+        if (account != null) container.messages.refreshUnread(force = false)
+    }
     var dynamicComposerOpen by remember { mutableStateOf(false) }
     var editProfileOpen by remember { mutableStateOf(false) }
     val homeTabsLayout by container.settings.feed.homeTabs.collectAsStateWithLifecycle()
@@ -447,40 +487,259 @@ fun MainShell(nav: NavState, container: AppContainer) {
         }
         }
 
-        // Layer 3: 悬浮底部导航栏（在搜索面板之下，展开时被面板盖住）
-        CompositionLocalProvider(
-            LocalBackdrop provides if (BlurEffectsEnabled) backdrop else null,
-            LocalPlatformBottomBarMaterialEnabled provides false,
-        ) {
-            PinnedBarDensity {
-                FloatingBottomBar(
-                    tab = tab,
-                    onTab = { target -> if (!feedPanelCovering) nav.setTab(target) },
-                    onReselect = { index ->
-                        if (!feedPanelCovering) {
+        // Layer 3: 悬浮底部导航栏（在搜索面板之下，展开时被面板盖住；垂直栏模式下迁入侧边系统栏）
+        if (!verticalRailActive || railController == null) {
+            CompositionLocalProvider(
+                LocalBackdrop provides if (BlurEffectsEnabled) backdrop else null,
+                LocalPlatformBottomBarMaterialEnabled provides false,
+            ) {
+                PinnedBarDensity {
+                    FloatingBottomBar(
+                        tab = tab,
+                        onTab = { target -> if (!feedPanelCovering) nav.setTab(target) },
+                        onReselect = { index ->
+                            if (!feedPanelCovering) {
+                                when (index) {
+                                    0 -> feedRefreshTick++
+                                    1 -> dynamicRefreshTick++
+                                }
+                            }
+                        },
+                        barBounds = if (feedPanelCovering) null else topBarBounds,
+                        orbVisible = if (enteringOverMain) settledOrbVisible else rawOrbVisible,
+                        leftOrbVisible = tab == DYNAMIC_TAB_INDEX,
+                        onLeftOrbClick = {
+                            if (!feedPanelCovering) {
+                                if (account == null) nav.push(Route.Login) else dynamicComposerOpen = true
+                            }
+                        },
+                        orbOrigin = nav.orbOrigin,
+                        orbArtworkUrl = PlaybackBridge.currentArtworkUrl,
+                        orbIsPlaying = PlaybackBridge.currentIsPlaying && (onMainTab || nav.isMinimizingToOrb),
+                        onOrbClick = { if (!feedPanelCovering) nav.restoreMinimized() },
+                        onOrbTogglePlay = { PlaybackBridge.togglePlayPause(context) },
+                        onOrbStop = { nav.dismissMinimized(pausePlayback = true) },
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .then(if (feedPanelCovering) Modifier.clearAndSetSemantics {} else Modifier),
+                    )
+                }
+            }
+        } else if (onMainTab) {
+            val unreadState by container.messages.unread.collectAsStateWithLifecycle()
+            val messageBadgeMode by container.settings.messageBadgeMode.collectAsStateWithLifecycle()
+            val messageUnreadTypes by container.settings.messageUnreadTypes.collectAsStateWithLifecycle()
+            val unreadCount = if (messageBadgeMode == MessageBadgeMode.HIDDEN) {
+                0
+            } else {
+                unreadState.totalFor(messageUnreadTypes)
+            }
+            val railOwnerKey = "main_shell"
+            val railOwnerToken = remember { Any() }
+            var railLastTapTab by remember { mutableIntStateOf(-1) }
+            var railLastTapTime by remember { mutableLongStateOf(0L) }
+            var railOrbMenuOpen by remember { mutableStateOf(false) }
+            var railOrbBounds by remember { mutableStateOf(IntRect.Zero) }
+            val railTabClick: (Int) -> Unit = { index ->
+                if (!feedPanelCovering) {
+                    val now = uptimeMillis()
+                    when {
+                        index != tab -> {
+                            railLastTapTab = -1
+                            nav.setTab(index)
+                        }
+
+                        railLastTapTab == index && now - railLastTapTime < 300L -> {
+                            railLastTapTab = -1
                             when (index) {
                                 0 -> feedRefreshTick++
                                 1 -> dynamicRefreshTick++
                             }
                         }
-                    },
-                    barBounds = if (feedPanelCovering) null else topBarBounds,
-                    orbVisible = if (enteringOverMain) settledOrbVisible else rawOrbVisible,
-                    leftOrbVisible = tab == DYNAMIC_TAB_INDEX,
-                    onLeftOrbClick = {
-                        if (!feedPanelCovering) {
-                            if (account == null) nav.push(Route.Login) else dynamicComposerOpen = true
+
+                        else -> {
+                            railLastTapTab = index
+                            railLastTapTime = now
                         }
-                    },
-                    orbOrigin = nav.orbOrigin,
-                    orbArtworkUrl = PlaybackBridge.currentArtworkUrl,
-                    orbIsPlaying = PlaybackBridge.currentIsPlaying && (onMainTab || nav.isMinimizingToOrb),
-                    onOrbClick = { if (!feedPanelCovering) nav.restoreMinimized() },
-                    onOrbTogglePlay = { PlaybackBridge.togglePlayPause(context) },
-                    onOrbStop = { nav.dismissMinimized(pausePlayback = true) },
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .then(if (feedPanelCovering) Modifier.clearAndSetSemantics {} else Modifier),
+                    }
+                }
+            }
+            val shortcutClick: (HomeTopBarShortcut) -> Unit = { shortcut ->
+                when (shortcut) {
+                    HomeTopBarShortcut.AVATAR -> nav.setTab(ME_TAB_INDEX)
+                    HomeTopBarShortcut.SEARCH -> openFeedSearch()
+                    HomeTopBarShortcut.MESSAGES -> nav.push(Route.Messages)
+                    HomeTopBarShortcut.HISTORY -> nav.push(Route.History)
+                    HomeTopBarShortcut.FAVORITES -> nav.push(Route.Favorites)
+                    HomeTopBarShortcut.WATCH_LATER -> nav.push(Route.WatchLater)
+                    HomeTopBarShortcut.DOWNLOADS -> nav.push(Route.Downloads)
+                    HomeTopBarShortcut.BANGUMI_FOLLOW -> nav.push(Route.BangumiFollow)
+                    HomeTopBarShortcut.FOLLOWING -> nav.push(Route.Following)
+                    HomeTopBarShortcut.SPACE -> account?.mid?.let { nav.push(Route.Space(it)) } ?: nav.push(Route.Login)
+                    HomeTopBarShortcut.BLOCK_MANAGER -> nav.push(Route.BlockManager)
+                    HomeTopBarShortcut.SETTINGS -> nav.push(Route.Settings)
+                    HomeTopBarShortcut.REFRESH -> feedRefreshTick++
+                }
+            }
+            val railTopButtons = when (tab) {
+                0 -> if (searchExpanded) {
+                    listOf(
+                        VerticalRailButton(
+                            icon = COUIIcons.Close,
+                            contentDescription = "关闭搜索",
+                            active = true,
+                            slotKey = "close_search",
+                            onClick = cancelFeedSearch,
+                        ),
+                    )
+                } else {
+                    homeTopBarShortcuts.right.map { shortcut ->
+                        VerticalRailButton(
+                            icon = shortcut.iconVector(),
+                            contentDescription = shortcut.label,
+                            badgeCount = if (shortcut == HomeTopBarShortcut.MESSAGES) unreadCount else 0,
+                            slotKey = "shortcut_${shortcut.id}",
+                            onClick = { shortcutClick(shortcut) },
+                        )
+                    }
+                }
+
+                ME_TAB_INDEX -> if (account != null) {
+                    listOf(
+                        VerticalRailButton(
+                            icon = MenuEditIcon,
+                            contentDescription = "编辑资料",
+                            slotKey = "edit_profile",
+                            onClick = { editProfileOpen = true },
+                        ),
+                    )
+                } else {
+                    emptyList()
+                }
+
+                else -> emptyList()
+            }
+            val railOrbVisible = if (enteringOverMain) settledOrbVisible else rawOrbVisible
+            val orbOrigin = nav.orbOrigin
+            val orbCapturedKey = remember(orbOrigin) { intArrayOf(-1) }
+            val orbArtworkUrl = PlaybackBridge.currentArtworkUrl
+            val orbIsPlaying = PlaybackBridge.currentIsPlaying && (onMainTab || nav.isMinimizingToOrb)
+            val railBottomButtons = buildList {
+                when (tab) {
+                    DYNAMIC_TAB_INDEX -> add(
+                        VerticalRailButton(
+                            icon = COUIIcons.Add,
+                            contentDescription = "发动态",
+                            slotKey = "end",
+                            onClick = {
+                                if (!feedPanelCovering) {
+                                    if (account == null) nav.push(Route.Login) else dynamicComposerOpen = true
+                                }
+                            },
+                        ),
+                    )
+
+                    ME_TAB_INDEX -> add(
+                        VerticalRailButton(
+                            icon = COUIIcons.Settings,
+                            contentDescription = "设置",
+                            slotKey = "end",
+                            onClick = { nav.push(Route.Settings) },
+                        ),
+                    )
+                }
+                if (railOrbVisible) {
+                    add(
+                        VerticalRailButton(
+                            icon = NavHomeFilledIcon,
+                            contentDescription = "后台播放",
+                            slotKey = "fusion",
+                            onBoundsChanged = { bounds ->
+                                railOrbBounds = bounds
+                            },
+                            onClick = { if (!feedPanelCovering) nav.restoreMinimized() },
+                            onLongClick = { railOrbMenuOpen = true },
+                            customContent = {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .onGloballyPositioned { coords ->
+                                            orbOrigin?.bounds = Rect(
+                                                coords.positionInRoot(),
+                                                Size(coords.size.width.toFloat(), coords.size.height.toFloat()),
+                                            )
+                                        }
+                                        .drawWithContent {
+                                            if (orbOrigin != null && orbOrigin.recording) {
+                                                val key = orbOrigin.refreshKey
+                                                orbOrigin.layer.setOffscreenCaching(true)
+                                                if (orbCapturedKey[0] != key) {
+                                                    orbOrigin.layer.record { this@drawWithContent.drawContent() }
+                                                    orbCapturedKey[0] = key
+                                                }
+                                                drawLayer(orbOrigin.layer)
+                                            } else {
+                                                orbOrigin?.layer?.setOffscreenCaching(false)
+                                                drawContent()
+                                            }
+                                        },
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    PlaybackOrbContent(
+                                        artworkUrl = orbArtworkUrl,
+                                        isPlaying = orbIsPlaying,
+                                    )
+                                }
+                            },
+                        ),
+                    )
+                }
+            }
+            val railContent = VerticalRailContent(
+                ownerKey = railOwnerKey,
+                topButtons = railTopButtons,
+                navTabs = listOf(
+                    VerticalRailButton(
+                        icon = if (tab == 0) NavHomeFilledIcon else NavHomeOutlineIcon,
+                        contentDescription = "推荐",
+                        label = "推荐",
+                        active = tab == 0,
+                        onClick = { railTabClick(0) },
+                    ),
+                    VerticalRailButton(
+                        icon = if (tab == 1) NavDynamicFilledIcon else NavDynamicOutlineIcon,
+                        contentDescription = "动态",
+                        label = "动态",
+                        active = tab == 1,
+                        onClick = { railTabClick(1) },
+                    ),
+                    VerticalRailButton(
+                        icon = if (tab == ME_TAB_INDEX) NavMeFilledIcon else NavMeOutlineIcon,
+                        contentDescription = "我的",
+                        label = "我的",
+                        active = tab == ME_TAB_INDEX,
+                        onClick = { railTabClick(ME_TAB_INDEX) },
+                    ),
+                ),
+                bottomButtons = railBottomButtons,
+            )
+            SideEffect { railController.publish(railContent, railOwnerToken) }
+            DisposableEffect(railController, railOwnerKey, railOwnerToken) {
+                onDispose { railController.clear(railOwnerKey, railOwnerToken) }
+            }
+            LaunchedEffect(Unit) { topBarBounds.reportBottomBar(0f) }
+            PublishRailAnchoredPopup(
+                ownerKey = "main_shell_orb_menu",
+                buttonBounds = railOrbBounds,
+                active = railOrbMenuOpen && railOrbVisible,
+            ) {
+                PlaybackOrbMenu(
+                    expanded = true,
+                    isPlaying = orbIsPlaying,
+                    onDismissRequest = { railOrbMenuOpen = false },
+                    onTogglePlay = { PlaybackBridge.togglePlayPause(context) },
+                    onStopPlayback = { nav.dismissMinimized(pausePlayback = true) },
+                    popupPositionProvider = remember { verticalRailPopupPositionProvider { railOrbBounds } },
                 )
             }
         }

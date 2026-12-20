@@ -63,6 +63,7 @@ import erl.bilico.player.LocalStageVideoScale
 import erl.bilico.ui.LocalNavEntry
 import erl.bilico.ui.LocalNavState
 import erl.bilico.ui.LocalRouteIsTop
+import erl.bilico.ui.LocalActiveDivisionGap
 import erl.bilico.ui.pageContainerColor
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlin.math.min
@@ -91,6 +92,7 @@ internal fun VideoFullscreenStage(
 ) {
     val context = LocalPlatformContext.current
     val screenConfig = LocalScreenConfig.current
+    val activeDivisionGap = LocalActiveDivisionGap.current
     val windowLandscape = screenConfig.isLandscape
     val currentWindowLandscape by rememberUpdatedState(windowLandscape)
     val currentLandscapeSide by rememberUpdatedState(landscapeSide)
@@ -330,9 +332,15 @@ internal fun VideoFullscreenStage(
     val statusBarPillPath = remember { Path() }
     val statusBarPillSize = remember { FloatArray(3) }
     val statusBarPx = rememberStableStatusBarHeightPx()
+    val stageTopInsetPx = if (foldableMode && !windowLandscape && isWideScreen) {
+        with(LocalDensity.current) { 54.dp.toPx() }
+    } else {
+        statusBarPx
+    }
     var portraitWidth by remember { mutableIntStateOf(0) }
     var portraitHeight by remember { mutableIntStateOf(0) }
     var splitPlayerWidthPx by remember { mutableIntStateOf(0) }
+    var splitDetailLeftPx by remember { mutableIntStateOf(0) }
     var splitPlayerHeightPx by remember { mutableIntStateOf(0) }
     val stageBox = remember { IntArray(2) }
     val currentLandscapeForLayer by rememberUpdatedState(windowLandscape)
@@ -558,7 +566,7 @@ internal fun VideoFullscreenStage(
                             val hideTop = if (portraitResizable && collapseAlpha() <= 0.001f) {
                                 val currentVideoH = slotHeight.floatValue.takeIf { it > 0f } ?: slotMetrics[1]
                                 val currentDetailTop = (currentVideoH - minSlotPx).roundToInt().coerceAtLeast(0)
-                                (statusBarPx + currentVideoH - currentDetailTop).coerceIn(0f, size.height)
+                                (stageTopInsetPx + currentVideoH - currentDetailTop).coerceIn(0f, size.height)
                             } else {
                                 0f
                             }
@@ -613,7 +621,7 @@ internal fun VideoFullscreenStage(
                 portraitResizable = portraitResizable,
                 collapseAlpha = collapseAlpha,
                 slotHeightPx = { slotHeight.floatValue.takeIf { it > 0f } ?: slotMetrics[1] },
-                statusBarPx = statusBarPx,
+                statusBarPx = stageTopInsetPx,
             )
 
             // 3: 播放器
@@ -657,7 +665,7 @@ internal fun VideoFullscreenStage(
                         if (s == null) {
                             transformOrigin = TransformOrigin.Center
                             translationX = 0f
-                            translationY = if (windowLandscape) 0f else statusBarPx
+                            translationY = if (windowLandscape) 0f else stageTopInsetPx
                             scaleX = 1f
                             scaleY = 1f
                             rotationZ = if (windowLandscape &&
@@ -675,7 +683,7 @@ internal fun VideoFullscreenStage(
                             val p = progress.value
                             transformOrigin = TransformOrigin.Center
                             translationX = 0f
-                            translationY = (statusBarPx + slotH * 0.5f - portH * 0.5f) * (1f - p)
+                            translationY = (stageTopInsetPx + slotH * 0.5f - portH * 0.5f) * (1f - p)
                             scaleX = s
                             scaleY = s
                             rotationZ = 0f
@@ -689,7 +697,7 @@ internal fun VideoFullscreenStage(
                             val p = progress.value
                             transformOrigin = TransformOrigin.Center
                             translationX = portW * 0.5f - portH * 0.5f
-                            translationY = lerp(statusBarPx + videoH * 0.5f, portH * 0.5f, p) - portW * 0.5f
+                            translationY = lerp(stageTopInsetPx + videoH * 0.5f, portH * 0.5f, p) - portW * 0.5f
                             scaleX = s
                             scaleY = s
                             rotationZ = p * angle.value + reorient.value
@@ -807,7 +815,7 @@ internal fun VideoFullscreenStage(
                     } else {
                         slotMetrics[1]
                     }
-                    val playerTopEnd = (statusBarPx + currentVideoH).coerceIn(0f, size.height)
+                    val playerTopEnd = (stageTopInsetPx + currentVideoH).coerceIn(0f, size.height)
                     if ((!portraitResizable || collapseAlpha() <= 0.001f) && playerTopEnd > 0f) {
                         drawRect(Color.Black, size = Size(size.width, playerTopEnd))
                         if (playerTopEnd < size.height) {
@@ -821,7 +829,7 @@ internal fun VideoFullscreenStage(
                         drawRect(pageSurface)
                         val barBgAlpha = if (portraitResizable) (1f - collapseAlpha()).coerceIn(0f, 1f) else 1f
                         if (barBgAlpha > 0.001f) {
-                            drawRect(Color.Black.copy(alpha = barBgAlpha), size = Size(size.width, statusBarPx))
+                            drawRect(Color.Black.copy(alpha = barBgAlpha), size = Size(size.width, stageTopInsetPx))
                         }
                     }
                 }
@@ -834,13 +842,29 @@ internal fun VideoFullscreenStage(
             portraitHeight = winH
         }
         val isSplit = splitLandscape
+        val divisionGapPx = if (isSplit && activeDivisionGap != null) {
+            val left = with(density) { activeDivisionGap.first.dp.roundToPx() }
+            val right = with(density) { activeDivisionGap.second.dp.roundToPx() }
+            if (left > 0 && right > left && right < winW) left to right else null
+        } else {
+            null
+        }
         val splitDetailW = if (isSplit) {
-            min((winW * 0.42f).roundToInt(), with(density) { 420.dp.roundToPx() })
-                .coerceIn(1, (winW - 1).coerceAtLeast(1))
+            if (divisionGapPx != null) {
+                (winW - divisionGapPx.second).coerceAtLeast(1)
+            } else {
+                min((winW * 0.42f).roundToInt(), with(density) { 420.dp.roundToPx() })
+                    .coerceIn(1, (winW - 1).coerceAtLeast(1))
+            }
         } else {
             0
         }
-        val splitPlayerW = if (isSplit) (winW - splitDetailW).coerceAtLeast(1) else winW
+        val splitPlayerW = if (isSplit) {
+            (divisionGapPx?.first ?: (winW - splitDetailW)).coerceAtLeast(1)
+        } else {
+            winW
+        }
+        val splitDetailLeft = if (isSplit) divisionGapPx?.second ?: splitPlayerW else 0
         val fullFrac = splitFullHeightFraction.value.coerceIn(0f, 1f)
         val splitPlayerH = if (isSplit && (splitBelowContent != null || fullFrac < 0.999f)) {
             val minBelowPx = min(with(density) { 108.dp.roundToPx() }, (winH * 0.30f).roundToInt())
@@ -859,6 +883,7 @@ internal fun VideoFullscreenStage(
             winH
         }
         splitPlayerWidthPx = splitPlayerW
+        splitDetailLeftPx = splitDetailLeft
         splitPlayerHeightPx = splitPlayerH
         danmakuCompensation.splitTargetWidthPx = if (fullscreen) winW else splitPlayerW
         danmakuCompensation.splitTargetHeightPx = if (fullscreen) winH else splitPlayerH
@@ -885,7 +910,7 @@ internal fun VideoFullscreenStage(
         val detailTop = if (portraitResizable) {
             (videoH - minSlotPx).roundToInt().coerceAtLeast(0)
         } else {
-            (statusBarPx + videoH).roundToInt()
+            (stageTopInsetPx + videoH).roundToInt()
         }
         val detailMeasureTop = if (portraitResizable && freezeDetailHeight) {
             (slotFloor[0] - minSlotPx).roundToInt().coerceAtLeast(0)
@@ -935,7 +960,7 @@ internal fun VideoFullscreenStage(
         val overlay = measurables[4].measure(Constraints.fixed(winW, winH))
         layout(winW, winH) {
             if (isSplit) {
-                detail.place(splitPlayerW, 0)
+                detail.place(splitDetailLeftPx, 0)
                 if (splitBelow.width > 0 && splitBelow.height > 0) splitBelow.place(0, splitPlayerH)
             } else {
                 detail.place(0, if (windowLandscape) 0 else detailTop)

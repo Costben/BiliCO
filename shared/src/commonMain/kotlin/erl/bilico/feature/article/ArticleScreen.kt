@@ -79,10 +79,13 @@ import erl.bilico.ui.LocalImageOriginRowKey
 import erl.bilico.ui.LocalImageOriginScope
 import erl.bilico.ui.LocalRouteTransition
 import erl.bilico.ui.LocalTopBarBounds
+import erl.bilico.ui.LocalVerticalRailActive
 import erl.bilico.ui.NavState
 import erl.bilico.ui.PinnedBarDensity
+import erl.bilico.ui.PublishVerticalRailTopButtons
 import erl.bilico.ui.Route
 import erl.bilico.ui.TopBarBounds
+import erl.bilico.ui.backRailButton
 import erl.bilico.ui.components.Avatar
 import erl.bilico.ui.components.BackIconButton
 import erl.bilico.ui.components.ErrorState
@@ -524,6 +527,11 @@ private fun ArticlePage(
             LocalEdgeToEdge provides true,
         ) {
             PinnedBarDensity {
+                val railActive = LocalVerticalRailActive.current
+                PublishVerticalRailTopButtons(
+                    ownerKey = "article",
+                    topButtons = listOf(backRailButton(onClick = nav::pop)),
+                )
                 SmallTopAppBar(
                     title = initialTitle.ifBlank { "专栏详情" },
                     modifier = Modifier
@@ -533,7 +541,7 @@ private fun ArticlePage(
                     showDivider = false,
                     gradientGlass = BlurEffectsEnabled,
                     scrollBehavior = scrollBehavior,
-                    navigationIcon = { BackIconButton(onClick = nav::pop) },
+                    navigationIcon = { if (!railActive) BackIconButton(onClick = nav::pop) },
                     actions = {
                         if (!isLandscape && article != null && commentOid > 0L) {
                             val totalComments = maxOf((commentState?.total ?: 0).toLong(), article.stats?.reply ?: 0L)

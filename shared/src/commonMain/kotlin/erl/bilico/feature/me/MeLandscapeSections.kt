@@ -62,6 +62,7 @@ import erl.bilico.data.model.HistoryBusiness
 import erl.bilico.data.model.HistoryItem
 import erl.bilico.data.model.LibraryVideo
 import erl.bilico.data.settings.MeLandscapeSection
+import erl.bilico.data.settings.totalFor
 import erl.bilico.data.util.Formatters
 import erl.bilico.di.AppContainer
 import erl.bilico.feature.favorite.FavoriteFoldersViewModel
@@ -210,6 +211,8 @@ internal fun MeLandscapeRightPane(
     val followingState = followingVm?.state?.collectAsStateWithLifecycle()?.value
     val downloadTasks by container.downloads.tasks.collectAsStateWithLifecycle()
     val unread by container.messages.unread.collectAsStateWithLifecycle()
+    val messageUnreadTypes by container.settings.messageUnreadTypes.collectAsStateWithLifecycle()
+    val unreadTotal = unread.totalFor(messageUnreadTypes)
 
     val scheme = COUITheme.colorScheme
     val contentTop = glassBarContentTop(topInset, 10.dp)
@@ -364,7 +367,7 @@ internal fun MeLandscapeRightPane(
                             ) {
                                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                     Text(
-                                        text = if (!loggedIn) "登录后查看消息" else if (unread.total > 0) "共 ${unread.total} 条未读消息" else "暂无未读消息",
+                                        text = if (!loggedIn) "登录后查看消息" else if (unreadTotal > 0) "共 $unreadTotal 条未读消息" else "暂无未读消息",
                                         fontSize = 15.sp,
                                         fontWeight = FontWeight.Medium,
                                         color = scheme.onSurface,

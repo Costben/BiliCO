@@ -44,14 +44,18 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import erl.bilico.data.model.DynamicHotReply
 import erl.bilico.data.model.DynamicImage
 import erl.bilico.data.model.DynamicItemUi
 import erl.bilico.data.model.DynamicKind
 import erl.bilico.data.model.DynamicVideoCard
+import erl.bilico.data.settings.DynamicCardDisplaySettings
 import erl.bilico.data.util.Formatters
 import erl.bilico.data.util.VideoAspectCache
+import erl.bilico.di.LocalAppContainer
 import erl.bilico.ui.components.PortraitVideoCoverBadge
+import kotlinx.coroutines.flow.MutableStateFlow
 import erl.bilico.feature.comment.LikeFilledIcon
 import erl.bilico.feature.comment.LikeOutlineIcon
 import erl.bilico.ui.ExpandOrigin
@@ -77,6 +81,7 @@ import io.github.suqi8.coui.kmp.icon.line.Comment
 import io.github.suqi8.coui.kmp.theme.COUITheme
 
 private val ForwardCardShape = SquircleShape(10.dp)
+private val DefaultDynamicCardSettingsFlow = MutableStateFlow(DynamicCardDisplaySettings())
 
 @Composable
 internal fun DynamicCard(
@@ -98,6 +103,9 @@ internal fun DynamicCard(
 ) {
     val isDark = COUITheme.colorScheme.background.luminance() < 0.5f
     val linkBlue = hyperlinkColor()
+    val dynamicCardSettings by (LocalAppContainer.current?.settings?.dynamicCards?.state ?: DefaultDynamicCardSettingsFlow)
+        .collectAsStateWithLifecycle()
+    val visibleCommonCard = item.commonCard?.takeIf { dynamicCardSettings.shouldShow(it.kind) }
     val video = item.video
     val live = item.live
     val cardCornerRadius = COUITheme.dimens.card.cornerRadius
@@ -207,9 +215,10 @@ internal fun DynamicCard(
                 modifier = Modifier.padding(top = 8.dp),
             )
         }
-        if (item.commonCard != null && item.images.isEmpty()) {
+        if (visibleCommonCard != null && item.images.isEmpty()) {
             DynamicCommonCardView(
-                card = item.commonCard,
+                card = visibleCommonCard,
+                dynamicId = item.dynamicId,
                 modifier = Modifier.padding(top = 8.dp),
             )
         }
@@ -238,6 +247,7 @@ internal fun DynamicCard(
                 isDark = isDark,
                 linkBlue = linkBlue,
                 isDetail = isDetail,
+                dynamicCardSettings = dynamicCardSettings,
                 onOpenUser = onOpenUser,
                 onOpenVideo = onOpenVideo,
                 onOpenImage = onOpenImage,
@@ -255,9 +265,10 @@ internal fun DynamicCard(
                     onOpenImage = onOpenImage,
                     modifier = Modifier.padding(top = 8.dp),
                 )
-                item.commonCard?.let { commonCard ->
+                visibleCommonCard?.let { commonCard ->
                     DynamicCommonCardView(
                         card = commonCard,
+                        dynamicId = item.dynamicId,
                         modifier = Modifier.padding(top = 8.dp),
                     )
                 }
@@ -481,6 +492,7 @@ private fun ForwardBox(
     isDark: Boolean,
     linkBlue: Color,
     isDetail: Boolean,
+    dynamicCardSettings: DynamicCardDisplaySettings,
     onOpenUser: (Long) -> Unit,
     onOpenVideo: (String, ExpandOrigin?) -> Unit,
     onOpenImage: (List<DynamicImage>, Int) -> Unit,
@@ -489,6 +501,7 @@ private fun ForwardBox(
     rowKey: Any? = null,
     modifier: Modifier = Modifier,
 ) {
+    val visibleCommonCard = item.commonCard?.takeIf { dynamicCardSettings.shouldShow(it.kind) }
     val bgColor = if (isDark) Color(0xFF2B2D31) else Color(0xFFF2F3F5)
     val borderColor = if (isDark) Color(0xFF3A3D42) else Color(0x14000000)
     val topBar = LocalTopBarBounds.current
@@ -570,9 +583,10 @@ private fun ForwardBox(
                 modifier = Modifier.padding(top = 8.dp),
             )
         }
-        if (item.commonCard != null && item.images.isEmpty()) {
+        if (visibleCommonCard != null && item.images.isEmpty()) {
             DynamicCommonCardView(
-                card = item.commonCard,
+                card = visibleCommonCard,
+                dynamicId = item.dynamicId,
                 modifier = Modifier.padding(top = 8.dp),
             )
         }
@@ -595,9 +609,10 @@ private fun ForwardBox(
                     onOpenImage = onOpenImage,
                     modifier = Modifier.padding(top = 8.dp),
                 )
-                item.commonCard?.let { commonCard ->
+                visibleCommonCard?.let { commonCard ->
                     DynamicCommonCardView(
                         card = commonCard,
+                        dynamicId = item.dynamicId,
                         modifier = Modifier.padding(top = 8.dp),
                     )
                 }

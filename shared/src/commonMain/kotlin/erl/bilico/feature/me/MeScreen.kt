@@ -65,7 +65,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.shape.CircleShape
+import erl.bilico.data.settings.MessageBadgeMode
 import erl.bilico.data.settings.MeLandscapeSection
+import erl.bilico.data.settings.totalFor
 import erl.bilico.platform.LocalScreenConfig
 import erl.bilico.platform.rememberHorizontalSafePadding
 import erl.bilico.platform.rememberSingleColumnHorizontalPadding
@@ -134,6 +137,9 @@ fun MeScreen(
     val appLoginAvailable by container.session.appLoginAvailable.collectAsStateWithLifecycle()
     val sessions by container.session.sessions.collectAsStateWithLifecycle()
     val unread by container.messages.unread.collectAsStateWithLifecycle()
+    val messageBadgeMode by container.settings.messageBadgeMode.collectAsStateWithLifecycle()
+    val messageUnreadTypes by container.settings.messageUnreadTypes.collectAsStateWithLifecycle()
+    val unreadTotal = unread.totalFor(messageUnreadTypes)
     val downloadTasks by container.downloads.tasks.collectAsStateWithLifecycle()
     val activeDownloadCount = remember(downloadTasks) { downloadTasks.count { it.isActive } }
     val completedDownloadCount = remember(downloadTasks) { downloadTasks.count { it.isCompleted } }
@@ -222,7 +228,8 @@ fun MeScreen(
             if (isLandscape) {
                 MeLandscapeEntriesCard(
                     focusedSection = focusedSection,
-                    unreadCount = unread.total,
+                    unreadCount = if (messageBadgeMode == MessageBadgeMode.HIDDEN) 0 else unreadTotal,
+                    unreadBadgeMode = messageBadgeMode,
                     activeDownloadCount = activeDownloadCount,
                     completedDownloadCount = completedDownloadCount,
                     activeDownloadProgress = activeDownloadProgress,
@@ -250,8 +257,12 @@ fun MeScreen(
                         icon = MeMessageIcon,
                         palette = MeIconPalette.Green,
                         position = CardListPosition.Middle,
-                        statusText = unread.total.takeIf { it > 0 }?.toString(),
-                        showRedDot = unread.total > 0,
+                        statusText = if (messageBadgeMode == MessageBadgeMode.NUMBER) {
+                            unreadTotal.takeIf { it > 0 }?.toString()
+                        } else {
+                            null
+                        },
+                        showRedDot = messageBadgeMode != MessageBadgeMode.HIDDEN && unreadTotal > 0,
                         onClick = { selectOrOpen(MeLandscapeSection.MESSAGES, Route.Messages) },
                     )
                     EntryRow(
@@ -658,6 +669,7 @@ private val ME_LANDSCAPE_ENTRY_SPECS = listOf(
 private fun MeLandscapeEntriesCard(
     focusedSection: MeLandscapeSection?,
     unreadCount: Int,
+    unreadBadgeMode: MessageBadgeMode,
     activeDownloadCount: Int,
     completedDownloadCount: Int,
     activeDownloadProgress: Float,
@@ -803,9 +815,21 @@ private fun MeLandscapeEntriesCard(
                             modifier = Modifier.weight(1f),
                         )
                         when (spec.section) {
-                            MeLandscapeSection.MESSAGES -> if (unreadCount > 0) {
-                                Spacer(Modifier.width(8.dp))
-                                Badge(count = unreadCount)
+                            MeLandscapeSection.MESSAGES -> when {
+                                unreadCount <= 0 -> Unit
+                                unreadBadgeMode == MessageBadgeMode.DOT -> {
+                                    Spacer(Modifier.width(8.dp))
+                                    Box(
+                                        Modifier
+                                            .size(8.dp)
+                                            .clip(CircleShape)
+                                            .background(scheme.error),
+                                    )
+                                }
+                                else -> {
+                                    Spacer(Modifier.width(8.dp))
+                                    Badge(count = unreadCount)
+                                }
                             }
 
                             MeLandscapeSection.DOWNLOADS -> {

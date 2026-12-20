@@ -10,11 +10,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import erl.bilico.data.model.DynamicCommonCardKind
 import erl.bilico.data.settings.CoverAspect
 import erl.bilico.data.settings.DetailPartsLayout
+import erl.bilico.data.settings.DynamicCardDisplaySettings
 import erl.bilico.data.settings.TripleLikeStyle
 import erl.bilico.data.settings.FeedPreferences
 import erl.bilico.data.settings.LandscapeSplitLayout
+import erl.bilico.data.settings.MessageBadgeMode
+import erl.bilico.data.settings.MessageUnreadCategory
 import erl.bilico.data.settings.PredictiveBackBackdropStyle
 import erl.bilico.data.settings.RankingSectionStyle
 import erl.bilico.ui.accentColorSummary
@@ -36,6 +40,7 @@ internal fun displaySettingsSections(
     feedColumns: Int,
     feedTextScale: Float,
     dynamicColumns: Int,
+    dynamicCards: DynamicCardDisplaySettings,
     feedRefreshCount: Int,
     feedRefreshOnLaunch: Boolean,
     searchHotGrid: Boolean,
@@ -46,6 +51,8 @@ internal fun displaySettingsSections(
     rankingSectionStyle: RankingSectionStyle,
     rankingSectionArrow: Boolean,
     showVideoDislike: Boolean,
+    messageBadgeMode: MessageBadgeMode,
+    messageUnreadTypesSummary: String,
     tripleLikeStyle: TripleLikeStyle,
     relatedVideoCardFrame: Boolean,
     detailShowChapters: Boolean,
@@ -66,6 +73,8 @@ internal fun displaySettingsSections(
     onFeedColumnsChange: (Int) -> Unit,
     onFeedTextScaleChange: (Float) -> Unit,
     onDynamicColumnsChange: (Int) -> Unit,
+    onDynamicCardsEnabledChange: (Boolean) -> Unit,
+    onDynamicCardKindChange: (DynamicCommonCardKind, Boolean) -> Unit,
     onFeedRefreshCountChange: (Int) -> Unit,
     onFeedRefreshOnLaunchChange: (Boolean) -> Unit,
     onSearchHotGridChange: (Boolean) -> Unit,
@@ -76,6 +85,8 @@ internal fun displaySettingsSections(
     onRankingSectionStyleChange: (RankingSectionStyle) -> Unit,
     onRankingSectionArrowChange: (Boolean) -> Unit,
     onShowVideoDislikeChange: (Boolean) -> Unit,
+    onMessageBadgeModeChange: (MessageBadgeMode) -> Unit,
+    onOpenMessageUnreadTypes: () -> Unit,
     onTripleLikeStyleChange: (TripleLikeStyle) -> Unit,
     onRelatedVideoCardFrameChange: (Boolean) -> Unit,
     onDetailShowChaptersChange: (Boolean) -> Unit,
@@ -259,6 +270,39 @@ internal fun displaySettingsSections(
             )
         },
         SettingsEntry(
+            id = "dynamic_cards_enabled",
+            title = "显示动态卡片",
+            summary = "显示预约、活动、游戏等附加卡片",
+            keywords = "动态 卡片 预约 活动 游戏 番剧 影视 视频 链接 隐藏 显示",
+        ) { pos ->
+            SettingsSwitchRow(
+                checked = dynamicCards.enabled,
+                onCheckedChange = onDynamicCardsEnabledChange,
+                title = "显示动态卡片",
+                summary = "显示预约、活动、游戏等附加卡片",
+                modifier = Modifier.testTag("settings_dynamic_cards_enabled"),
+                cardListPosition = pos,
+            )
+        },
+        *DynamicCommonCardKind.entries.map { kind ->
+            SettingsEntry(
+                id = "dynamic_cards_${kind.name.lowercase()}",
+                title = kind.label,
+                summary = kind.summary,
+                keywords = "动态 卡片 ${kind.label} ${kind.summary}",
+                visible = dynamicCards.enabled,
+            ) { pos ->
+                SettingsSwitchRow(
+                    checked = dynamicCards.isKindEnabled(kind),
+                    onCheckedChange = { checked -> onDynamicCardKindChange(kind, checked) },
+                    title = kind.label,
+                    summary = kind.summary,
+                    modifier = Modifier.testTag("settings_dynamic_cards_${kind.name.lowercase()}"),
+                    cardListPosition = pos,
+                )
+            }
+        }.toTypedArray(),
+        SettingsEntry(
             id = "feed_text_scale",
             title = "推荐首页字体大小",
             summary = "只调整推荐页面视频卡片的标题、UP 主和数据字体",
@@ -429,6 +473,41 @@ internal fun displaySettingsSections(
                 summary = "在顶栏「展开菜单」样式下显示切换箭头；关闭后可隐藏箭头，仍可点击标题切换分区",
                 modifier = Modifier.testTag("settings_ranking_section_arrow"),
                 cardListPosition = pos,
+            )
+        },
+    )
+    val messageEntries = listOf(
+        SettingsEntry(
+            id = "message_badge_mode",
+            title = "消息未读标记",
+            summary = "消息入口的未读提示样式，默认显示具体数字",
+            keywords = "消息 未读 红点 数字 隐藏 角标 提醒 badge unread",
+        ) { pos ->
+            SettingsDropdownRow(
+                items = MESSAGE_BADGE_MODE_OPTIONS,
+                selectedIndex = messageBadgeMode.code.coerceIn(0, MESSAGE_BADGE_MODE_OPTIONS.lastIndex),
+                title = "消息未读标记",
+                summary = "消息入口的未读提示样式，默认显示具体数字",
+                modifier = Modifier.testTag("settings_message_badge_mode"),
+                cardListPosition = pos,
+                onSelectedIndexChange = { index ->
+                    onMessageBadgeModeChange(MessageBadgeMode.fromCode(index))
+                },
+            )
+        },
+        SettingsEntry(
+            id = "message_unread_types",
+            title = "消息未读类型",
+            summary = messageUnreadTypesSummary,
+            keywords = "消息 未读 类型 私信 回复 提及 点赞 系统通知",
+            visible = messageBadgeMode != MessageBadgeMode.HIDDEN,
+        ) { pos ->
+            SettingsArrowRow(
+                title = "消息未读类型",
+                summary = messageUnreadTypesSummary,
+                modifier = Modifier.testTag("settings_message_unread_types"),
+                cardListPosition = pos,
+                onClick = onOpenMessageUnreadTypes,
             )
         },
     )
@@ -630,6 +709,13 @@ internal fun displaySettingsSections(
             group = SettingsGroup.Display,
         ),
         SettingsGroupSection(
+            key = "display_message",
+            title = "消息提醒",
+            entries = messageEntries,
+            headerGroupKey = "display",
+            group = SettingsGroup.Display,
+        ),
+        SettingsGroupSection(
             key = "display_video_detail",
             title = "视频详情页",
             entries = videoDetailEntries,
@@ -655,6 +741,7 @@ private val RANKING_SECTION_STYLE_OPTIONS = RankingSectionStyle.entries.map { it
 private val DETAIL_PARTS_LAYOUT_OPTIONS = DetailPartsLayout.entries.map { it.label }
 private val TRIPLE_LIKE_STYLE_OPTIONS = TripleLikeStyle.entries.map { it.label }
 private val COVER_ASPECT_OPTIONS = CoverAspect.entries.map { it.label }
+private val MESSAGE_BADGE_MODE_OPTIONS = MessageBadgeMode.entries.map { it.label }
 private val FEED_COLUMN_OPTIONS = (FeedPreferences.MIN_COLUMNS..FeedPreferences.MAX_COLUMNS).map { "${it} 列" }
 private val FEED_REFRESH_COUNT_LABELS = FeedPreferences.REFRESH_COUNT_OPTIONS.map { "${it} 个" }
 private val DEFAULT_REFRESH_COUNT_INDEX = FeedPreferences.REFRESH_COUNT_OPTIONS

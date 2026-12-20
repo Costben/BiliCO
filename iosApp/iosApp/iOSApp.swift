@@ -485,6 +485,8 @@ final class BiliCoRootViewController: UIViewController {
     private var orientationTransition: BiliCoOrientationTransition?
     private var isTransitioning = false
     private var pendingOrientationMask: UIInterfaceOrientationMask?
+    private var lastReportedSafeArea: UIEdgeInsets = .zero
+    private var lastReportedGeometryKey: String = ""
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -511,6 +513,33 @@ final class BiliCoRootViewController: UIViewController {
             name: Notification.Name("BiliCoStatusBarStyleChanged"),
             object: nil
         )
+        if #available(iOS 27.1, *) {
+            registerForTraitChanges(UITraitCollection.systemTraitsAffectingVerticalBarEdge) { (vc: BiliCoRootViewController, _) in
+                vc.notifyDuoGeometryIfChanged(force: true)
+            }
+        }
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        notifyDuoGeometryIfChanged(force: true)
+    }
+
+    override func viewSafeAreaInsetsDidChange() {
+        super.viewSafeAreaInsetsDidChange()
+        notifyDuoGeometryIfChanged(force: true)
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        notifyDuoGeometryIfChanged(force: false)
+    }
+
+    override func viewWillTransition(to size: CGSize, with coordinator: UIViewControllerTransitionCoordinator) {
+        super.viewWillTransition(to: size, with: coordinator)
+        coordinator.animate(alongsideTransition: nil) { [weak self] _ in
+            self?.notifyDuoGeometryIfChanged(force: true)
+        }
     }
 
     deinit {
@@ -559,6 +588,44 @@ final class BiliCoRootViewController: UIViewController {
 
     override var preferredStatusBarUpdateAnimation: UIStatusBarAnimation {
         .fade
+    }
+
+    private func notifyDuoGeometryIfChanged(force: Bool) {
+        let current = view.window?.safeAreaInsets ?? view.safeAreaInsets
+        var edgeCode: Int32 = 0
+        var occlusions = ""
+        var divisions = ""
+        if #available(iOS 27.1, *) {
+            switch traitCollection.verticalBarEdge {
+            case .leading: edgeCode = 1
+            case .trailing: edgeCode = 2
+            default: edgeCode = 0
+            }
+            let coordinateView: UIView = view.window ?? view
+            occlusions = coordinateView.reservedRegions(kind: .occlusion).map { region in
+                let frame = region.frame
+                return "\(frame.minX),\(frame.minY),\(frame.maxX),\(frame.maxY),\(region.isActive ? 1 : 0)"
+            }.joined(separator: ";")
+            divisions = coordinateView.reservedRegions(kind: .division).map { region in
+                let frame = region.frame
+                return "\(frame.minX),\(frame.minY),\(frame.maxX),\(frame.maxY),\(region.isActive ? 1 : 0)"
+            }.joined(separator: ";")
+        }
+        let key = "\(current.left)|\(current.top)|\(current.right)|\(current.bottom)|\(edgeCode)|\(occlusions)|\(divisions)"
+        if force || current != lastReportedSafeArea || key != lastReportedGeometryKey {
+            lastReportedSafeArea = current
+            lastReportedGeometryKey = key
+            MainViewControllerKt.updateDuoWindowGeometry(
+                safeLeft: Double(current.left),
+                safeTop: Double(current.top),
+                safeRight: Double(current.right),
+                safeBottom: Double(current.bottom),
+                verticalBarEdge: edgeCode,
+                occlusionsEncoded: occlusions,
+                divisionsEncoded: divisions
+            )
+            NotificationCenter.default.post(name: Notification.Name("BiliCoSafeAreaChanged"), object: nil)
+        }
     }
 
     @objc private func handleOrientationChanged(_ note: Notification) {

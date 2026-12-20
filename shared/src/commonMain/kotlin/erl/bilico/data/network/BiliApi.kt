@@ -12,6 +12,7 @@ import erl.bilico.data.model.BlackListResponse
 import erl.bilico.data.model.CreateDynamicResponse
 import erl.bilico.data.model.DynamicDetailResponse
 import erl.bilico.data.model.DynamicFeedResponse
+import erl.bilico.data.model.DynamicReserveClickResponse
 import erl.bilico.data.model.EmotePanelResponse
 import erl.bilico.data.model.FavFolderCreateResponse
 import erl.bilico.data.model.FavFolderResponse
@@ -159,6 +160,8 @@ interface BiliApi {
     suspend fun removeDynamic(csrf: String, body: JsonObject): BaseResponse
 
     suspend fun thumbDynamic(csrf: String, body: JsonObject): BaseResponse
+
+    suspend fun reserveDynamic(csrf: String, body: JsonObject): DynamicReserveClickResponse
 
     suspend fun articleView(params: Map<String, String>): ArticleViewResponse
 

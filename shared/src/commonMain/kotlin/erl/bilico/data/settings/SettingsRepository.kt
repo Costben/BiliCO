@@ -88,6 +88,8 @@ import erl.bilico.data.settings.SettingsKeys.KEY_SEARCH_HISTORY
 import erl.bilico.data.settings.SettingsKeys.KEY_SEARCH_HOT_GRID
 import erl.bilico.data.settings.SettingsKeys.KEY_SEARCH_RESULT_GRID
 import erl.bilico.data.settings.SettingsKeys.KEY_BACKUP_UNLOCKED
+import erl.bilico.data.settings.SettingsKeys.KEY_MESSAGE_BADGE_MODE
+import erl.bilico.data.settings.SettingsKeys.KEY_MESSAGE_UNREAD_TYPES
 import erl.bilico.data.settings.SettingsKeys.KEY_SHOW_VIDEO_DISLIKE
 import erl.bilico.data.settings.SettingsKeys.KEY_TRIPLE_LIKE_STYLE
 import erl.bilico.data.settings.SettingsKeys.KEY_STATUS_BAR_PILL_CORNER_RADIUS
@@ -369,6 +371,12 @@ class SettingsRepository(
     private val _tripleLikeStyle = MutableStateFlow(TripleLikeStyle.RING_PULSE)
     val tripleLikeStyle: StateFlow<TripleLikeStyle> = _tripleLikeStyle.asStateFlow()
 
+    private val _messageBadgeMode = MutableStateFlow(MessageBadgeMode.NUMBER)
+    val messageBadgeMode: StateFlow<MessageBadgeMode> = _messageBadgeMode.asStateFlow()
+
+    private val _messageUnreadTypes = MutableStateFlow(MessageUnreadCategory.DEFAULT_TYPES)
+    val messageUnreadTypes: StateFlow<Set<MessageUnreadCategory>> = _messageUnreadTypes.asStateFlow()
+
     private val _backupUnlocked = MutableStateFlow(
         KeyValueStore(context, "bilico").getBoolean(KEY_BACKUP_UNLOCKED.name, false),
     )
@@ -456,6 +464,9 @@ class SettingsRepository(
 
     /** 自动连播下一条推荐视频时的弹窗与倒计时设置。 */
     val autoNext = AutoNextPreferences(context, scope)
+
+    /** 动态附加卡片（预约、活动、游戏等）的显示总开关与分类开关。 */
+    val dynamicCards = DynamicCardPreferences(context, scope)
 
     /** 播放器视频统计信息浮窗配置。 */
     val statsOverlay = StatsOverlayPreferences(context, scope)
@@ -631,6 +642,7 @@ class SettingsRepository(
         playerTopBar.restore()
         feed.restore()
         autoNext.restore()
+        dynamicCards.restore()
         statsOverlay.restore()
         _sponsorBlockEnabled.value = prefs[KEY_SPONSOR_BLOCK_ENABLED] ?: true
         _sponsorBadgeEnabled.value = prefs[KEY_SPONSOR_BADGE_ENABLED] ?: true
@@ -661,6 +673,14 @@ class SettingsRepository(
         _tripleLikeStyle.value = TripleLikeStyle.fromCode(
             prefs[KEY_TRIPLE_LIKE_STYLE] ?: TripleLikeStyle.RING_PULSE.code,
         )
+        _messageBadgeMode.value = MessageBadgeMode.fromCode(
+            prefs[KEY_MESSAGE_BADGE_MODE] ?: MessageBadgeMode.NUMBER.code,
+        )
+        _messageUnreadTypes.value = prefs[KEY_MESSAGE_UNREAD_TYPES]
+            ?.split(',')
+            ?.mapNotNull { MessageUnreadCategory.fromId(it.trim()) }
+            ?.toSet()
+            ?: MessageUnreadCategory.DEFAULT_TYPES
         prefs[KEY_ME_LANDSCAPE_SECTIONS]?.let { raw ->
             _meLandscapeSections.value = parseMeLandscapeSections(raw)
         }
@@ -920,6 +940,25 @@ class SettingsRepository(
     fun setTripleLikeStyle(style: TripleLikeStyle) {
         _tripleLikeStyle.value = style
         scope.launch { context.biliDataStore.edit { it[KEY_TRIPLE_LIKE_STYLE] = style.code } }
+    }
+
+    fun setMessageBadgeMode(mode: MessageBadgeMode) {
+        _messageBadgeMode.value = mode
+        scope.launch { context.biliDataStore.edit { it[KEY_MESSAGE_BADGE_MODE] = mode.code } }
+    }
+
+    fun setMessageUnreadType(category: MessageUnreadCategory, enabled: Boolean) {
+        val next = if (enabled) {
+            _messageUnreadTypes.value + category
+        } else {
+            _messageUnreadTypes.value - category
+        }
+        if (next == _messageUnreadTypes.value) return
+        _messageUnreadTypes.value = next
+        val encoded = MessageUnreadCategory.entries
+            .filter { it in next }
+            .joinToString(",") { it.id }
+        scope.launch { context.biliDataStore.edit { it[KEY_MESSAGE_UNREAD_TYPES] = encoded } }
     }
 
     fun unlockBackup() {

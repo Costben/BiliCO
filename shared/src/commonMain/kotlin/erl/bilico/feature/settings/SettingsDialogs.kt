@@ -29,6 +29,7 @@ import erl.bilico.data.session.StoredSession
 import erl.bilico.data.settings.DanmakuSettings
 import erl.bilico.data.settings.HomeTabsLayout
 import erl.bilico.data.settings.HomeTopBarShortcutsLayout
+import erl.bilico.data.settings.MessageUnreadCategory
 import erl.bilico.data.settings.PlayerTopBarLayout
 import erl.bilico.di.AppContainer
 import erl.bilico.feature.me.AccountSwitchDialog
@@ -163,6 +164,58 @@ internal fun SponsorCategoriesDialog(
 }
 
 @Composable
+internal fun MessageUnreadTypesDialog(
+    enabledTypes: Set<MessageUnreadCategory>,
+    onToggle: (MessageUnreadCategory, Boolean) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var show by remember { mutableStateOf(false) }
+    var dismissed by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { show = true }
+
+    OverlayDialog(
+        show = show,
+        title = "消息未读类型",
+        outsideMargin = DpSize(16.dp, 8.dp),
+        onDismissRequest = { show = false },
+        onDismissFinished = {
+            if (!dismissed) {
+                dismissed = true
+                onDismiss()
+            }
+        },
+    ) {
+        Column {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 420.dp)
+                    .verticalScroll(rememberScrollState())
+                    .scrollEndHaptic(),
+            ) {
+                MessageUnreadCategory.entries.forEachIndexed { index, category ->
+                    val pos = when (index) {
+                        0 -> CardListPosition.Head
+                        MessageUnreadCategory.entries.lastIndex -> CardListPosition.Tail
+                        else -> CardListPosition.Middle
+                    }
+                    SwitchPreference(
+                        checked = category in enabledTypes,
+                        onCheckedChange = { checked -> onToggle(category, checked) },
+                        title = category.label,
+                        cardListPosition = pos,
+                    )
+                }
+            }
+            DialogButtonBar(
+                negative = null,
+                positive = DialogButtonBarAction(text = "完成", onClick = { show = false }),
+            )
+        }
+    }
+}
+
+@Composable
 internal fun SettingsDialogsHost(
     container: AppContainer,
     nav: NavState,
@@ -174,6 +227,7 @@ internal fun SettingsDialogsHost(
     topBarLayoutPortrait: PlayerTopBarLayout,
     homeTabsLayout: HomeTabsLayout,
     homeTopBarShortcuts: HomeTopBarShortcutsLayout,
+    messageUnreadTypes: Set<MessageUnreadCategory>,
     sponsorCategories: Set<String>,
     sponsorServerUrl: String,
     account: Account?,
@@ -184,6 +238,7 @@ internal fun SettingsDialogsHost(
     showTopBarSettings: Boolean,
     showHomeTabsSettings: Boolean,
     showHomeTopBarShortcuts: Boolean,
+    showMessageUnreadTypes: Boolean,
     showSponsorCategories: Boolean,
     showSponsorServerDialog: Boolean,
     switchAccounts: Boolean,
@@ -194,6 +249,7 @@ internal fun SettingsDialogsHost(
     onDismissTopBar: () -> Unit,
     onDismissHomeTabs: () -> Unit,
     onDismissHomeTopBarShortcuts: () -> Unit,
+    onDismissMessageUnreadTypes: () -> Unit,
     onDismissSponsorCategories: () -> Unit,
     onDismissSponsorServerDialog: () -> Unit,
     onDismissSwitchAccounts: () -> Unit,
@@ -262,6 +318,14 @@ internal fun SettingsDialogsHost(
             onUpdateLayout = container.settings.feed::setHomeTopBarShortcuts,
             onReset = container.settings.feed::resetHomeTopBarShortcuts,
             onDismiss = onDismissHomeTopBarShortcuts,
+        )
+    }
+
+    if (showMessageUnreadTypes) {
+        MessageUnreadTypesDialog(
+            enabledTypes = messageUnreadTypes,
+            onToggle = container.settings::setMessageUnreadType,
+            onDismiss = onDismissMessageUnreadTypes,
         )
     }
 

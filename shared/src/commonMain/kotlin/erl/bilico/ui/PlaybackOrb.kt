@@ -209,6 +209,7 @@ internal fun PlaybackOrbMenu(
     onDismissRequest: () -> Unit,
     onTogglePlay: () -> Unit,
     onStopPlayback: () -> Unit,
+    popupPositionProvider: PopupPositionProvider? = null,
 ) {
     val entries = remember(isPlaying) {
         listOf(
@@ -246,7 +247,7 @@ internal fun PlaybackOrbMenu(
             ),
         )
     }
-    val positionProvider = remember {
+    val defaultPositionProvider = remember {
         object : PopupPositionProvider {
             private val base = NavigationPopupMenuDefaults.PositionProvider
             override fun getMargins() = base.getMargins()
@@ -274,7 +275,7 @@ internal fun PlaybackOrbMenu(
         entries = entries,
         onDismissRequest = onDismissRequest,
         alignment = PopupPositionProvider.Align.BottomEnd,
-        popupPositionProvider = positionProvider,
+        popupPositionProvider = popupPositionProvider ?: defaultPositionProvider,
     )
 }
 

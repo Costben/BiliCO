@@ -191,6 +191,13 @@ internal class BiliApiImpl(private val http: HttpClient) : BiliApi {
             setBody(body)
         }.body()
 
+    override suspend fun reserveDynamic(csrf: String, body: JsonObject): DynamicReserveClickResponse =
+        http.post(resolveApiUrl("x/dynamic/feed/reserve/click")) {
+            parameter("csrf", csrf)
+            contentType(ContentType.Application.Json)
+            setBody(body)
+        }.body()
+
     override suspend fun articleView(params: Map<String, String>): ArticleViewResponse =
         get("x/article/view", params)
 

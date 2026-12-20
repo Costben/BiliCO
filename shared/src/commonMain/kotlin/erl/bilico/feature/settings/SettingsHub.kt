@@ -12,8 +12,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.SingletonImageLoader
+import erl.bilico.data.settings.MessageBadgeMode
+import erl.bilico.data.settings.MessageUnreadCategory
 import erl.bilico.data.settings.PinchReflowStyle
 import erl.bilico.data.settings.SuperResolutionMode
+import erl.bilico.data.settings.messageUnreadTypesSummary
 import erl.bilico.data.util.Formatters
 import erl.bilico.di.AppContainer
 import erl.bilico.platform.LocalPlatformContext
@@ -95,6 +98,8 @@ internal fun rememberSettingsHub(
     val playerLoadingStyle by container.settings.playerLoadingStyle.collectAsStateWithLifecycle()
     val lineSwitchHint by container.settings.lineSwitchHint.collectAsStateWithLifecycle()
     val showVideoDislike by container.settings.showVideoDislike.collectAsStateWithLifecycle()
+    val messageBadgeMode by container.settings.messageBadgeMode.collectAsStateWithLifecycle()
+    val messageUnreadTypes by container.settings.messageUnreadTypes.collectAsStateWithLifecycle()
     val tripleLikeStyle by container.settings.tripleLikeStyle.collectAsStateWithLifecycle()
     val relatedVideoCardFrame by container.settings.relatedVideoCardFrame.collectAsStateWithLifecycle()
     val detailShowChapters by container.settings.detailShowChapters.collectAsStateWithLifecycle()
@@ -108,6 +113,7 @@ internal fun rememberSettingsHub(
     val feedColumns by container.settings.feed.columns.collectAsStateWithLifecycle()
     val feedTextScale by container.settings.feed.textScale.collectAsStateWithLifecycle()
     val dynamicColumns by container.settings.feed.dynamicColumns.collectAsStateWithLifecycle()
+    val dynamicCards by container.settings.dynamicCards.state.collectAsStateWithLifecycle()
     val pinchReflowStyle by container.settings.feed.pinchReflowStyle.collectAsStateWithLifecycle()
     val feedRefreshCount by container.settings.feed.refreshCount.collectAsStateWithLifecycle()
     val feedRefreshOnLaunch by container.settings.feed.refreshOnLaunch.collectAsStateWithLifecycle()
@@ -150,6 +156,7 @@ internal fun rememberSettingsHub(
     var showTopBarSettings by remember { mutableStateOf(false) }
     var showHomeTabsSettings by remember { mutableStateOf(false) }
     var showHomeTopBarShortcuts by remember { mutableStateOf(false) }
+    var showMessageUnreadTypes by remember { mutableStateOf(false) }
     var showSponsorCategories by remember { mutableStateOf(false) }
     var showSponsorServerDialog by remember { mutableStateOf(false) }
     var confirmLogout by remember { mutableStateOf(false) }
@@ -184,6 +191,7 @@ internal fun rememberSettingsHub(
                 feedColumns = feedColumns,
                 feedTextScale = feedTextScale,
                 dynamicColumns = dynamicColumns,
+                dynamicCards = dynamicCards,
                 feedRefreshCount = feedRefreshCount,
                 feedRefreshOnLaunch = feedRefreshOnLaunch,
                 searchHotGrid = searchHotGrid,
@@ -194,6 +202,8 @@ internal fun rememberSettingsHub(
                 rankingSectionStyle = rankingSectionStyle,
                 rankingSectionArrow = rankingSectionArrow,
                 showVideoDislike = showVideoDislike,
+                messageBadgeMode = messageBadgeMode,
+                messageUnreadTypesSummary = messageUnreadTypesSummary(messageUnreadTypes),
                 tripleLikeStyle = tripleLikeStyle,
                 relatedVideoCardFrame = relatedVideoCardFrame,
                 detailShowChapters = detailShowChapters,
@@ -214,6 +224,8 @@ internal fun rememberSettingsHub(
                 onFeedColumnsChange = container.settings.feed::setColumns,
                 onFeedTextScaleChange = container.settings.feed::setTextScale,
                 onDynamicColumnsChange = container.settings.feed::setDynamicColumns,
+                onDynamicCardsEnabledChange = container.settings.dynamicCards::setEnabled,
+                onDynamicCardKindChange = container.settings.dynamicCards::setKindEnabled,
                 onFeedRefreshCountChange = container.settings.feed::setRefreshCount,
                 onFeedRefreshOnLaunchChange = container.settings.feed::setRefreshOnLaunch,
                 onSearchHotGridChange = container.settings::setSearchHotGrid,
@@ -224,6 +236,8 @@ internal fun rememberSettingsHub(
                 onRankingSectionStyleChange = container.settings.feed::setRankingSectionStyle,
                 onRankingSectionArrowChange = container.settings.feed::setRankingSectionArrow,
                 onShowVideoDislikeChange = container.settings::setShowVideoDislike,
+                onMessageBadgeModeChange = container.settings::setMessageBadgeMode,
+                onOpenMessageUnreadTypes = { showMessageUnreadTypes = true },
                 onTripleLikeStyleChange = container.settings::setTripleLikeStyle,
                 onRelatedVideoCardFrameChange = container.settings::setRelatedVideoCardFrame,
                 onDetailShowChaptersChange = container.settings::setDetailShowChapters,
@@ -696,6 +710,8 @@ internal fun rememberSettingsHub(
                 showTopBarSettings = showTopBarSettings,
                 showHomeTabsSettings = showHomeTabsSettings,
                 showHomeTopBarShortcuts = showHomeTopBarShortcuts,
+                messageUnreadTypes = messageUnreadTypes,
+                showMessageUnreadTypes = showMessageUnreadTypes,
                 showSponsorCategories = showSponsorCategories,
                 showSponsorServerDialog = showSponsorServerDialog,
                 switchAccounts = switchAccounts,
@@ -706,6 +722,7 @@ internal fun rememberSettingsHub(
                 onDismissTopBar = { showTopBarSettings = false },
                 onDismissHomeTabs = { showHomeTabsSettings = false },
                 onDismissHomeTopBarShortcuts = { showHomeTopBarShortcuts = false },
+                onDismissMessageUnreadTypes = { showMessageUnreadTypes = false },
                 onDismissSponsorCategories = { showSponsorCategories = false },
                 onDismissSponsorServerDialog = { showSponsorServerDialog = false },
                 onDismissSwitchAccounts = { switchAccounts = false },

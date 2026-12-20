@@ -63,7 +63,10 @@ import coil3.compose.AsyncImage
 import erl.bilico.data.settings.HomeTabType
 import erl.bilico.data.settings.HomeTopBarShortcut
 import erl.bilico.data.settings.HomeTopBarShortcutsLayout
+import erl.bilico.data.settings.MessageBadgeMode
+import erl.bilico.data.settings.MessageUnreadCategory
 import erl.bilico.data.settings.RankingSectionStyle
+import erl.bilico.data.settings.totalFor
 import erl.bilico.data.util.Formatters
 import erl.bilico.di.LocalAppContainer
 import erl.bilico.feature.search.FeedTitleRow
@@ -160,8 +163,16 @@ internal fun MessagesActionButton(
     enabled: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
-    val unreadState = LocalAppContainer.current?.messages?.unread?.collectAsStateWithLifecycle()
-    val unreadCount = unreadState?.value?.total ?: 0
+    val container = LocalAppContainer.current
+    val unreadState = container?.messages?.unread?.collectAsStateWithLifecycle()
+    val badgeMode = container?.settings?.messageBadgeMode?.collectAsStateWithLifecycle()?.value
+        ?: MessageBadgeMode.NUMBER
+    val unreadTypes = container?.settings?.messageUnreadTypes?.collectAsStateWithLifecycle()?.value
+        ?: MessageUnreadCategory.DEFAULT_TYPES
+    val unreadCount = unreadState?.value
+        ?.takeIf { badgeMode != MessageBadgeMode.HIDDEN }
+        ?.totalFor(unreadTypes)
+        ?: 0
     Box(
         modifier = modifier,
         contentAlignment = Alignment.Center,
@@ -176,13 +187,32 @@ internal fun MessagesActionButton(
             Icon(COUIIcons.Email, "消息", Modifier.size(24.dp))
         }
         if (unreadCount > 0) {
-            Badge(
-                count = unreadCount,
-                stroke = true,
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .offset(x = 2.dp, y = (-2).dp),
-            )
+            when (badgeMode) {
+                MessageBadgeMode.NUMBER -> Badge(
+                    count = unreadCount,
+                    stroke = true,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .offset(x = 2.dp, y = (-2).dp),
+                )
+                MessageBadgeMode.DOT -> Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .offset(x = 2.dp, y = (-2).dp)
+                        .size(9.dp)
+                        .clip(CircleShape)
+                        .background(COUITheme.colorScheme.surface),
+                ) {
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .padding(1.5.dp)
+                            .clip(CircleShape)
+                            .background(COUITheme.colorScheme.error),
+                    )
+                }
+                MessageBadgeMode.HIDDEN -> Unit
+            }
         }
     }
 }
@@ -383,11 +413,22 @@ internal fun PageTitleBar(
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     val titleHeightPx = with(LocalDensity.current) { TitleRowHeight.toPx() }
+    val verticalRailActive = LocalVerticalRailActive.current
+    val cameraCenterY = LocalVerticalRailCameraCenterY.current
+    val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val effectiveTopPadding = if (verticalRailActive) {
+        maxOf(
+            statusBarTop,
+            cameraCenterY?.let { (it - TitleRowHeight / 2f).coerceAtLeast(0.dp) } ?: 12.dp,
+        )
+    } else {
+        statusBarTop
+    }
     Column(
         Modifier
             .fillMaxWidth()
             .padding(rememberHorizontalSafePadding())
-            .padding(top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()),
+            .padding(top = effectiveTopPadding),
     ) {
         Box(Modifier.fillMaxWidth().height(TitleRowHeight)) {
             Box(Modifier.fillMaxSize().clipToBounds()) {
@@ -717,7 +758,11 @@ internal fun MainTitleRow(
             PageTitleBar(
                 title = tabTitles.getOrElse(page) { "" },
                 collapsed = pageCollapsed,
-                actions = { TabActions(page, nav, onSearch = {}, onEditProfile = onEditProfile) },
+                actions = {
+                    if (!(LocalVerticalRailActive.current && page == ME_TAB_INDEX)) {
+                        TabActions(page, nav, onSearch = {}, onEditProfile = onEditProfile)
+                    }
+                },
             )
         }
     }

@@ -50,6 +50,82 @@ internal fun findKeyWindow(): UIWindow? {
         ?: windows.firstOrNull() as? UIWindow
 }
 
+private val iosDuoGeometryState = mutableStateOf(DuoWindowGeometry())
+
+fun setIosDuoWindowGeometry(
+    safeLeft: Double,
+    safeTop: Double,
+    safeRight: Double,
+    safeBottom: Double,
+    verticalBarEdge: Int,
+    occlusionsEncoded: String,
+    divisionsEncoded: String,
+) {
+    val edge = when (verticalBarEdge) {
+        1 -> DuoVerticalBarEdge.Leading
+        2 -> DuoVerticalBarEdge.Trailing
+        else -> DuoVerticalBarEdge.None
+    }
+    iosDuoGeometryState.value = DuoWindowGeometry(
+        safeArea = DuoSafeAreaInsets(
+            left = safeLeft.toFloat().coerceAtLeast(0f).dp,
+            top = safeTop.toFloat().coerceAtLeast(0f).dp,
+            right = safeRight.toFloat().coerceAtLeast(0f).dp,
+            bottom = safeBottom.toFloat().coerceAtLeast(0f).dp,
+        ),
+        verticalBarEdge = edge,
+        occlusions = parseDuoReservedRects(occlusionsEncoded),
+        divisions = parseDuoReservedRects(divisionsEncoded),
+    )
+}
+
+@Composable
+private fun rememberIosSafeAreaTick(): Int {
+    var tick by remember { mutableIntStateOf(0) }
+    DisposableEffect(Unit) {
+        val observer = NSNotificationCenter.defaultCenter.addObserverForName(
+            name = "BiliCoSafeAreaChanged",
+            `object` = null,
+            queue = NSOperationQueue.mainQueue,
+        ) { _ ->
+            tick++
+        }
+        onDispose {
+            NSNotificationCenter.defaultCenter.removeObserver(observer)
+        }
+    }
+    return tick
+}
+
+@OptIn(ExperimentalForeignApi::class)
+@Composable
+actual fun rememberDuoWindowGeometry(): DuoWindowGeometry {
+    val safeAreaTick = rememberIosSafeAreaTick()
+    val bridged = iosDuoGeometryState.value
+    var safeTop = bridged.safeArea.top.value
+    var safeBottom = bridged.safeArea.bottom.value
+    var safeLeft = bridged.safeArea.left.value
+    var safeRight = bridged.safeArea.right.value
+    @Suppress("UNUSED_EXPRESSION")
+    safeAreaTick
+    findKeyWindow()?.safeAreaInsets?.useContents {
+        safeTop = top.toFloat()
+        safeBottom = bottom.toFloat()
+        safeLeft = left.toFloat()
+        safeRight = right.toFloat()
+    }
+    return remember(bridged, safeLeft, safeTop, safeRight, safeBottom) {
+        bridged.copy(
+            safeArea = DuoSafeAreaInsets(
+                left = safeLeft.coerceAtLeast(0f).dp,
+                top = safeTop.coerceAtLeast(0f).dp,
+                right = safeRight.coerceAtLeast(0f).dp,
+                bottom = safeBottom.coerceAtLeast(0f).dp,
+            ),
+        )
+    }
+}
+
 internal fun topViewController(): UIViewController? {
     var top = findKeyWindow()?.rootViewController ?: return null
     while (true) {

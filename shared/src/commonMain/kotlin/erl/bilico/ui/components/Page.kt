@@ -43,7 +43,10 @@ import erl.bilico.platform.adaptiveGridColumns
 import erl.bilico.platform.rememberHorizontalSafePadding
 import erl.bilico.platform.rememberSingleColumnHorizontalPadding
 import erl.bilico.ui.BlurEffectsEnabled
+import erl.bilico.ui.LocalVerticalRailActive
 import erl.bilico.ui.PinnedBarDensity
+import erl.bilico.ui.PublishVerticalRailTopButtons
+import erl.bilico.ui.backRailButton
 import erl.bilico.ui.glassBarContentTop
 import erl.bilico.ui.layerBackdropIf
 import erl.bilico.ui.pageContainerColor
@@ -168,6 +171,11 @@ fun SecondaryPage(
                         topBar()
                     }
                 } else {
+                    val railActive = LocalVerticalRailActive.current
+                    PublishVerticalRailTopButtons(
+                        ownerKey = "secondary_page_$title",
+                        topButtons = listOf(backRailButton(onClick = onBack)),
+                    )
                     SmallTopAppBar(
                         title = title,
                         modifier = Modifier.align(Alignment.TopCenter),
@@ -177,7 +185,7 @@ fun SecondaryPage(
                         gradientGlass = BlurEffectsEnabled,
                         gradientGlassExtraHeight = glassExtraHeight,
                         scrollBehavior = scrollBehavior,
-                        navigationIcon = { BackIconButton(onClick = onBack) },
+                        navigationIcon = { if (!railActive) BackIconButton(onClick = onBack) },
                         actions = actions,
                     )
                 }
@@ -259,6 +267,11 @@ fun SecondaryGridPage(
             LocalEdgeToEdge provides true,
         ) {
             PinnedBarDensity {
+                val railActive = LocalVerticalRailActive.current
+                PublishVerticalRailTopButtons(
+                    ownerKey = "secondary_grid_$title",
+                    topButtons = listOf(backRailButton(onClick = onBack)),
+                )
                 SmallTopAppBar(
                     title = title,
                     modifier = Modifier.align(Alignment.TopCenter),
@@ -266,7 +279,7 @@ fun SecondaryGridPage(
                     showDivider = false,
                     gradientGlass = BlurEffectsEnabled,
                     scrollBehavior = scrollBehavior,
-                    navigationIcon = { BackIconButton(onClick = onBack) },
+                    navigationIcon = { if (!railActive) BackIconButton(onClick = onBack) },
                 )
             }
         }
@@ -342,13 +355,18 @@ fun SecondaryPagerPage(
                         .fillMaxWidth(),
                 ) {
                     if (firstRow == null) {
+                        val railActive = LocalVerticalRailActive.current
+                        PublishVerticalRailTopButtons(
+                            ownerKey = "secondary_pager_$title",
+                            topButtons = listOf(backRailButton(onClick = onBack)),
+                        )
                         TwoRowSegmentTopAppBar(
                             title = title,
                             tabs = tabs,
                             selectedTabIndex = selectedIndex,
                             onTabSelected = onTabSelected,
                             modifier = Modifier.fillMaxWidth(),
-                            navigationIcon = { BackIconButton(onClick = onBack) },
+                            navigationIcon = { if (!railActive) BackIconButton(onClick = onBack) },
                             actions = actions,
                             containerColor = pageColor,
                             backdrop = if (BlurEffectsEnabled) backdrop else null,

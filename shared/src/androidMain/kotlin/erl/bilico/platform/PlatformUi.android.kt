@@ -362,6 +362,9 @@ actual fun platformMaxScreenWidthDp(context: PlatformContext): Int {
     return (shortSidePx / density).toInt()
 }
 
+@Composable
+actual fun rememberDuoWindowGeometry(): DuoWindowGeometry = DuoWindowGeometry()
+
 private fun fallbackShortSidePx(context: Context): Int {
     val metrics = context.resources.displayMetrics
     return minOf(metrics.widthPixels, metrics.heightPixels)
