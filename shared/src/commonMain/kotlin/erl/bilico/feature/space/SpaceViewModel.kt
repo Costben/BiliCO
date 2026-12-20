@@ -120,9 +120,9 @@ class SpaceViewModel(
         val s = _state.value
         when (tab) {
             SpaceTab.VIDEOS -> if (loadedVideoSort != s.sortOrder) loadVideos(true, true)
-            SpaceTab.SEASONS -> if (s.collections.isEmpty() && !s.isCollectionsLoading) loadCollections(true)
-            SpaceTab.DYNAMICS -> if (s.dynamics.isEmpty() && !s.isDynamicsLoading) loadDynamics(true)
-            SpaceTab.OPUS -> if (s.opusItems.isEmpty() && !s.isOpusLoading) loadOpus(true)
+            SpaceTab.SEASONS -> if (!s.hasLoadedCollections && s.collections.isEmpty() && !s.isCollectionsLoading) loadCollections(true)
+            SpaceTab.DYNAMICS -> if (!s.hasLoadedDynamics && s.dynamics.isEmpty() && !s.isDynamicsLoading) loadDynamics(true)
+            SpaceTab.OPUS -> if (!s.hasLoadedOpus && s.opusItems.isEmpty() && !s.isOpusLoading) loadOpus(true)
             SpaceTab.LIKES -> if (s.likedVideos.isEmpty() && !s.isLikesLoading && s.showLikesTab) loadLikedVideos()
         }
     }
@@ -257,6 +257,7 @@ class SpaceViewModel(
                         it.copy(
                             collections = if (firstPage) list else it.collections + list,
                             isCollectionsLoading = false,
+                            hasLoadedCollections = true,
                             isCollectionsLoadingMore = false,
                             isCollectionsEnd = !hasMore,
                             collectionsError = null,
@@ -267,6 +268,7 @@ class SpaceViewModel(
                     _state.update {
                         it.copy(
                             isCollectionsLoading = false,
+                            hasLoadedCollections = true,
                             isCollectionsLoadingMore = false,
                             collectionsError = if (firstPage) e.message ?: "合集加载失败" else it.collectionsError,
                         )
@@ -288,6 +290,7 @@ class SpaceViewModel(
                         it.copy(
                             dynamics = if (firstPage) page.items else it.dynamics + page.items,
                             isDynamicsLoading = false,
+                            hasLoadedDynamics = true,
                             isDynamicsLoadingMore = false,
                             isDynamicsEnd = !page.hasMore,
                             dynamicsOffset = page.offset,
@@ -300,6 +303,7 @@ class SpaceViewModel(
                     _state.update {
                         it.copy(
                             isDynamicsLoading = false,
+                            hasLoadedDynamics = true,
                             isDynamicsLoadingMore = false,
                             dynamicsError = if (firstPage) e.message ?: "动态加载失败" else it.dynamicsError,
                         )
@@ -323,6 +327,7 @@ class SpaceViewModel(
                         it.copy(
                             opusItems = if (firstPage) res.items else it.opusItems + res.items,
                             isOpusLoading = false,
+                            hasLoadedOpus = true,
                             isOpusLoadingMore = false,
                             isOpusEnd = !res.hasMore,
                             opusOffset = res.offset,
@@ -334,6 +339,7 @@ class SpaceViewModel(
                     _state.update {
                         it.copy(
                             isOpusLoading = false,
+                            hasLoadedOpus = true,
                             isOpusLoadingMore = false,
                             opusError = if (firstPage) e.message ?: "图文加载失败" else it.opusError,
                         )

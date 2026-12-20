@@ -36,12 +36,14 @@ data class SpaceUiState(
     // 合集
     val collections: List<SpaceCollection> = emptyList(),
     val isCollectionsLoading: Boolean = false,
+    val hasLoadedCollections: Boolean = false,
     val isCollectionsLoadingMore: Boolean = false,
     val isCollectionsEnd: Boolean = false,
     val collectionsError: String? = null,
     // 动态
     val dynamics: List<DynamicItemUi> = emptyList(),
     val isDynamicsLoading: Boolean = false,
+    val hasLoadedDynamics: Boolean = false,
     val isDynamicsLoadingMore: Boolean = false,
     val isDynamicsEnd: Boolean = false,
     val dynamicsOffset: String = "",
@@ -49,6 +51,7 @@ data class SpaceUiState(
     // 图文
     val opusItems: List<SpaceOpusUi> = emptyList(),
     val isOpusLoading: Boolean = false,
+    val hasLoadedOpus: Boolean = false,
     val isOpusLoadingMore: Boolean = false,
     val isOpusEnd: Boolean = false,
     val opusOffset: String = "",

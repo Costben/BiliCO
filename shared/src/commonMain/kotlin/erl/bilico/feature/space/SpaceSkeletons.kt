@@ -11,9 +11,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
@@ -22,10 +24,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import erl.bilico.feature.dynamic.DynamicCardSkeleton
-import erl.bilico.ui.components.navBottomPadding
 import erl.bilico.ui.components.rememberSkeletonShimmerColors
 import erl.bilico.ui.components.rememberSkeletonShimmerProgress
 import erl.bilico.ui.components.shimmerPlaceholder
@@ -137,29 +140,38 @@ internal fun SpaceProfileCardSkeleton(
 @Composable
 internal fun SpaceVideoListSkeleton(
     contentTop: Dp,
-    headerSpacerHeight: Dp = 0.dp,
+    headerSpacerOffsetPx: () -> Int = { 0 },
+    horizontalPadding: PaddingValues = PaddingValues(horizontal = 12.dp),
     modifier: Modifier = Modifier,
 ) {
     val shimmerProgress = rememberSkeletonShimmerProgress()
     val shimmerColors = rememberSkeletonShimmerColors()
-    Column(
+    val dir = LocalLayoutDirection.current
+    Box(
         modifier = modifier
             .fillMaxSize()
-            .clipToBounds()
-            .padding(
-                start = 12.dp,
-                top = contentTop + headerSpacerHeight,
-                end = 12.dp,
-                bottom = 24.dp + navBottomPadding(),
-            ),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+            .padding(top = contentTop)
+            .clipToBounds(),
     ) {
-        repeat(6) { index ->
-            SpaceVideoSkeletonCard(
-                shortSecondLine = index % 2 == 1,
-                shimmerProgress = shimmerProgress,
-                shimmerColors = shimmerColors,
-            )
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .wrapContentHeight(align = Alignment.Top, unbounded = true)
+                .offset { IntOffset(0, headerSpacerOffsetPx()) }
+                .padding(
+                    start = horizontalPadding.calculateLeftPadding(dir),
+                    end = horizontalPadding.calculateRightPadding(dir),
+                    bottom = 24.dp,
+                ),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            repeat(9) { index ->
+                SpaceVideoSkeletonCard(
+                    shortSecondLine = index % 2 == 1,
+                    shimmerProgress = shimmerProgress,
+                    shimmerColors = shimmerColors,
+                )
+            }
         }
     }
 }
@@ -240,78 +252,87 @@ internal fun SpaceVideoGridSkeleton(
     contentTop: Dp,
     columns: Int,
     gridSpacing: Dp,
-    headerSpacerHeight: Dp = 0.dp,
+    headerSpacerOffsetPx: () -> Int = { 0 },
+    horizontalPadding: PaddingValues = PaddingValues(horizontal = 12.dp),
     modifier: Modifier = Modifier,
 ) {
     val shimmerProgress = rememberSkeletonShimmerProgress()
     val shimmerColors = rememberSkeletonShimmerColors()
+    val dir = LocalLayoutDirection.current
     val colCount = columns.coerceAtLeast(1)
     val insideMargin = when {
         colCount >= 4 -> PaddingValues(9.dp)
         colCount == 3 -> PaddingValues(10.dp)
         else -> PaddingValues(horizontal = 13.dp, vertical = 12.dp)
     }
-    Row(
+    Box(
         modifier = modifier
             .fillMaxSize()
-            .clipToBounds()
-            .padding(
-                start = 12.dp,
-                top = contentTop + headerSpacerHeight,
-                end = 12.dp,
-                bottom = 24.dp + navBottomPadding(),
-            ),
-        horizontalArrangement = Arrangement.spacedBy(gridSpacing),
+            .padding(top = contentTop)
+            .clipToBounds(),
     ) {
-        repeat(colCount) {
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(gridSpacing),
-            ) {
-                repeat(if (colCount == 1) 2 else 3) { row ->
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        insideMargin = insideMargin,
-                    ) {
-                        Column(Modifier.fillMaxWidth()) {
-                            Box(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .aspectRatio(16f / 9f)
-                                    .shimmerPlaceholder(
-                                        SquircleShape(10.dp),
-                                        shimmerProgress,
-                                        shimmerColors,
-                                    ),
-                            )
-                            Spacer(Modifier.height(if (colCount >= 4) 6.dp else 8.dp))
-                            Box(
-                                Modifier
-                                    .fillMaxWidth(0.92f)
-                                    .height(14.dp)
-                                    .shimmerPlaceholder(CircleShape, shimmerProgress, shimmerColors),
-                            )
-                            Spacer(Modifier.height(5.dp))
-                            Box(
-                                Modifier
-                                    .fillMaxWidth(if (row % 2 == 0) 0.58f else 0.72f)
-                                    .height(14.dp)
-                                    .shimmerPlaceholder(CircleShape, shimmerProgress, shimmerColors),
-                            )
-                            Spacer(Modifier.height(7.dp))
-                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .wrapContentHeight(align = Alignment.Top, unbounded = true)
+                .offset { IntOffset(0, headerSpacerOffsetPx()) }
+                .padding(
+                    start = horizontalPadding.calculateLeftPadding(dir),
+                    end = horizontalPadding.calculateRightPadding(dir),
+                    bottom = 24.dp,
+                ),
+            horizontalArrangement = Arrangement.spacedBy(gridSpacing),
+        ) {
+            repeat(colCount) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(gridSpacing),
+                ) {
+                    repeat(if (colCount == 1) 3 else 4) { row ->
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            insideMargin = insideMargin,
+                        ) {
+                            Column(Modifier.fillMaxWidth()) {
                                 Box(
                                     Modifier
-                                        .width(44.dp)
-                                        .height(11.dp)
-                                        .shimmerPlaceholder(CircleShape, shimmerProgress, shimmerColors),
+                                        .fillMaxWidth()
+                                        .aspectRatio(16f / 9f)
+                                        .shimmerPlaceholder(
+                                            SquircleShape(10.dp),
+                                            shimmerProgress,
+                                            shimmerColors,
+                                        ),
                                 )
+                                Spacer(Modifier.height(if (colCount >= 4) 6.dp else 8.dp))
                                 Box(
                                     Modifier
-                                        .width(38.dp)
-                                        .height(11.dp)
+                                        .fillMaxWidth(0.92f)
+                                        .height(14.dp)
                                         .shimmerPlaceholder(CircleShape, shimmerProgress, shimmerColors),
                                 )
+                                Spacer(Modifier.height(5.dp))
+                                Box(
+                                    Modifier
+                                        .fillMaxWidth(if (row % 2 == 0) 0.58f else 0.72f)
+                                        .height(14.dp)
+                                        .shimmerPlaceholder(CircleShape, shimmerProgress, shimmerColors),
+                                )
+                                Spacer(Modifier.height(7.dp))
+                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Box(
+                                        Modifier
+                                            .width(44.dp)
+                                            .height(11.dp)
+                                            .shimmerPlaceholder(CircleShape, shimmerProgress, shimmerColors),
+                                    )
+                                    Box(
+                                        Modifier
+                                            .width(38.dp)
+                                            .height(11.dp)
+                                            .shimmerPlaceholder(CircleShape, shimmerProgress, shimmerColors),
+                                    )
+                                }
                             }
                         }
                     }
@@ -324,61 +345,70 @@ internal fun SpaceVideoGridSkeleton(
 @Composable
 internal fun SpaceDynamicsSkeleton(
     contentTop: Dp,
-    headerSpacerHeight: Dp = 0.dp,
+    headerSpacerOffsetPx: () -> Int = { 0 },
     columns: Int = 1,
     gridSpacing: Dp = 10.dp,
+    horizontalPadding: PaddingValues = PaddingValues(horizontal = 12.dp),
     modifier: Modifier = Modifier,
 ) {
     val shimmerProgress = rememberSkeletonShimmerProgress()
     val shimmerColors = rememberSkeletonShimmerColors()
+    val dir = LocalLayoutDirection.current
     val colCount = columns.coerceAtLeast(1)
-    if (colCount <= 1) {
-        Column(
-            modifier = modifier
-                .fillMaxSize()
-                .clipToBounds()
-                .padding(
-                    start = 12.dp,
-                    top = contentTop + headerSpacerHeight,
-                    end = 12.dp,
-                    bottom = 24.dp + navBottomPadding(),
-                ),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            repeat(4) { index ->
-                DynamicCardSkeleton(
-                    withMedia = index % 2 == 0,
-                    shortText = index % 2 == 1,
-                    shimmerProgress = shimmerProgress,
-                    shimmerColors = shimmerColors,
-                )
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(top = contentTop)
+            .clipToBounds(),
+    ) {
+        if (colCount <= 1) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .wrapContentHeight(align = Alignment.Top, unbounded = true)
+                    .offset { IntOffset(0, headerSpacerOffsetPx()) }
+                    .padding(
+                        start = horizontalPadding.calculateLeftPadding(dir),
+                        end = horizontalPadding.calculateRightPadding(dir),
+                        bottom = 24.dp,
+                    ),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                repeat(4) { index ->
+                    DynamicCardSkeleton(
+                        withMedia = index % 2 == 0,
+                        shortText = index % 2 == 1,
+                        shimmerProgress = shimmerProgress,
+                        shimmerColors = shimmerColors,
+                    )
+                }
             }
-        }
-    } else {
-        Row(
-            modifier = modifier
-                .fillMaxSize()
-                .clipToBounds()
-                .padding(
-                    start = 12.dp,
-                    top = contentTop + headerSpacerHeight,
-                    end = 12.dp,
-                    bottom = 24.dp + navBottomPadding(),
-                ),
-            horizontalArrangement = Arrangement.spacedBy(gridSpacing),
-        ) {
-            repeat(colCount) { col ->
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    repeat(3) { row ->
-                        DynamicCardSkeleton(
-                            withMedia = (col + row) % 2 == 0,
-                            shortText = (col + row) % 2 == 1,
-                            shimmerProgress = shimmerProgress,
-                            shimmerColors = shimmerColors,
-                        )
+        } else {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .wrapContentHeight(align = Alignment.Top, unbounded = true)
+                    .offset { IntOffset(0, headerSpacerOffsetPx()) }
+                    .padding(
+                        start = horizontalPadding.calculateLeftPadding(dir),
+                        end = horizontalPadding.calculateRightPadding(dir),
+                        bottom = 24.dp,
+                    ),
+                horizontalArrangement = Arrangement.spacedBy(gridSpacing),
+            ) {
+                repeat(colCount) { col ->
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        repeat(4) { row ->
+                            DynamicCardSkeleton(
+                                withMedia = (col + row) % 2 == 0,
+                                shortText = (col + row) % 2 == 1,
+                                shimmerProgress = shimmerProgress,
+                                shimmerColors = shimmerColors,
+                            )
+                        }
                     }
                 }
             }
@@ -391,64 +421,73 @@ internal fun SpaceOpusSkeleton(
     contentTop: Dp,
     columns: Int,
     gridSpacing: Dp,
-    headerSpacerHeight: Dp = 0.dp,
+    headerSpacerOffsetPx: () -> Int = { 0 },
+    horizontalPadding: PaddingValues = PaddingValues(horizontal = 12.dp),
     modifier: Modifier = Modifier,
 ) {
     val shimmerProgress = rememberSkeletonShimmerProgress()
     val shimmerColors = rememberSkeletonShimmerColors()
+    val dir = LocalLayoutDirection.current
     val colCount = columns.coerceAtLeast(1)
-    Row(
+    Box(
         modifier = modifier
             .fillMaxSize()
-            .clipToBounds()
-            .padding(
-                start = 12.dp,
-                top = contentTop + headerSpacerHeight,
-                end = 12.dp,
-                bottom = 24.dp + navBottomPadding(),
-            ),
-        horizontalArrangement = Arrangement.spacedBy(gridSpacing),
+            .padding(top = contentTop)
+            .clipToBounds(),
     ) {
-        repeat(colCount) { col ->
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                repeat(3) { row ->
-                    val ratio = if ((col + row) % 2 == 0) 4f / 3f else 0.86f
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        insideMargin = PaddingValues(0.dp),
-                    ) {
-                        Column(Modifier.fillMaxWidth()) {
-                            Box(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .aspectRatio(ratio)
-                                    .shimmerPlaceholder(
-                                        RectangleShape,
-                                        shimmerProgress,
-                                        shimmerColors,
-                                    ),
-                            )
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 10.dp, vertical = 8.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .wrapContentHeight(align = Alignment.Top, unbounded = true)
+                .offset { IntOffset(0, headerSpacerOffsetPx()) }
+                .padding(
+                    start = horizontalPadding.calculateLeftPadding(dir),
+                    end = horizontalPadding.calculateRightPadding(dir),
+                    bottom = 24.dp,
+                ),
+            horizontalArrangement = Arrangement.spacedBy(gridSpacing),
+        ) {
+            repeat(colCount) { col ->
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    repeat(4) { row ->
+                        val ratio = if ((col + row) % 2 == 0) 4f / 3f else 0.86f
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            insideMargin = PaddingValues(0.dp),
+                        ) {
+                            Column(Modifier.fillMaxWidth()) {
                                 Box(
                                     Modifier
-                                        .fillMaxWidth(0.92f)
-                                        .height(13.dp)
-                                        .shimmerPlaceholder(CircleShape, shimmerProgress, shimmerColors),
+                                        .fillMaxWidth()
+                                        .aspectRatio(ratio)
+                                        .shimmerPlaceholder(
+                                            RectangleShape,
+                                            shimmerProgress,
+                                            shimmerColors,
+                                        ),
                                 )
-                                Box(
-                                    Modifier
-                                        .fillMaxWidth(0.58f)
-                                        .height(13.dp)
-                                        .shimmerPlaceholder(CircleShape, shimmerProgress, shimmerColors),
-                                )
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Box(
+                                        Modifier
+                                            .fillMaxWidth(0.92f)
+                                            .height(13.dp)
+                                            .shimmerPlaceholder(CircleShape, shimmerProgress, shimmerColors),
+                                    )
+                                    Box(
+                                        Modifier
+                                            .fillMaxWidth(0.58f)
+                                            .height(13.dp)
+                                            .shimmerPlaceholder(CircleShape, shimmerProgress, shimmerColors),
+                                    )
+                                }
                             }
                         }
                     }

@@ -109,6 +109,7 @@ import io.github.suqi8.coui.kmp.icon.extended.Sort
 import io.github.suqi8.coui.kmp.theme.COUITheme
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /** 资料卡与分段胶囊之间的间距。 */
@@ -185,6 +186,8 @@ fun SpaceScreen(
 
     var profileContentHeightPx by remember { mutableIntStateOf(0) }
     var manualCollapsePx by remember { mutableFloatStateOf(0f) }
+    var manualTailOffsetPx by remember { mutableFloatStateOf(0f) }
+    var syncedState by remember { mutableStateOf<ScrollableState?>(null) }
     val baseHeaderHeightPx = if (profileContentHeightPx > 0) headerTopPadPx + profileContentHeightPx else 0f
     val dockCollapsePx = (baseHeaderHeightPx + tabBandTopPx - tabDockedTopPx).coerceAtLeast(0f)
     val tailCollapsePx = (baseHeaderHeightPx - dockCollapsePx).coerceAtLeast(0f)
@@ -217,23 +220,42 @@ fun SpaceScreen(
     val activeTab = visibleTabs.getOrNull(pagerState.currentPage)
 
     fun currentCollapsePx(tab: SpaceTab? = activeTab): Float {
+        if (dockCollapsePx <= 0f) return 0f
+        val fallback = manualCollapsePx.coerceIn(0f, dockCollapsePx)
+        if (tab == null) return fallback
+        val stateForTab = activeScrollableState(tab)
         val scrollable = canActiveScroll(tab)
         val total = totalScrollPxForTab(tab)
+        if (stateForTab !== syncedState && total < fallback) {
+            return fallback
+        }
         return if (scrollable || total > 0f) {
             total.coerceIn(0f, dockCollapsePx)
         } else {
-            manualCollapsePx.coerceIn(0f, dockCollapsePx)
+            fallback
         }
     }
 
     fun currentTailOffsetPx(tab: SpaceTab? = activeTab): Float {
+        if (tailCollapsePx <= 0f) return 0f
+        val collapse = currentCollapsePx(tab)
+        val carriedTail = if (manualTailOffsetPx > 0f) {
+            manualTailOffsetPx.coerceIn(0f, tailCollapsePx) * TwoStageHeaderCollapseMath.dockFraction(
+                headerCollapsePx = collapse,
+                dockCollapsePx = dockCollapsePx,
+                rampPx = rampPx,
+            )
+        } else {
+            0f
+        }
         val scrollable = canActiveScroll(tab)
         val total = totalScrollPxForTab(tab)
-        return if (scrollable || total > 0f) {
+        val scrollTail = if (scrollable || total > 0f) {
             (total - dockCollapsePx).coerceIn(0f, tailCollapsePx)
         } else {
             0f
         }
+        return maxOf(scrollTail, carriedTail).coerceIn(0f, tailCollapsePx)
     }
 
     val barBlurEnabled = BlurEffectsEnabled
@@ -265,55 +287,112 @@ fun SpaceScreen(
         }
     }
 
-    LaunchedEffect(dockCollapsePx) {
+    LaunchedEffect(dockCollapsePx, tailCollapsePx) {
         if (manualCollapsePx > dockCollapsePx) manualCollapsePx = dockCollapsePx
+        if (manualTailOffsetPx > tailCollapsePx) manualTailOffsetPx = tailCollapsePx
     }
 
-    // 切标签时同步已有吸顶高度，并只在后台同步 manualCollapsePx 供不足一屏页签兜底，不在滚动帧内异步驱动位移。
+    // 切标签或骨架转真实列表时先对齐已有吸顶高度再移交 syncedState，避免首帧 collapse=0 导致顶栏模糊消失或资料卡闪现。
     LaunchedEffect(activeTab, isLandscape, spaceColumns, dockCollapsePx, tailCollapsePx) {
-        var alignedOnTabEnter = false
+        val stateForTab = activeScrollableState(activeTab)
+        var alignedOnEnter = false
         snapshotFlow {
             canActiveScroll(activeTab) to totalScrollPxForTab(activeTab)
         }.collect { (scrollable, totalScroll) ->
-            if (!alignedOnTabEnter && (scrollable || totalScroll > 0f)) {
-                alignedOnTabEnter = true
-                val targetCollapse = manualCollapsePx.coerceIn(0f, dockCollapsePx).roundToInt()
-                if (targetCollapse > 0 && scrollable && totalScroll == 0f) {
-                    when (val s = activeScrollableState(activeTab)) {
-                        is LazyListState -> if (s.firstVisibleItemIndex == 0 && s.firstVisibleItemScrollOffset == 0 && s.layoutInfo.totalItemsCount > 0) {
-                            s.scrollToItem(0, targetCollapse)
-                            return@collect
-                        }
-                        is LazyGridState -> if (s.firstVisibleItemIndex == 0 && s.firstVisibleItemScrollOffset == 0 && s.layoutInfo.totalItemsCount > 0) {
-                            s.scrollToItem(0, targetCollapse)
-                            return@collect
-                        }
-                        is LazyStaggeredGridState -> if (s.firstVisibleItemIndex == 0 && s.firstVisibleItemScrollOffset == 0 && s.layoutInfo.totalItemsCount > 0) {
-                            s.scrollToItem(0, targetCollapse)
-                            return@collect
+            if (!scrollable && totalScroll == 0f) {
+                if (syncedState === stateForTab) syncedState = null
+                alignedOnEnter = false
+                return@collect
+            }
+            if (!alignedOnEnter) {
+                alignedOnEnter = true
+                val targetCollapse = manualCollapsePx.coerceIn(0f, dockCollapsePx)
+                if (targetCollapse > 0.5f && totalScroll < targetCollapse - 0.5f && stateForTab != null) {
+                    stateForTab.alignToSpaceHeaderCollapse(targetCollapse, dockCollapsePx)
+                    val afterScroll = totalScrollPxForTab(activeTab)
+                    if (afterScroll >= targetCollapse - 2f) {
+                        syncedState = stateForTab
+                        manualCollapsePx = afterScroll.coerceIn(0f, dockCollapsePx)
+                        if (afterScroll > dockCollapsePx + 0.5f) {
+                            manualTailOffsetPx = (afterScroll - dockCollapsePx).coerceIn(0f, tailCollapsePx)
                         }
                     }
+                    return@collect
                 }
+                syncedState = stateForTab
             }
-            if (scrollable || totalScroll > 0f) {
-                manualCollapsePx = totalScroll.coerceIn(0f, dockCollapsePx)
+            if (syncedState === stateForTab) {
+                val nextCollapse = totalScroll.coerceIn(0f, dockCollapsePx)
+                manualCollapsePx = nextCollapse
+                if (totalScroll > dockCollapsePx + 0.5f) {
+                    manualTailOffsetPx = (totalScroll - dockCollapsePx).coerceIn(0f, tailCollapsePx)
+                } else if (nextCollapse <= (dockCollapsePx - rampPx).coerceAtLeast(0f) + 0.5f) {
+                    manualTailOffsetPx = 0f
+                }
+            } else if (totalScroll >= manualCollapsePx.coerceIn(0f, dockCollapsePx) - 2f || stateForTab?.isScrollInProgress == true) {
+                syncedState = stateForTab
+                val nextCollapse = totalScroll.coerceIn(0f, dockCollapsePx)
+                manualCollapsePx = nextCollapse
+                if (totalScroll > dockCollapsePx + 0.5f) {
+                    manualTailOffsetPx = (totalScroll - dockCollapsePx).coerceIn(0f, tailCollapsePx)
+                } else if (nextCollapse <= (dockCollapsePx - rampPx).coerceAtLeast(0f) + 0.5f) {
+                    manualTailOffsetPx = 0f
+                }
             }
         }
     }
 
-    // 在资料卡区域直接拖拽，或当前页内容不足一屏时拖动空白处，联动滚动或收起资料卡。
+    // 预对齐已挂载的相邻页签，横滑预览时不露大片空白，翻页落定后也无需再跳动。
+    LaunchedEffect(visibleTabs, activeTab, isLandscape, spaceColumns, dockCollapsePx) {
+        snapshotFlow {
+            val target = manualCollapsePx.coerceIn(0f, dockCollapsePx)
+            val counts = visibleTabs.map { tab ->
+                if (tab == activeTab) -1 else activeScrollableState(tab)?.spaceTotalItemsCount() ?: 0
+            }
+            target to counts
+        }.distinctUntilChanged().collect { (targetCollapse, _) ->
+            for (tab in visibleTabs) {
+                if (tab == activeTab) continue
+                val s = activeScrollableState(tab) ?: continue
+                if (s.isScrollInProgress) continue
+                val currentTotal = totalScrollPxForTab(tab)
+                val fullyDocked = dockCollapsePx > 0f && targetCollapse >= dockCollapsePx - 0.5f
+                if (fullyDocked) {
+                    if (currentTotal < dockCollapsePx - 0.5f) {
+                        s.alignToSpaceHeaderCollapse(dockCollapsePx, dockCollapsePx)
+                    }
+                } else if (targetCollapse <= 0.5f) {
+                    if (s.isAtSpaceHeaderDockEdge()) {
+                        s.alignToSpaceHeaderCollapse(0f, dockCollapsePx)
+                    }
+                } else if (currentTotal <= dockCollapsePx + 0.5f && abs(currentTotal - targetCollapse) > 2f) {
+                    s.alignToSpaceHeaderCollapse(targetCollapse, dockCollapsePx)
+                }
+            }
+        }
+    }
+
+    // 在资料卡区域直接拖拽，或当前页内容不足一屏时拖动空白处，联动滚动或收起/展开资料卡。
     val onHeaderDrag: (Float) -> Unit = { deltaY ->
         val scrollable = canActiveScroll(activeTab)
         val activeState = activeScrollableState(activeTab)
         if (scrollable && activeState != null) {
             scope.launch { activeState.scrollBy(-deltaY) }
-        } else {
+        } else if (deltaY < 0f) {
             val (next, _) = TwoStageHeaderCollapseMath.collapseDelta(
                 currentCollapsePx = manualCollapsePx,
                 maxCollapsePx = dockCollapsePx,
                 deltaY = deltaY,
             )
             manualCollapsePx = next
+        } else if (deltaY > 0f) {
+            val (nextCollapse, nextTail, _) = TwoStageHeaderCollapseMath.expandTwoStage(
+                currentCollapsePx = manualCollapsePx,
+                currentTailOffsetPx = manualTailOffsetPx,
+                deltaY = deltaY,
+            )
+            manualCollapsePx = nextCollapse
+            manualTailOffsetPx = nextTail
         }
     }
 
@@ -340,6 +419,9 @@ fun SpaceScreen(
     // 在 offset 阶段直接读取列表滚动进度，避免每帧异步发射导致的 1 帧滞后抖动。
     val tabCurrentTopPx: () -> Float = {
         (baseHeaderHeightPx + tabBandTopPx - currentCollapsePx()).coerceAtLeast(tabDockedTopPx)
+    }
+    val skeletonHeaderOffsetPx: () -> Int = {
+        (dockCollapsePx - currentCollapsePx()).coerceAtLeast(0f).roundToInt()
     }
     val labels = remember(visibleTabs) { visibleTabs.map { it.title } }
 
@@ -381,6 +463,7 @@ fun SpaceScreen(
                             opusColWidthPx = opusColWidthPx,
                             contentTop = listContentTop,
                             headerSpacerDp = headerSpacerDp,
+                            skeletonHeaderOffsetPx = skeletonHeaderOffsetPx,
                             videosListState = videosListState,
                             videosGridState = videosGridState,
                             collectionsListState = collectionsListState,
@@ -651,4 +734,55 @@ private fun LazyStaggeredGridState.spaceHeaderScrollPx(dockCollapsePx: Float): F
     firstVisibleItemIndex == 0 -> firstVisibleItemScrollOffset.toFloat().coerceAtLeast(0f)
     firstVisibleItemIndex == 1 -> dockCollapsePx + firstVisibleItemScrollOffset.toFloat().coerceAtLeast(0f)
     else -> Float.MAX_VALUE
+}
+
+private fun ScrollableState.spaceTotalItemsCount(): Int = when (this) {
+    is LazyListState -> layoutInfo.totalItemsCount
+    is LazyGridState -> layoutInfo.totalItemsCount
+    is LazyStaggeredGridState -> layoutInfo.totalItemsCount
+    else -> 0
+}
+
+private fun ScrollableState.isAtSpaceHeaderDockEdge(): Boolean = when (this) {
+    is LazyListState -> firstVisibleItemIndex == 0 || (firstVisibleItemIndex == 1 && firstVisibleItemScrollOffset == 0)
+    is LazyGridState -> firstVisibleItemIndex == 0 || (firstVisibleItemIndex == 1 && firstVisibleItemScrollOffset == 0)
+    is LazyStaggeredGridState -> firstVisibleItemIndex == 0 || (firstVisibleItemIndex == 1 && firstVisibleItemScrollOffset == 0)
+    else -> false
+}
+
+private suspend fun ScrollableState.alignToSpaceHeaderCollapse(
+    targetCollapsePx: Float,
+    dockCollapsePx: Float,
+) {
+    val targetPx = targetCollapsePx.coerceIn(0f, dockCollapsePx).roundToInt()
+    val fullyDocked = dockCollapsePx > 0f && targetCollapsePx >= dockCollapsePx - 0.5f
+    when (this) {
+        is LazyListState -> {
+            val total = layoutInfo.totalItemsCount
+            if (total <= 0) return
+            if (fullyDocked && total > 1) {
+                if (firstVisibleItemIndex == 0) scrollToItem(1, 0)
+            } else if (isAtSpaceHeaderDockEdge()) {
+                scrollToItem(0, targetPx)
+            }
+        }
+        is LazyGridState -> {
+            val total = layoutInfo.totalItemsCount
+            if (total <= 0) return
+            if (fullyDocked && total > 1) {
+                if (firstVisibleItemIndex == 0) scrollToItem(1, 0)
+            } else if (isAtSpaceHeaderDockEdge()) {
+                scrollToItem(0, targetPx)
+            }
+        }
+        is LazyStaggeredGridState -> {
+            val total = layoutInfo.totalItemsCount
+            if (total <= 0) return
+            if (fullyDocked && total > 1) {
+                if (firstVisibleItemIndex == 0) scrollToItem(1, 0)
+            } else if (isAtSpaceHeaderDockEdge()) {
+                scrollToItem(0, targetPx)
+            }
+        }
+    }
 }

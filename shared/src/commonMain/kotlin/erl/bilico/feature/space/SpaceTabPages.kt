@@ -73,6 +73,7 @@ internal fun SpaceTabPage(
     opusColWidthPx: Int,
     contentTop: Dp,
     headerSpacerDp: Dp,
+    skeletonHeaderOffsetPx: () -> Int,
     videosListState: LazyListState,
     videosGridState: LazyGridState,
     collectionsListState: LazyListState,
@@ -108,7 +109,8 @@ internal fun SpaceTabPage(
                             contentTop = contentTop,
                             columns = spaceColumns,
                             gridSpacing = gridSpacing,
-                            headerSpacerHeight = headerSpacerDp,
+                            headerSpacerOffsetPx = skeletonHeaderOffsetPx,
+                            horizontalPadding = spaceHorizontalPadding(spaceColumns),
                         )
                     },
                 ) {
@@ -159,7 +161,7 @@ internal fun SpaceTabPage(
                     skeleton = {
                         SpaceVideoListSkeleton(
                             contentTop = contentTop,
-                            headerSpacerHeight = headerSpacerDp,
+                            headerSpacerOffsetPx = skeletonHeaderOffsetPx,
                         )
                     },
                 ) {
@@ -193,6 +195,9 @@ internal fun SpaceTabPage(
 
         SpaceTab.SEASONS -> {
             val list = state.filteredCollections
+            val showCollectionsSkeleton = state.collections.isEmpty() &&
+                (state.isCollectionsLoading || !state.hasLoadedCollections) &&
+                state.collectionsError == null
             if (isLandscape && spaceColumns > 1) {
                 val seasonCols = minOf(spaceColumns, 2)
                 SpaceGridPage(
@@ -204,12 +209,13 @@ internal fun SpaceTabPage(
                     headerSpacerDp = headerSpacerDp,
                     onHeaderDrag = onHeaderDrag,
                     onLoadMore = { if (active) viewModel.loadMore() },
-                    showSkeleton = state.collections.isEmpty() && state.isCollectionsLoading,
+                    showSkeleton = showCollectionsSkeleton,
                     resetKey = mid,
                     skeleton = {
                         SpaceVideoListSkeleton(
                             contentTop = contentTop,
-                            headerSpacerHeight = headerSpacerDp,
+                            headerSpacerOffsetPx = skeletonHeaderOffsetPx,
+                            horizontalPadding = spaceHorizontalPadding(seasonCols),
                         )
                     },
                 ) {
@@ -252,12 +258,12 @@ internal fun SpaceTabPage(
                     headerSpacerDp = headerSpacerDp,
                     onHeaderDrag = onHeaderDrag,
                     onLoadMore = { if (active) viewModel.loadMore() },
-                    showSkeleton = state.collections.isEmpty() && state.isCollectionsLoading,
+                    showSkeleton = showCollectionsSkeleton,
                     resetKey = mid,
                     skeleton = {
                         SpaceVideoListSkeleton(
                             contentTop = contentTop,
-                            headerSpacerHeight = headerSpacerDp,
+                            headerSpacerOffsetPx = skeletonHeaderOffsetPx,
                         )
                     },
                 ) {
@@ -362,6 +368,9 @@ internal fun SpaceTabPage(
                     )
                 }
 
+            val showDynamicsSkeleton = state.dynamics.isEmpty() &&
+                (state.isDynamicsLoading || !state.hasLoadedDynamics) &&
+                state.dynamicsError == null
             if (isLandscape) {
                 val rowScrollState = remember(dynamicsGridState) { dynamicsGridState.asRowScrollState() }
                 SpaceStaggeredPage(
@@ -373,14 +382,15 @@ internal fun SpaceTabPage(
                     headerSpacerDp = headerSpacerDp,
                     onHeaderDrag = onHeaderDrag,
                     onLoadMore = { if (active) viewModel.loadMore() },
-                    showSkeleton = state.dynamics.isEmpty() && state.isDynamicsLoading,
+                    showSkeleton = showDynamicsSkeleton,
                     resetKey = mid,
                     skeleton = {
                         SpaceDynamicsSkeleton(
                             contentTop = contentTop,
-                            headerSpacerHeight = headerSpacerDp,
+                            headerSpacerOffsetPx = skeletonHeaderOffsetPx,
                             columns = spaceColumns,
                             gridSpacing = gridSpacing,
+                            horizontalPadding = spaceHorizontalPadding(spaceColumns),
                         )
                     },
                 ) {
@@ -423,12 +433,12 @@ internal fun SpaceTabPage(
                     headerSpacerDp = headerSpacerDp,
                     onHeaderDrag = onHeaderDrag,
                     onLoadMore = { if (active) viewModel.loadMore() },
-                    showSkeleton = state.dynamics.isEmpty() && state.isDynamicsLoading,
+                    showSkeleton = showDynamicsSkeleton,
                     resetKey = mid,
                     skeleton = {
                         SpaceDynamicsSkeleton(
                             contentTop = contentTop,
-                            headerSpacerHeight = headerSpacerDp,
+                            headerSpacerOffsetPx = skeletonHeaderOffsetPx,
                         )
                     },
                 ) {
@@ -465,6 +475,7 @@ internal fun SpaceTabPage(
             opusColWidthPx = opusColWidthPx,
             contentTop = contentTop,
             headerSpacerDp = headerSpacerDp,
+            skeletonHeaderOffsetPx = skeletonHeaderOffsetPx,
             state = state,
             onHeaderDrag = onHeaderDrag,
             onLoadMore = { if (active) viewModel.loadMore() },
@@ -493,7 +504,8 @@ internal fun SpaceTabPage(
                             contentTop = contentTop,
                             columns = spaceColumns,
                             gridSpacing = gridSpacing,
-                            headerSpacerHeight = headerSpacerDp,
+                            headerSpacerOffsetPx = skeletonHeaderOffsetPx,
+                            horizontalPadding = spaceHorizontalPadding(spaceColumns),
                         )
                     },
                 ) {
@@ -541,7 +553,7 @@ internal fun SpaceTabPage(
                     skeleton = {
                         SpaceVideoListSkeleton(
                             contentTop = contentTop,
-                            headerSpacerHeight = headerSpacerDp,
+                            headerSpacerOffsetPx = skeletonHeaderOffsetPx,
                         )
                     },
                 ) {
@@ -821,6 +833,7 @@ private fun SpaceOpusPage(
     opusColWidthPx: Int,
     contentTop: Dp,
     headerSpacerDp: Dp,
+    skeletonHeaderOffsetPx: () -> Int,
     state: SpaceUiState,
     onHeaderDrag: (Float) -> Unit,
     onLoadMore: () -> Unit,
@@ -829,6 +842,9 @@ private fun SpaceOpusPage(
 ) {
     val list = state.filteredOpus
     val placementSpec = rememberPinchReflowPlacementSpec()
+    val showOpusSkeleton = state.opusItems.isEmpty() &&
+        (state.isOpusLoading || !state.hasLoadedOpus) &&
+        state.opusError == null
     SpaceStaggeredPage(
         gridState = gridState,
         columns = opusColumns,
@@ -838,14 +854,15 @@ private fun SpaceOpusPage(
         headerSpacerDp = headerSpacerDp,
         onHeaderDrag = onHeaderDrag,
         onLoadMore = onLoadMore,
-        showSkeleton = state.opusItems.isEmpty() && state.isOpusLoading,
+        showSkeleton = showOpusSkeleton,
         resetKey = mid,
         skeleton = {
             SpaceOpusSkeleton(
                 contentTop = contentTop,
                 columns = opusColumns,
                 gridSpacing = gridSpacing,
-                headerSpacerHeight = headerSpacerDp,
+                headerSpacerOffsetPx = skeletonHeaderOffsetPx,
+                horizontalPadding = spaceHorizontalPadding(opusColumns),
             )
         },
     ) {
