@@ -179,29 +179,39 @@ internal fun WideScreenSettingsScreen(
                     cardListPosition = if (foldableMode) CardListPosition.Middle else CardListPosition.Tail,
                 )
                 SettingsExpandableItem(visible = foldableMode) {
-                    SettingsDropdownRow(
-                        items = FOLDABLE_COLUMN_OPTIONS,
-                        selectedIndex = (foldableColumns - FeedPreferences.MIN_COLUMNS)
-                            .coerceIn(0, FOLDABLE_COLUMN_OPTIONS.lastIndex),
+                    val foldableColumnsSlider = rememberDraftIntSliderState(
+                        foldableColumns.coerceIn(FeedPreferences.MIN_COLUMNS, FeedPreferences.MAX_COLUMNS),
+                    )
+                    SettingsSliderRow(
+                        value = foldableColumnsSlider.draftValue,
+                        onValueChange = { foldableColumnsSlider.draftValue = it },
+                        onValueChangeFinished = {
+                            foldableColumnsSlider.commit(container.settings.feed::setFoldableColumns)
+                        },
                         title = "折叠屏推荐列数",
                         summary = "展开时推荐页面每行显示的视频列数",
+                        valueText = "${foldableColumnsSlider.roundedInt} 列",
+                        valueRange = FeedPreferences.MIN_COLUMNS.toFloat()..FeedPreferences.MAX_COLUMNS.toFloat(),
+                        steps = FeedPreferences.MAX_COLUMNS - FeedPreferences.MIN_COLUMNS - 1,
                         modifier = Modifier.testTag("settings_foldable_feed_columns"),
                         cardListPosition = CardListPosition.Middle,
-                        onSelectedIndexChange = { index ->
-                            container.settings.feed.setFoldableColumns(FeedPreferences.MIN_COLUMNS + index)
-                        },
                     )
-                    SettingsDropdownRow(
-                        items = FOLDABLE_COLUMN_OPTIONS,
-                        selectedIndex = (foldableDynamicColumns - FeedPreferences.MIN_COLUMNS)
-                            .coerceIn(0, FOLDABLE_COLUMN_OPTIONS.lastIndex),
+                    val foldableDynamicColumnsSlider = rememberDraftIntSliderState(
+                        foldableDynamicColumns.coerceIn(FeedPreferences.MIN_COLUMNS, FeedPreferences.MAX_COLUMNS),
+                    )
+                    SettingsSliderRow(
+                        value = foldableDynamicColumnsSlider.draftValue,
+                        onValueChange = { foldableDynamicColumnsSlider.draftValue = it },
+                        onValueChangeFinished = {
+                            foldableDynamicColumnsSlider.commit(container.settings.feed::setFoldableDynamicColumns)
+                        },
                         title = "折叠屏动态列数",
                         summary = "展开时动态页面每行显示的动态列数",
+                        valueText = "${foldableDynamicColumnsSlider.roundedInt} 列",
+                        valueRange = FeedPreferences.MIN_COLUMNS.toFloat()..FeedPreferences.MAX_COLUMNS.toFloat(),
+                        steps = FeedPreferences.MAX_COLUMNS - FeedPreferences.MIN_COLUMNS - 1,
                         modifier = Modifier.testTag("settings_foldable_dynamic_columns"),
                         cardListPosition = CardListPosition.Tail,
-                        onSelectedIndexChange = { index ->
-                            container.settings.feed.setFoldableDynamicColumns(FeedPreferences.MIN_COLUMNS + index)
-                        },
                     )
                 }
             }
@@ -264,6 +274,4 @@ internal fun WideScreenSettingsScreen(
     }
 }
 
-private val FOLDABLE_COLUMN_OPTIONS =
-    (FeedPreferences.MIN_COLUMNS..FeedPreferences.MAX_COLUMNS).map { "$it 列" }
 private val PINCH_STEP_MODE_OPTIONS = PinchStepMode.entries.map { it.label }

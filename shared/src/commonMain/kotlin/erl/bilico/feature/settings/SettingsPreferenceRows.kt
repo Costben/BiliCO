@@ -25,6 +25,7 @@ import io.github.suqi8.coui.kmp.basic.CardListPosition
 import io.github.suqi8.coui.kmp.basic.DropdownEntry
 import io.github.suqi8.coui.kmp.basic.SearchTextMatcher
 import io.github.suqi8.coui.kmp.basic.Slider
+import io.github.suqi8.coui.kmp.basic.SliderDefaults
 import io.github.suqi8.coui.kmp.basic.Text
 import io.github.suqi8.coui.kmp.preference.ArrowPreference
 import io.github.suqi8.coui.kmp.preference.OverlayDropdownPreference
@@ -243,6 +244,8 @@ internal fun SettingsSliderRow(
     enabled: Boolean = true,
     valueRange: ClosedFloatingPointRange<Float> = 0f..1f,
     steps: Int = 0,
+    hapticEffect: SliderDefaults.SliderHapticEffect =
+        if (steps in 1..30) SliderDefaults.SliderHapticEffect.Step else SliderDefaults.DefaultHapticEffect,
     onValueChangeFinished: (() -> Unit)? = null,
     cardListPosition: CardListPosition = CardListPosition.None,
 ) {
@@ -258,6 +261,7 @@ internal fun SettingsSliderRow(
             enabled = enabled,
             valueRange = valueRange,
             steps = steps,
+            hapticEffect = hapticEffect,
             modifier = modifier,
             cardListPosition = cardListPosition,
         )
@@ -311,6 +315,7 @@ internal fun SettingsSliderRow(
                     enabled = enabled,
                     valueRange = valueRange,
                     steps = steps,
+                    hapticEffect = hapticEffect,
                     onValueChangeFinished = currentOnValueChangeFinished,
                 )
             }
