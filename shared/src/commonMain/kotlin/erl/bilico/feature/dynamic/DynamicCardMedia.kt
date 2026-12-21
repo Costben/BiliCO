@@ -17,8 +17,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.InlineTextContent
-import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -37,10 +35,7 @@ import coil3.compose.AsyncImage
 import erl.bilico.platform.LocalScreenConfig
 import erl.bilico.platform.quantizeCoverWidthPx
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.Placeholder
-import androidx.compose.ui.text.PlaceholderVerticalAlign
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
@@ -235,72 +230,6 @@ internal fun DynamicCommonCardView(
                 )
             }
         }
-        val badgeText = card.badge.ifBlank { "相关内容" }
-        val badgeColor = COUITheme.colorScheme.primary
-        val badgeStyle = COUITheme.textStyles.footnote1.copy(
-            fontSize = 10.sp,
-            lineHeight = 12.sp,
-            fontWeight = FontWeight.Medium,
-        )
-        val badgePadH = 6.dp
-        val badgePadV = 2.dp
-        val badgeGap = 5.dp
-        val textMeasurer = rememberTextMeasurer()
-        val badgeMeasure = remember(badgeText, badgeStyle, textMeasurer, density) {
-            textMeasurer.measure(
-                text = badgeText,
-                style = badgeStyle,
-                maxLines = 1,
-                softWrap = false,
-            )
-        }
-        val badgePlaceholderW = with(density) {
-            (badgeMeasure.size.width.toDp() + badgePadH * 2 + 1.dp + badgeGap).toSp()
-        }
-        val badgePlaceholderH = with(density) {
-            (badgeMeasure.size.height.toDp() + badgePadV * 2).toSp()
-        }
-        val titleWithBadge = remember(badgeText, card.title) {
-            buildAnnotatedString {
-                appendInlineContent("badge", "[$badgeText]")
-                append(card.title)
-            }
-        }
-        val titleInlineContent = remember(badgeText, badgeColor, badgeStyle, badgePlaceholderW, badgePlaceholderH) {
-            mapOf(
-                "badge" to InlineTextContent(
-                    placeholder = Placeholder(
-                        width = badgePlaceholderW,
-                        height = badgePlaceholderH,
-                        placeholderVerticalAlign = PlaceholderVerticalAlign.Center,
-                    ),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(end = badgeGap),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .clip(MediaGridThumbShape)
-                                .background(badgeColor.copy(alpha = 0.12f)),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = badgeText,
-                                style = badgeStyle,
-                                color = badgeColor,
-                                maxLines = 1,
-                                softWrap = false,
-                            )
-                        }
-                    }
-                },
-            )
-        }
-
         Column(
             modifier = Modifier
                 .weight(1f)
@@ -308,8 +237,7 @@ internal fun DynamicCommonCardView(
             verticalArrangement = if (coverUrl.isNotBlank()) Arrangement.Center else Arrangement.Top,
         ) {
             Text(
-                text = titleWithBadge,
-                inlineContent = titleInlineContent,
+                text = card.title,
                 fontSize = 13.sp,
                 lineHeight = 18.sp,
                 fontWeight = FontWeight.Medium,
@@ -361,9 +289,34 @@ internal fun DynamicCommonCardView(
                 mutedBtn -> COUITheme.colorScheme.onSurfaceSecondary
                 else -> COUITheme.colorScheme.onPrimary
             }
+            val btnTextStyle = TextStyle(
+                fontSize = 12.sp,
+                lineHeight = 14.sp,
+                fontWeight = FontWeight.Medium,
+            )
+            val textMeasurer = rememberTextMeasurer()
+            val reserveLabels = remember(reserve.jumpText, reserve.checkText, reserve.uncheckText) {
+                listOf(
+                    reserve.jumpText.ifBlank { "去查看" },
+                    reserve.checkText.ifBlank { "已预约" },
+                    reserve.uncheckText.ifBlank { "预约" },
+                )
+            }
+            val btnWidth = remember(reserveLabels, btnTextStyle, textMeasurer, density) {
+                val maxTextWidthPx = reserveLabels.maxOf { label ->
+                    textMeasurer.measure(
+                        text = label,
+                        style = btnTextStyle,
+                        maxLines = 1,
+                        softWrap = false,
+                    ).size.width
+                }
+                with(density) { maxTextWidthPx.toDp() } + 24.dp + 2.dp
+            }
             Spacer(Modifier.width(10.dp))
             Box(
                 modifier = Modifier
+                    .width(btnWidth)
                     .clip(COUISmoothCapsuleShape)
                     .background(if (reserveSubmitting) btnBg.copy(alpha = btnBg.alpha * 0.6f) else btnBg)
                     .clickable(enabled = !reserveSubmitting) {
