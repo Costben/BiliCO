@@ -143,20 +143,18 @@ internal fun resolveVerticalRailTopOffset(
     windowWidthDp: Float,
     geometry: DuoWindowGeometry,
 ): Dp {
-    val activeSideOcclusions = geometry.occlusions.filter { occ ->
-        if (!occ.active) return@filter false
-        if (edge == DuoVerticalBarEdge.Trailing) {
-            occ.right.value >= windowWidthDp - 96f && occ.top.value < 220f
-        } else {
-            occ.left.value <= 96f && occ.top.value < 220f
-        }
+    fun onRailSide(occ: DuoReservedRect): Boolean = if (edge == DuoVerticalBarEdge.Trailing) {
+        occ.right.value >= windowWidthDp - 96f && occ.top.value < 220f
+    } else {
+        occ.left.value <= 96f && occ.top.value < 220f
     }
+    val activeSideOcclusions = geometry.occlusions.filter { occ -> occ.active && onRailSide(occ) }
     val fallbackBottom = if (windowWidthDp >= 600f) 118f else 174f
     val maxBottom = activeSideOcclusions.maxOfOrNull { it.bottom.value } ?: fallbackBottom
     return if (windowWidthDp >= 600f) {
-        (maxBottom - 10f).coerceIn(106f, 112f).dp
+        (maxBottom - 15.6f).coerceIn(96f, 220f).dp
     } else {
-        (maxBottom - 14f).coerceIn(96f, 220f).dp
+        (maxBottom - 13f).coerceIn(96f, 220f).dp
     }
 }
 

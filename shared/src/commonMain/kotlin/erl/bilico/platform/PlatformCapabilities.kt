@@ -54,3 +54,6 @@ expect fun transliterateToSimplified(text: String): String
 
 /** 单个汉字转不带声调的拼音并保留 ü（Android API 29+ 走 ICU Transliterator）。 */
 expect fun hanCharToPinyin(ch: Char): String
+
+/** 当前机型是否为 iPhone Duo。 */
+expect fun isIPhoneDuoDevice(): Boolean

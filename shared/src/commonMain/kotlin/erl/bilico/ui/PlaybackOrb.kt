@@ -35,6 +35,7 @@ import erl.bilico.platform.LocalPlatformContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
@@ -42,6 +43,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import erl.bilico.data.util.Formatters
+import erl.bilico.ui.components.rememberRailAwarePopupPositionProvider
 import erl.bilico.player.PlaybackBridge
 import io.github.suqi8.coui.kmp.basic.BottomFloatingAccessoryBall
 import io.github.suqi8.coui.kmp.basic.BottomFloatingAccessoryNavigationBarDefaults
@@ -66,8 +68,9 @@ internal fun PlaybackOrbContent(
     artworkUrl: String,
     isPlaying: Boolean,
     modifier: Modifier = Modifier,
+    coverSize: Dp = PlaybackOrbCoverSize,
 ) {
-    val sizePx = with(LocalDensity.current) { PlaybackOrbCoverSize.roundToPx() }
+    val sizePx = with(LocalDensity.current) { coverSize.roundToPx() }
     val model = remember(artworkUrl, sizePx) {
         Formatters.sizedImageUrl(artworkUrl, sizePx, sizePx)
     }
@@ -77,7 +80,7 @@ internal fun PlaybackOrbContent(
     ) {
         Box(
             modifier = Modifier
-                .size(PlaybackOrbCoverSize)
+                .size(coverSize)
                 .clip(CircleShape)
                 .background(COUITheme.colorScheme.surfaceContainerHigh)
                 .border(0.5.dp, Color.White.copy(alpha = 0.24f), CircleShape),
@@ -270,12 +273,13 @@ internal fun PlaybackOrbMenu(
             }
         }
     }
+    val railAwareDefault = rememberRailAwarePopupPositionProvider(defaultPositionProvider)
     OverlayNavigationPopupMenu(
         expanded = expanded,
         entries = entries,
         onDismissRequest = onDismissRequest,
         alignment = PopupPositionProvider.Align.BottomEnd,
-        popupPositionProvider = popupPositionProvider ?: defaultPositionProvider,
+        popupPositionProvider = popupPositionProvider ?: railAwareDefault,
     )
 }
 

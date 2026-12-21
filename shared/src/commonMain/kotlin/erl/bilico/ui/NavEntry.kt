@@ -49,6 +49,8 @@ class NavEntry(
     /** 播放页竖屏收到底部只剩顶栏时为 true，状态栏下方露出浅色底，需切换深色图标。 */
     var collapsedBarVisible by mutableStateOf(false)
 
+    var isFullscreen by mutableStateOf(false)
+
     /** 当前正在驱动该页进退场动画的协程；打断时先取消旧任务再切状态。 */
     var transitionJob: Job? = null
 

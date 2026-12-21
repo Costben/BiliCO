@@ -81,6 +81,7 @@ internal fun PgcDetailSection(
     val navBarBottom = rememberStableNavBarBottomDp()
     val fallbackBackdrop = rememberLayerBackdrop()
     val detailLayerBackdrop = barBackdrops?.detail ?: fallbackBackdrop
+    val barMaterialBackdrop = barBackdrops?.barMaterial
     val pageBg = pageContainerColor()
     val statusBarDp = with(LocalDensity.current) { rememberStableStatusBarHeightPx().toDp() }
     val firstRowHeight = if (LocalStageSplitLandscape.current) statusBarDp else statusBarDp + CollapsedBarHeight
@@ -189,7 +190,11 @@ internal fun PgcDetailSection(
                 onDraftChange = onDanmakuDraftChange,
                 onComposingChange = onDanmakuComposingChange,
                 onSend = onSendDanmaku,
-                backdrop = null,
+                backdrop = if (BlurEffectsEnabled && blurActive) {
+                    barMaterialBackdrop ?: detailLayerBackdrop
+                } else {
+                    null
+                },
             )
         }
 

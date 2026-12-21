@@ -27,8 +27,12 @@ import erl.bilico.platform.LocalScreenConfig
 import erl.bilico.platform.PlatformBackHandler
 import erl.bilico.platform.rememberSingleColumnHorizontalPadding
 import erl.bilico.ui.BlurEffectsEnabled
+import erl.bilico.ui.LocalVerticalRailActive
 import erl.bilico.ui.NavState
+import erl.bilico.ui.PublishVerticalRailTopButtons
 import erl.bilico.ui.Route
+import erl.bilico.ui.VerticalRailButton
+import erl.bilico.ui.backRailButton
 import erl.bilico.ui.components.SecondaryPage
 import erl.bilico.ui.components.SectionTitle
 import erl.bilico.ui.components.ShortListOverscrollHost
@@ -46,6 +50,9 @@ import io.github.suqi8.coui.kmp.basic.rememberTopAppBarSearchState
 import io.github.suqi8.coui.kmp.basic.topAppBarSearchContent
 import io.github.suqi8.coui.kmp.blur.LocalBackdrop
 import io.github.suqi8.coui.kmp.blur.rememberLayerBackdrop
+import io.github.suqi8.coui.kmp.icon.COUIIcons
+import io.github.suqi8.coui.kmp.icon.basic.Search
+import io.github.suqi8.coui.kmp.icon.extended.Close
 import io.github.suqi8.coui.kmp.preference.ArrowPreference
 import io.github.suqi8.coui.kmp.utils.scrollEndHaptic
 
@@ -57,14 +64,36 @@ fun SettingsScreen(
     val hub = rememberSettingsHub(container, nav)
     val pageColor = pageContainerColor()
     val backdrop = rememberLayerBackdrop()
-    val topBarHeight = pinnedHeight(TopAppBarDefaults.SmallTopAppBarCenterHeight)
+    val topBarHeight = pinnedHeight(TopAppBarDefaults.SmallTopAppBarCenterHeight) +
+        settingsTopBarRailHeaderPad()
     val mainListState = rememberLazyListState()
     val searchListState = rememberLazyListState()
     val isLandscape = LocalScreenConfig.current.isLandscape
+    val railActive = LocalVerticalRailActive.current
     var selectedCategoryKey by rememberSaveable { mutableStateOf("display") }
 
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var searchExpanded by rememberSaveable { mutableStateOf(false) }
+
+    if (railActive) {
+        val closeSearch = {
+            searchQuery = ""
+            searchExpanded = false
+        }
+        PublishVerticalRailTopButtons(
+            ownerKey = "settings_main_rail",
+            topButtons = listOf(
+                backRailButton { if (searchExpanded) closeSearch() else nav.pop() },
+                VerticalRailButton(
+                    icon = if (searchExpanded) COUIIcons.Close else COUIIcons.Basic.Search,
+                    contentDescription = if (searchExpanded) "关闭搜索" else "搜索设置",
+                    active = searchExpanded,
+                    slotKey = "settings_search",
+                    onClick = { if (searchExpanded) closeSearch() else searchExpanded = true },
+                ),
+            ),
+        )
+    }
 
     val trimmedQuery = searchQuery.trim()
     val inSearchResults = trimmedQuery.isNotEmpty()
@@ -185,6 +214,8 @@ fun SettingsScreen(
                     onExpandedChange = { searchExpanded = it },
                     onBack = nav::pop,
                     listState = if (inSearchResults) searchListState else mainListState,
+                    showBackButton = !railActive,
+                    showSearchButton = !railActive,
                     modifier = Modifier.align(Alignment.TopCenter),
                 )
             }

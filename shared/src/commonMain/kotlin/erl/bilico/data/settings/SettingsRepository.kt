@@ -54,6 +54,10 @@ import erl.bilico.data.settings.SettingsKeys.KEY_DM_MERGE_DUP
 import erl.bilico.data.settings.SettingsKeys.KEY_DM_SPEED
 import erl.bilico.data.settings.SettingsKeys.KEY_DM_STROKE
 import erl.bilico.data.settings.SettingsKeys.KEY_DM_WEIGHT
+import erl.bilico.data.settings.SettingsKeys.KEY_DUO_VIDEO_RAIL_DOWNLOAD
+import erl.bilico.data.settings.SettingsKeys.KEY_DUO_VIDEO_RAIL_FULLSCREEN
+import erl.bilico.data.settings.SettingsKeys.KEY_DUO_VIDEO_RAIL_QUEUE
+import erl.bilico.data.settings.SettingsKeys.KEY_DUO_VIDEO_RAIL_SHARE
 import erl.bilico.data.settings.SettingsKeys.KEY_FEED_SOURCE
 import erl.bilico.data.settings.SettingsKeys.KEY_FOLDABLE_MODE
 import erl.bilico.data.settings.SettingsKeys.KEY_FS_GESTURE_HINT
@@ -249,6 +253,27 @@ class SettingsRepository(
         KeyValueStore(context, "bilico").getBoolean(KEY_FOLDABLE_MODE.name, false),
     )
     val foldableMode: StateFlow<Boolean> = _foldableMode.asStateFlow()
+
+    /** iPhone Duo 视频详情页侧边栏底部四个按钮的显示开关，默认全部显示。 */
+    private val _duoVideoRailFullscreen = MutableStateFlow(
+        KeyValueStore(context, "bilico").getBoolean(KEY_DUO_VIDEO_RAIL_FULLSCREEN.name, true),
+    )
+    val duoVideoRailFullscreen: StateFlow<Boolean> = _duoVideoRailFullscreen.asStateFlow()
+
+    private val _duoVideoRailShare = MutableStateFlow(
+        KeyValueStore(context, "bilico").getBoolean(KEY_DUO_VIDEO_RAIL_SHARE.name, true),
+    )
+    val duoVideoRailShare: StateFlow<Boolean> = _duoVideoRailShare.asStateFlow()
+
+    private val _duoVideoRailQueue = MutableStateFlow(
+        KeyValueStore(context, "bilico").getBoolean(KEY_DUO_VIDEO_RAIL_QUEUE.name, true),
+    )
+    val duoVideoRailQueue: StateFlow<Boolean> = _duoVideoRailQueue.asStateFlow()
+
+    private val _duoVideoRailDownload = MutableStateFlow(
+        KeyValueStore(context, "bilico").getBoolean(KEY_DUO_VIDEO_RAIL_DOWNLOAD.name, true),
+    )
+    val duoVideoRailDownload: StateFlow<Boolean> = _duoVideoRailDownload.asStateFlow()
 
     /** 浅色模式横屏视频详情页右上角状态栏胶囊的宽高与上下左右偏移。 */
     private val _statusBarPill = MutableStateFlow(StatusBarPillSettings())
@@ -530,11 +555,19 @@ class SettingsRepository(
             default = LandscapeSplitLayout.LEFT_PLAYER_RIGHT_DETAIL,
         )
         val foldableModeValue = prefs[KEY_FOLDABLE_MODE] ?: false
+        val duoVideoRailFullscreenValue = prefs[KEY_DUO_VIDEO_RAIL_FULLSCREEN] ?: true
+        val duoVideoRailShareValue = prefs[KEY_DUO_VIDEO_RAIL_SHARE] ?: true
+        val duoVideoRailQueueValue = prefs[KEY_DUO_VIDEO_RAIL_QUEUE] ?: true
+        val duoVideoRailDownloadValue = prefs[KEY_DUO_VIDEO_RAIL_DOWNLOAD] ?: true
         _allowLandscape.value = allowLandscapeValue
         _landscapeAutoFullscreen.value = landscapeAutoFsValue
         _landscapeSplitLayout.value = landscapeSplitLayoutValue
         _portraitVideoSplitLayout.value = portraitVideoSplitLayoutValue
         _foldableMode.value = foldableModeValue
+        _duoVideoRailFullscreen.value = duoVideoRailFullscreenValue
+        _duoVideoRailShare.value = duoVideoRailShareValue
+        _duoVideoRailQueue.value = duoVideoRailQueueValue
+        _duoVideoRailDownload.value = duoVideoRailDownloadValue
         _statusBarPill.value = StatusBarPillSettings(
             widthDp = prefs[KEY_STATUS_BAR_PILL_WIDTH] ?: StatusBarPillSettings.DEFAULT_WIDTH_DP,
             heightDp = prefs[KEY_STATUS_BAR_PILL_HEIGHT] ?: StatusBarPillSettings.DEFAULT_HEIGHT_DP,
@@ -548,6 +581,10 @@ class SettingsRepository(
         kv.putInt(KEY_LANDSCAPE_SPLIT_LAYOUT.name, landscapeSplitLayoutValue.code)
         kv.putInt(KEY_PORTRAIT_VIDEO_SPLIT_LAYOUT.name, portraitVideoSplitLayoutValue.code)
         kv.putBoolean(KEY_FOLDABLE_MODE.name, foldableModeValue)
+        kv.putBoolean(KEY_DUO_VIDEO_RAIL_FULLSCREEN.name, duoVideoRailFullscreenValue)
+        kv.putBoolean(KEY_DUO_VIDEO_RAIL_SHARE.name, duoVideoRailShareValue)
+        kv.putBoolean(KEY_DUO_VIDEO_RAIL_QUEUE.name, duoVideoRailQueueValue)
+        kv.putBoolean(KEY_DUO_VIDEO_RAIL_DOWNLOAD.name, duoVideoRailDownloadValue)
         kv.putBoolean(KEY_BLUR_EFFECTS_ENABLED.name, blurEnabledValue)
         _accentColor.value = normalizeAccentColor(prefs[KEY_ACCENT_COLOR] ?: 0)
         _accentHyperlink.value = prefs[KEY_ACCENT_HYPERLINK] ?: false
@@ -1218,6 +1255,30 @@ class SettingsRepository(
         _foldableMode.value = enabled
         KeyValueStore(context, "bilico").putBoolean(KEY_FOLDABLE_MODE.name, enabled)
         scope.launch { context.biliDataStore.edit { it[KEY_FOLDABLE_MODE] = enabled } }
+    }
+
+    fun setDuoVideoRailFullscreen(enabled: Boolean) {
+        _duoVideoRailFullscreen.value = enabled
+        KeyValueStore(context, "bilico").putBoolean(KEY_DUO_VIDEO_RAIL_FULLSCREEN.name, enabled)
+        scope.launch { context.biliDataStore.edit { it[KEY_DUO_VIDEO_RAIL_FULLSCREEN] = enabled } }
+    }
+
+    fun setDuoVideoRailShare(enabled: Boolean) {
+        _duoVideoRailShare.value = enabled
+        KeyValueStore(context, "bilico").putBoolean(KEY_DUO_VIDEO_RAIL_SHARE.name, enabled)
+        scope.launch { context.biliDataStore.edit { it[KEY_DUO_VIDEO_RAIL_SHARE] = enabled } }
+    }
+
+    fun setDuoVideoRailQueue(enabled: Boolean) {
+        _duoVideoRailQueue.value = enabled
+        KeyValueStore(context, "bilico").putBoolean(KEY_DUO_VIDEO_RAIL_QUEUE.name, enabled)
+        scope.launch { context.biliDataStore.edit { it[KEY_DUO_VIDEO_RAIL_QUEUE] = enabled } }
+    }
+
+    fun setDuoVideoRailDownload(enabled: Boolean) {
+        _duoVideoRailDownload.value = enabled
+        KeyValueStore(context, "bilico").putBoolean(KEY_DUO_VIDEO_RAIL_DOWNLOAD.name, enabled)
+        scope.launch { context.biliDataStore.edit { it[KEY_DUO_VIDEO_RAIL_DOWNLOAD] = enabled } }
     }
 
     fun setStatusBarPill(pill: StatusBarPillSettings, persist: Boolean = true) {

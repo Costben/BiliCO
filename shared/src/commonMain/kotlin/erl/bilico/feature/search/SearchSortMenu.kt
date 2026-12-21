@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import erl.bilico.ui.TitleRowHeight
+import erl.bilico.ui.components.rememberRailAwarePopupPositionProvider
 import io.github.suqi8.coui.kmp.basic.ChipTabDefaults
 import io.github.suqi8.coui.kmp.basic.DatePicker
 import io.github.suqi8.coui.kmp.basic.DateValue
@@ -257,7 +258,7 @@ internal fun SearchSortMenu(
             show = expanded,
             entries = menuEntries,
             onDismissRequest = { onExpandedChange(false) },
-            popupPositionProvider = dropdownPositionProvider,
+            popupPositionProvider = rememberRailAwarePopupPositionProvider(dropdownPositionProvider),
             alignment = PopupPositionProvider.Align.Start,
             collapseOnSelection = true,
         )

@@ -28,6 +28,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import erl.bilico.feature.video.speedLabel
+import erl.bilico.ui.components.rememberRailAwarePopupPositionProvider
 import io.github.suqi8.coui.kmp.basic.BasicComponent
 import io.github.suqi8.coui.kmp.basic.CardListPosition
 import io.github.suqi8.coui.kmp.basic.DropdownArrowEndAction
@@ -106,6 +107,7 @@ internal fun LongPressSpeedPreference(
             alignment = PopupPositionProvider.Align.End,
             onDismissRequest = { expanded = false },
             onDismissFinished = { holdDown = false },
+            popupPositionProvider = rememberRailAwarePopupPositionProvider(),
             preciseClickState = preciseClickState,
         ) {
             Column(modifier = Modifier.width(IntrinsicSize.Max)) {

@@ -60,6 +60,7 @@ import androidx.compose.ui.unit.dp
 import erl.bilico.platform.rememberHorizontalSafePadding
 import erl.bilico.ui.AppBarSurface
 import erl.bilico.ui.BlurEffectsEnabled
+import erl.bilico.ui.LocalVerticalRailActive
 import erl.bilico.ui.PinnedBarDensity
 import erl.bilico.ui.components.SectionTitle
 import erl.bilico.ui.components.ShortListOverscrollHost
@@ -148,6 +149,7 @@ internal fun SettingsLandscapeSplitScreen(
 
     val pageColor = pageContainerColor()
     val scheme = COUITheme.colorScheme
+    val railActive = LocalVerticalRailActive.current
     val safePadding = rememberHorizontalSafePadding()
     val layoutDirection = LocalLayoutDirection.current
     val leftSafePadding = safePadding.calculateLeftPadding(layoutDirection)
@@ -245,6 +247,8 @@ internal fun SettingsLandscapeSplitScreen(
                         onBack = onBack,
                         listState = leftListState,
                         leadingInset = leftSafePadding,
+                        showBackButton = !railActive,
+                        showSearchButton = !railActive,
                         modifier = Modifier.align(Alignment.TopCenter),
                     )
                 }

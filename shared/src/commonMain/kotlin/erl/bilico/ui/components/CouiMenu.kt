@@ -250,6 +250,7 @@ internal fun CouiPopupMenu(
     if (show) mounted = true
     if (!mounted) return
 
+    val positionProvider = rememberRailAwarePopupPositionProvider()
     val hasSubmenus = remember(items) { items.any { !it.children.isNullOrEmpty() } }
     if (hasSubmenus) {
         val entries = remember(items) { buildGroupedEntries(items) }
@@ -258,6 +259,7 @@ internal fun CouiPopupMenu(
             entries = entries,
             onDismissRequest = onDismiss,
             onDismissFinished = { if (!show) mounted = false },
+            popupPositionProvider = positionProvider,
             alignment = PopupPositionProvider.Align.End,
             maxHeight = maxHeight,
         )
@@ -269,6 +271,7 @@ internal fun CouiPopupMenu(
         onDismissRequest = onDismiss,
         onDismissFinished = { if (!show) mounted = false },
         maxHeight = maxHeight,
+        popupPositionProvider = positionProvider,
         preciseClickState = preciseClickState,
     ) {
         val dismiss = LocalDismissState.current

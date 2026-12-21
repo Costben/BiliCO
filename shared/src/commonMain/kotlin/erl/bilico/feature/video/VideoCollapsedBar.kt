@@ -19,6 +19,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import erl.bilico.data.model.PlaybackEndMode
 import erl.bilico.ui.BlurEffectsEnabled
+import erl.bilico.ui.LocalVerticalRailActive
+import erl.bilico.ui.LocalVerticalRailCameraCenterY
 import erl.bilico.ui.components.CouiPopupMenu
 import erl.bilico.ui.components.NavHomeOutlineIcon
 import io.github.suqi8.coui.kmp.basic.HighlightedIconButton
@@ -54,6 +56,13 @@ internal fun CollapsedVideoBar(
     val statusBar = with(LocalDensity.current) {
         rememberStableStatusBarHeightPx().toDp()
     }
+    val verticalRailActive = LocalVerticalRailActive.current
+    val cameraCenterY = LocalVerticalRailCameraCenterY.current
+    val barTopPadding = if (verticalRailActive && cameraCenterY != null) {
+        (cameraCenterY - CollapsedBarHeight / 2f).coerceAtLeast(statusBar)
+    } else {
+        statusBar
+    }
     var moreOpen by remember { mutableStateOf(false) }
     val effectiveBackdrop = if (BlurEffectsEnabled) backdrop else null
 
@@ -61,7 +70,7 @@ internal fun CollapsedVideoBar(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = statusBar)
+            .padding(top = barTopPadding)
             .height(CollapsedBarHeight)
             .padding(
                 start = TopAppBarDefaults.NavigationIconPadding,

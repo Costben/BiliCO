@@ -8,6 +8,11 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import erl.bilico.player.IosFullscreenTransitionBridge
+import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.cinterop.alloc
+import kotlinx.cinterop.memScoped
+import kotlinx.cinterop.ptr
+import kotlinx.cinterop.toKString
 import platform.UIKit.UIDevice
 import platform.UIKit.UIUserInterfaceIdiomPad
 
@@ -59,3 +64,13 @@ actual fun normalizeNfkc(input: String): String = input.lowercase()
 actual fun transliterateToSimplified(text: String): String = text
 
 actual fun hanCharToPinyin(ch: Char): String = ""
+
+@OptIn(ExperimentalForeignApi::class)
+actual fun isIPhoneDuoDevice(): Boolean {
+    val simulatorModel = platform.Foundation.NSProcessInfo.processInfo.environment["SIMULATOR_MODEL_IDENTIFIER"] as? String
+    val model = simulatorModel ?: memScoped {
+        val info = alloc<platform.posix.utsname>()
+        if (platform.posix.uname(info.ptr) == 0) info.machine.toKString() else ""
+    }
+    return model == "iPhone19,4"
+}

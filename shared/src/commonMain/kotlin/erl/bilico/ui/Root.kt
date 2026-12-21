@@ -3,7 +3,11 @@ package erl.bilico.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -19,6 +23,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.ClipOp
@@ -31,8 +37,12 @@ import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -95,6 +105,7 @@ import erl.bilico.ui.components.LocalOpenBvid
 import erl.bilico.ui.components.LocalOpenTopic
 import erl.bilico.ui.components.LocalOpenUrl
 import erl.bilico.ui.components.LocalOpenUserName
+import erl.bilico.ui.components.NavHomeFilledIcon
 import erl.bilico.update.AppUpdater
 import erl.bilico.update.UpdateCheckInterval
 import io.github.suqi8.coui.kmp.blur.LocalBackdrop
@@ -400,19 +411,6 @@ fun BiliCoRoot(
                 statusBarVisible = true,
                 navigationBarVisible = true,
             )
-            val inPipRoot = LocalInPipMode.current
-            CouiSystemBarsEffect(
-                darkStatusBarIcons = false,
-                darkNavigationBarIcons = !dark,
-                active = {
-                    val currentTop = nav.stack.lastOrNull { !it.exiting }
-                    currentTop != null &&
-                        currentTop.route.isPlayback() &&
-                        !inPipRoot &&
-                        !currentTop.collapsedBarVisible &&
-                        (!currentTop.previewing || currentTop.progress.value >= 0.5f)
-                },
-            )
             BoxWithConstraints(Modifier.fillMaxSize()) {
             val density = LocalDensity.current
             val widthPx = constraints.maxWidth.toFloat()
@@ -464,11 +462,10 @@ fun BiliCoRoot(
             val rawWindowVerticalEdge = resolveDuoVerticalBarEdge(screenConfig.isLandscape, duoGeometry)
             val rawHasWindowVerticalRail = rawWindowVerticalEdge != DuoVerticalBarEdge.None &&
                 (windowSafe.left.value > 0f || windowSafe.right.value > 0f)
-            val outerVideoRailCandidate = activePlayback &&
-                !screenConfig.isLandscape &&
-                screenConfig.maxScreenWidthDp < WideScreenMinWidthDp &&
+            val videoRailCandidate = topRoute is Route.Video &&
+                topEntry?.isFullscreen != true &&
                 rawHasWindowVerticalRail
-            val fullBleedMediaRoute = (activePlayback && !outerVideoRailCandidate) || viewerHost.active != null
+            val fullBleedMediaRoute = (activePlayback && !videoRailCandidate) || viewerHost.active != null
             val rawExpandedInlineHeader = resolveExpandedInlineHeader(screenConfig.isLandscape, maxWidth.value, duoGeometry)
             val rawDivisionGap = resolveActiveDivisionGap(maxWidth.value, duoGeometry)
             val windowSizeKey = widthDp to heightDp
@@ -546,6 +543,20 @@ fun BiliCoRoot(
             val consumedSideSafe = remember(sideLeftDp, sideRightDp) {
                 DuoSafeAreaInsets(left = sideLeftDp.dp, right = sideRightDp.dp)
             }
+            val inPipRoot = LocalInPipMode.current
+            CouiSystemBarsEffect(
+                darkStatusBarIcons = false,
+                darkNavigationBarIcons = !dark,
+                active = {
+                    if (verticalRailActive) return@CouiSystemBarsEffect false
+                    val currentTop = nav.stack.lastOrNull { !it.exiting }
+                    currentTop != null &&
+                        currentTop.route.isPlayback() &&
+                        !inPipRoot &&
+                        !currentTop.collapsedBarVisible &&
+                        (!currentTop.previewing || currentTop.progress.value >= 0.5f)
+                },
+            )
             // 折叠屏模式：外屏（最大宽度较窄）强制竖屏，展开后才允许非视频页面横屏。
             val nonVideoLandscapeAllowed = allowLandscape &&
                 (!foldableMode || screenConfig.maxScreenWidthDp >= WideScreenMinWidthDp)
@@ -704,7 +715,7 @@ fun BiliCoRoot(
                     autoPip = autoPip,
                 )
 
-                if (showSecondaryOrb) {
+                if (showSecondaryOrb && !verticalRailActive) {
                     Box(
                         modifier = Modifier.fillMaxSize().zIndex(4f),
                         contentAlignment = androidx.compose.ui.Alignment.BottomEnd,
@@ -724,15 +735,109 @@ fun BiliCoRoot(
                     } else {
                         Alignment.CenterEnd
                     }
-                    BiliVerticalSystemRail(
-                        edge = effectiveVerticalEdge,
-                        railWidth = railWidth,
-                        topOffset = railTopOffset,
-                        bottomPadding = windowSafe.bottom,
-                        content = verticalRailController.content,
-                        centerOffsetX = railCenterOffsetX,
-                        modifier = Modifier.align(railAlign).zIndex(4.6f),
-                    )
+                    var railOrbMenuOpen by remember { mutableStateOf(false) }
+                    var railOrbBounds by remember { mutableStateOf(IntRect.Zero) }
+                    val orbCapturedKey = remember(orbOrigin, secondaryOrbOrigin) { intArrayOf(-1) }
+                    val railOrbVisible = !inPipMode &&
+                        (nav.minimizedEntry != null || nav.isMinimizingToOrb) &&
+                        topRoute?.supportsOrbOverlay() == true
+                    val activeOrbOrigin = if (topRoute == Route.Main) orbOrigin else secondaryOrbOrigin
+                    val orbArtworkUrl = PlaybackBridge.currentArtworkUrl
+                    val orbIsPlaying = PlaybackBridge.currentIsPlaying && !inPipMode
+                    LaunchedEffect(railOrbVisible) {
+                        if (!railOrbVisible) railOrbMenuOpen = false
+                    }
+                    val persistentFusionOrb = if (railOrbVisible) {
+                        VerticalRailButton(
+                            icon = NavHomeFilledIcon,
+                            contentDescription = "后台播放",
+                            slotKey = "fusion",
+                            onBoundsChanged = { bounds -> railOrbBounds = bounds },
+                            onClick = { nav.restoreMinimized() },
+                            onLongClick = { railOrbMenuOpen = true },
+                            customContent = {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .onGloballyPositioned { coords ->
+                                            val rect = Rect(
+                                                coords.positionInRoot(),
+                                                Size(coords.size.width.toFloat(), coords.size.height.toFloat()),
+                                            )
+                                            orbOrigin.bounds = rect
+                                            secondaryOrbOrigin.bounds = rect
+                                        }
+                                        .drawWithContent {
+                                            if (activeOrbOrigin.recording) {
+                                                val key = activeOrbOrigin.refreshKey
+                                                activeOrbOrigin.layer.setOffscreenCaching(true)
+                                                if (orbCapturedKey[0] != key) {
+                                                    activeOrbOrigin.layer.record { this@drawWithContent.drawContent() }
+                                                    orbCapturedKey[0] = key
+                                                }
+                                                drawLayer(activeOrbOrigin.layer)
+                                            } else {
+                                                activeOrbOrigin.layer.setOffscreenCaching(false)
+                                                drawContent()
+                                            }
+                                        },
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    PlaybackOrbContent(
+                                        artworkUrl = orbArtworkUrl,
+                                        isPlaying = orbIsPlaying,
+                                        coverSize = RailFusionCoverSize,
+                                    )
+                                }
+                            },
+                        )
+                    } else {
+                        null
+                    }
+                    CompositionLocalProvider(
+                        LocalBackdrop provides if (BlurEffectsEnabled && !suppressPopupBackdrop) rootBackdrop else null,
+                    ) {
+                        BiliVerticalSystemRail(
+                            edge = effectiveVerticalEdge,
+                            railWidth = railWidth,
+                            topOffset = railTopOffset,
+                            bottomPadding = windowSafe.bottom,
+                            content = verticalRailController.content,
+                            centerOffsetX = railCenterOffsetX,
+                            fusionOrbOverride = persistentFusionOrb,
+                            onFusionSlotBounds = { rect ->
+                                orbOrigin.bounds = rect
+                                secondaryOrbOrigin.bounds = rect
+                            },
+                            modifier = Modifier.align(railAlign).zIndex(4.6f),
+                        )
+                    }
+                    if (railOrbMenuOpen && persistentFusionOrb != null && railOrbBounds.width > 0) {
+                        Box(Modifier.fillMaxSize().zIndex(4.9f)) {
+                            CompositionLocalProvider(
+                                LocalBackdrop provides if (BlurEffectsEnabled && !suppressPopupBackdrop) rootBackdrop else null,
+                            ) {
+                                val density = LocalDensity.current
+                                Box(
+                                    modifier = Modifier
+                                        .offset { IntOffset(railOrbBounds.left, railOrbBounds.top) }
+                                        .size(
+                                            width = with(density) { railOrbBounds.width.toDp() },
+                                            height = with(density) { railOrbBounds.height.toDp() },
+                                        ),
+                                ) {
+                                    PlaybackOrbMenu(
+                                        expanded = true,
+                                        isPlaying = orbIsPlaying,
+                                        onDismissRequest = { railOrbMenuOpen = false },
+                                        onTogglePlay = { PlaybackBridge.togglePlayPause(context) },
+                                        onStopPlayback = { nav.dismissMinimized(pausePlayback = true) },
+                                        popupPositionProvider = remember { verticalRailPopupPositionProvider { railOrbBounds } },
+                                    )
+                                }
+                            }
+                        }
+                    }
                     verticalRailController.overlayContent?.let { overlay ->
                         Box(Modifier.fillMaxSize().zIndex(4.7f)) {
                             overlay()
@@ -749,7 +854,16 @@ fun BiliCoRoot(
                     }
                 }
 
-                Box(Modifier.fillMaxSize().zIndex(5f)) {
+                val popupRailPadding = if (verticalRailActive) {
+                    when (effectiveVerticalEdge) {
+                        DuoVerticalBarEdge.Leading -> PaddingValues(start = railWidth)
+                        DuoVerticalBarEdge.Trailing -> PaddingValues(end = railWidth)
+                        DuoVerticalBarEdge.None -> PaddingValues()
+                    }
+                } else {
+                    PaddingValues()
+                }
+                Box(Modifier.fillMaxSize().zIndex(5f).padding(popupRailPadding)) {
                     CompositionLocalProvider(
                         LocalBackdrop provides if (BlurEffectsEnabled && !suppressPopupBackdrop) rootBackdrop else null,
                     ) {

@@ -74,6 +74,7 @@ import io.github.suqi8.coui.kmp.icon.COUIIcons
 import io.github.suqi8.coui.kmp.icon.extended.Download
 import io.github.suqi8.coui.kmp.icon.extended.Playlist
 import io.github.suqi8.coui.kmp.icon.extended.ScreenMirroring
+import io.github.suqi8.coui.kmp.icon.extended.Send
 import io.github.suqi8.coui.kmp.icon.extended.Share
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -188,6 +189,10 @@ fun VideoScreen(
     val sponsorBadgeEnabled by container.settings.sponsorBadgeEnabled.collectAsStateWithLifecycle()
     val promotionBadgeEnabled by container.settings.promotionBadgeEnabled.collectAsStateWithLifecycle()
     val landscapeSplitLayout by container.settings.landscapeSplitLayout.collectAsStateWithLifecycle()
+    val duoRailFullscreen by container.settings.duoVideoRailFullscreen.collectAsStateWithLifecycle()
+    val duoRailShare by container.settings.duoVideoRailShare.collectAsStateWithLifecycle()
+    val duoRailQueue by container.settings.duoVideoRailQueue.collectAsStateWithLifecycle()
+    val duoRailDownload by container.settings.duoVideoRailDownload.collectAsStateWithLifecycle()
     val portraitVideoSplitLayout by container.settings.portraitVideoSplitLayout.collectAsStateWithLifecycle()
     val playerLoadingStyle by container.settings.playerLoadingStyle.collectAsStateWithLifecycle()
     val inPipMode = LocalInPipMode.current
@@ -264,6 +269,10 @@ fun VideoScreen(
         orientationEnabled = stageReady,
     )
     val fullscreen = fsController.fullscreen
+    SideEffect { playbackEntry?.isFullscreen = fullscreen }
+    DisposableEffect(playbackEntry) {
+        onDispose { playbackEntry?.isFullscreen = false }
+    }
     val deviceSide = fsController.deviceSide
     val applyFullscreen = fsController.applyFullscreen
     val onScreenLockedChange: (Boolean) -> Unit = { locked ->
@@ -283,6 +292,7 @@ fun VideoScreen(
     val recommendListState = rememberLazyListState()
     val commentListState = rememberLazyListState()
     val replyThread = remember(bvid) { ReplyThreadController() }
+    var commentComposeTrigger by remember(bvid) { mutableIntStateOf(0) }
     val replyListState = rememberLazyListState()
     var queueSheetVisible by remember { mutableStateOf(false) }
     var chapterDialogVisible by remember { mutableStateOf(false) }
@@ -618,39 +628,81 @@ fun VideoScreen(
     }
     val onShareVideo: () -> Unit = { shareVideo(context, state.detail?.title.orEmpty(), bvid) }
     val screenConfig = LocalScreenConfig.current
-    val outerDuoVideo = LocalVerticalRailActive.current &&
-        !screenConfig.isLandscape && screenConfig.maxScreenWidthDp < 600
-    if (outerDuoVideo) {
+    val isPortraitVideo = effectiveVideoAspect > 0f && effectiveVideoAspect < 1f
+    val activeSplitLayout = if (isPortraitVideo) portraitVideoSplitLayout else landscapeSplitLayout
+    val duoVideoRail = LocalVerticalRailActive.current && !fullscreen
+    if (duoVideoRail) {
+        val commentPaneVisible = if (screenConfig.isLandscape) {
+            when (activeSplitLayout) {
+                LandscapeSplitLayout.LEFT_INFO_RIGHT_COMMENT -> true
+                LandscapeSplitLayout.LEFT_SUMMARY_RIGHT_TABS -> landscapeTabsPager.currentPage == 1
+                else -> detailPager.currentPage == 1
+            }
+        } else {
+            detailPager.currentPage == 1
+        }
+        val canPublishComment = !fullscreen &&
+            commentPaneVisible &&
+            (state.detail?.aid ?: 0L) > 0L &&
+            replyThread.root == null
+        val actionPill = buildList {
+            if (canPublishComment) add(
+                VerticalRailButton(
+                    icon = COUIIcons.Send,
+                    contentDescription = "发送评论",
+                    label = "发布",
+                    slotKey = "publish",
+                    onClick = { commentComposeTrigger++ },
+                ),
+            )
+            if (duoRailShare) add(
+                VerticalRailButton(
+                    icon = COUIIcons.Share,
+                    contentDescription = "分享",
+                    label = "分享",
+                    slotKey = "share",
+                    onClick = onShareVideo,
+                ),
+            )
+            if (duoRailQueue) add(
+                VerticalRailButton(
+                    icon = COUIIcons.Playlist,
+                    contentDescription = "播放队列",
+                    label = "播放队列",
+                    slotKey = "queue",
+                    onClick = { queueSheetVisible = true },
+                ),
+            )
+            if (duoRailDownload) add(
+                VerticalRailButton(
+                    icon = COUIIcons.Download,
+                    contentDescription = "缓存",
+                    label = "缓存",
+                    slotKey = "download",
+                    onClick = { downloadDialogVisible = true },
+                ),
+            )
+        }
+        val bottomButtons = if (duoRailFullscreen) {
+            listOf(
+                VerticalRailButton(
+                    icon = COUIIcons.ScreenMirroring,
+                    contentDescription = "全屏",
+                    label = "全屏",
+                    slotKey = "end",
+                    onClick = { applyFullscreen(!fullscreen) },
+                ),
+            )
+        } else {
+            emptyList()
+        }
         PublishVerticalRailTopButtons(
             ownerKey = "video_outer_screen_rail",
             topButtons = listOf(
                 backRailButton { if (fullscreen) applyFullscreen(false) else nav.pop() },
             ),
-            actionPill = listOf(
-                VerticalRailButton(
-                    icon = COUIIcons.Share,
-                    contentDescription = "分享",
-                    onClick = onShareVideo,
-                ),
-                VerticalRailButton(
-                    icon = COUIIcons.Playlist,
-                    contentDescription = "播放队列",
-                    onClick = { queueSheetVisible = true },
-                ),
-                VerticalRailButton(
-                    icon = COUIIcons.Download,
-                    contentDescription = "缓存",
-                    onClick = { downloadDialogVisible = true },
-                ),
-            ),
-            bottomButtons = listOf(
-                VerticalRailButton(
-                    icon = COUIIcons.ScreenMirroring,
-                    contentDescription = "全屏",
-                    slotKey = "end",
-                    onClick = { applyFullscreen(!fullscreen) },
-                ),
-            ),
+            actionPill = actionPill,
+            bottomButtons = bottomButtons,
         )
     }
     val onSeekCommentMs: (Long) -> Unit = { ms ->
@@ -677,9 +729,6 @@ fun VideoScreen(
         else -> null
     }
     val promotedBadge = promotionBadgeEnabled && promoted
-
-    val isPortraitVideo = effectiveVideoAspect > 0f && effectiveVideoAspect < 1f
-    val activeSplitLayout = if (isPortraitVideo) portraitVideoSplitLayout else landscapeSplitLayout
 
     VideoFullscreenStage(
         fullscreen = fullscreen,
@@ -928,6 +977,7 @@ fun VideoScreen(
                 layoutMode = detailLayoutMode,
                 landscapeTabsPager = landscapeTabsPager,
                 recommendListState = recommendListState,
+                commentComposeTrigger = commentComposeTrigger,
                 bvid = bvid,
             )
         },

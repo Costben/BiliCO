@@ -267,6 +267,10 @@ internal class LocalBackupRepository(private val context: PlatformContext) {
             "dynamic_cards_pgc",
             "dynamic_cards_video",
             "dynamic_cards_other",
+            "duo_video_rail_fullscreen",
+            "duo_video_rail_share",
+            "duo_video_rail_queue",
+            "duo_video_rail_download",
         )
 
         val ALWAYS_EXCLUDED_KEYS = setOf(

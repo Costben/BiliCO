@@ -170,3 +170,5 @@ private object AndroidIcuTextBridge {
 actual fun transliterateToSimplified(text: String): String = AndroidIcuTextBridge.toSimplified(text)
 
 actual fun hanCharToPinyin(ch: Char): String = AndroidIcuTextBridge.hanToPinyin(ch)
+
+actual fun isIPhoneDuoDevice(): Boolean = false

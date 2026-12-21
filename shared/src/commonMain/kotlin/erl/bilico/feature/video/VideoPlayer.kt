@@ -59,6 +59,8 @@ import erl.bilico.ui.LocalNavEntry
 import erl.bilico.ui.LocalRouteIsTop
 import erl.bilico.ui.LocalRouteKeepSurface
 import erl.bilico.ui.LocalRouteMinimized
+import erl.bilico.ui.LocalVerticalRailActive
+import erl.bilico.ui.LocalVerticalRailCameraCenterY
 import erl.bilico.ui.components.CouiMenuItem
 import erl.bilico.ui.components.PlayerStateOverlay
 import erl.bilico.ui.layerBackdropIf
@@ -268,7 +270,17 @@ internal fun VideoPlayer(
     val portraitTopPad = when {
         portraitFullscreen -> with(LocalDensity.current) { rememberStableStatusBarHeightPx().toDp() }
         splitLandscape -> WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-        else -> 0.dp
+        else -> {
+            val cameraCenterY = LocalVerticalRailCameraCenterY.current
+            if (LocalVerticalRailActive.current && cameraCenterY != null) {
+                val statusBarDp = with(LocalDensity.current) {
+                    rememberStableStatusBarHeightPx().toDp()
+                }
+                (cameraCenterY - statusBarDp - 24.dp).coerceAtLeast(0.dp)
+            } else {
+                0.dp
+            }
+        }
     }
 
     val captureMenuBackdrop = BlurEffectsEnabled && fullscreen && !hdrVideo

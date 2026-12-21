@@ -319,10 +319,7 @@ internal fun RouteLayer(
     val verticalRailActive = LocalVerticalRailActive.current
     val sideSafe = LocalConsumedSideSafePadding.current
     val routeDir = LocalLayoutDirection.current
-    val outerVideoRail = verticalRailActive &&
-        !screenConfig.isLandscape &&
-        screenConfig.maxScreenWidthDp < WideScreenMinWidthDp
-    val routeFullBleed = entry.route.isPlayback() && !outerVideoRail
+    val routeFullBleed = entry.route.isPlayback() && (!verticalRailActive || entry.isFullscreen)
     val needsRouteSidePad = verticalRailActive &&
         !routeFullBleed &&
         (sideSafe.left > 0.dp || sideSafe.right > 0.dp)

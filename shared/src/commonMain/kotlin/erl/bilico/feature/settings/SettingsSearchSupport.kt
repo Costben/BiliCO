@@ -36,6 +36,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import erl.bilico.ui.AppBarSurface
 import erl.bilico.ui.BlurEffectsEnabled
+import erl.bilico.ui.LocalVerticalRailActive
+import erl.bilico.ui.LocalVerticalRailCameraCenterY
 import io.github.suqi8.coui.kmp.basic.ProvideAppBarMaterialRecorder
 import io.github.suqi8.coui.kmp.blur.LayerBackdrop
 import io.github.suqi8.coui.kmp.blur.LocalBackdrop
@@ -354,6 +356,19 @@ internal fun SettingsSearchResultsLayer(
     )
 }
 
+@Composable
+internal fun settingsTopBarRailHeaderPad(): Dp {
+    if (!LocalVerticalRailActive.current) return 0.dp
+    val cameraCenterY = LocalVerticalRailCameraCenterY.current
+    val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    return if (cameraCenterY != null) {
+        (cameraCenterY - statusBarTop - TopAppBarDefaults.SmallTopAppBarCenterHeight / 2f)
+            .coerceAtLeast(0.dp)
+    } else {
+        (12.dp - statusBarTop).coerceAtLeast(0.dp)
+    }
+}
+
 /** 设置页顶部栏：默认展示返回与标题、右上角搜索按钮，点击后展开 COUI 搜索栏实时过滤设置项。 */
 @Composable
 internal fun SettingsSearchTopBar(
@@ -366,14 +381,17 @@ internal fun SettingsSearchTopBar(
     listState: LazyListState,
     scrollPxOverride: (() -> Float)? = null,
     leadingInset: Dp = 0.dp,
+    showBackButton: Boolean = true,
+    showSearchButton: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
     val pageColor = pageContainerColor()
+    val railHeaderTopPad = settingsTopBarRailHeaderPad()
     PinnedBarDensity {
         val density = LocalDensity.current
         val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
         val barRowHeight = TopAppBarDefaults.SmallTopAppBarCenterHeight
-        val pageBarHeight = statusBarTop + barRowHeight
+        val pageBarHeight = statusBarTop + barRowHeight + railHeaderTopPad
         Box(modifier.fillMaxWidth()) {
             val barBlurEnabled = BlurEffectsEnabled
             val barScrollFraction: () -> Float = {
@@ -411,7 +429,7 @@ internal fun SettingsSearchTopBar(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = leadingInset, top = statusBarTop)
+                        .padding(start = leadingInset, top = statusBarTop + railHeaderTopPad)
                         .height(barRowHeight),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -435,13 +453,16 @@ internal fun SettingsSearchTopBar(
                     },
                     searchButtonContentDescription = "搜索设置",
                     gradientColor = Color.Transparent,
+                    showSearchButton = showSearchButton,
                     titleContent = {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            BackIconButton(onClick = onBack)
-                            Spacer(Modifier.width(8.dp))
+                            if (showBackButton) {
+                                BackIconButton(onClick = onBack)
+                                Spacer(Modifier.width(8.dp))
+                            }
                             Text(
                                 text = title,
                                 fontSize = with(LocalDensity.current) { TopAppBarDefaults.ToolbarTitleTextSize.toSp() },

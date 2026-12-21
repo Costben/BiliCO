@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
@@ -15,6 +16,7 @@ import erl.bilico.data.settings.FeedPreferences
 import erl.bilico.data.settings.PinchStepMode
 import erl.bilico.di.AppContainer
 import erl.bilico.feature.video.rememberDraftIntSliderState
+import erl.bilico.platform.isIPhoneDuoDevice
 import erl.bilico.ui.NavState
 import erl.bilico.ui.Route
 import erl.bilico.ui.components.SecondaryPage
@@ -42,6 +44,11 @@ internal fun WideScreenSettingsScreen(
     val pinchCardReflowEnabled by container.settings.feed.pinchCardReflowEnabled.collectAsStateWithLifecycle()
     val pinchStepMode by container.settings.feed.pinchStepMode.collectAsStateWithLifecycle()
     val pinchZoomSensitivity by container.settings.feed.pinchZoomSensitivity.collectAsStateWithLifecycle()
+    val isDuoDevice = remember { isIPhoneDuoDevice() }
+    val duoRailFullscreen by container.settings.duoVideoRailFullscreen.collectAsStateWithLifecycle()
+    val duoRailShare by container.settings.duoVideoRailShare.collectAsStateWithLifecycle()
+    val duoRailQueue by container.settings.duoVideoRailQueue.collectAsStateWithLifecycle()
+    val duoRailDownload by container.settings.duoVideoRailDownload.collectAsStateWithLifecycle()
 
     val pinchEntries = listOf(
         SettingsEntry(
@@ -204,6 +211,54 @@ internal fun WideScreenSettingsScreen(
         }
         item(key = "pinch-list") {
             SettingsGroupCard(entries = pinchEntries)
+        }
+        if (isDuoDevice) {
+            item(key = "duo-title") {
+                SectionTitle("iPhone Duo", topPadding = 14.dp)
+            }
+            item(key = "duo-list") {
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("settings_duo_video_rail_card"),
+                    cornerRadius = CardDefaults.GroupCornerRadius,
+                    insideMargin = PaddingValues(0.dp),
+                    weight = CardDefaults.GroupWeight,
+                ) {
+                    SettingsSwitchRow(
+                        checked = duoRailFullscreen,
+                        onCheckedChange = container.settings::setDuoVideoRailFullscreen,
+                        title = "全屏",
+                        summary = "在视频详情页侧边栏显示全屏按钮",
+                        modifier = Modifier.testTag("settings_duo_video_rail_fullscreen"),
+                        cardListPosition = CardListPosition.Head,
+                    )
+                    SettingsSwitchRow(
+                        checked = duoRailShare,
+                        onCheckedChange = container.settings::setDuoVideoRailShare,
+                        title = "分享",
+                        summary = "在视频详情页侧边栏显示分享按钮",
+                        modifier = Modifier.testTag("settings_duo_video_rail_share"),
+                        cardListPosition = CardListPosition.Middle,
+                    )
+                    SettingsSwitchRow(
+                        checked = duoRailQueue,
+                        onCheckedChange = container.settings::setDuoVideoRailQueue,
+                        title = "播放队列",
+                        summary = "在视频详情页侧边栏显示播放队列按钮",
+                        modifier = Modifier.testTag("settings_duo_video_rail_queue"),
+                        cardListPosition = CardListPosition.Middle,
+                    )
+                    SettingsSwitchRow(
+                        checked = duoRailDownload,
+                        onCheckedChange = container.settings::setDuoVideoRailDownload,
+                        title = "缓存",
+                        summary = "在视频详情页侧边栏显示缓存按钮",
+                        modifier = Modifier.testTag("settings_duo_video_rail_download"),
+                        cardListPosition = CardListPosition.Tail,
+                    )
+                }
+            }
         }
         item(key = "bottom-space") { Spacer(Modifier.height(16.dp)) }
     }

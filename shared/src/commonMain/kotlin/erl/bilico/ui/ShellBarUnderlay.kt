@@ -273,10 +273,20 @@ internal fun MainBarUnderlay(
                         TabRowDefaults.TabRowWithContourHeight +
                         TwoRowTopAppBarDefaults.SecondRowBottom).toPx()
                 }
-                val barCollapseShiftPx = if (!feedNeedsTwoRow) {
-                    segmentRowPx * feedWeight + (collapsed() * titleHeightPx) * (1f - feedWeight)
+                val railSecondRowAlignPx = if (verticalRailActive && cameraCenterY != null) {
+                    with(density) {
+                        (TwoRowTopAppBarDefaults.SecondRowGap +
+                            TabRowDefaults.TabRowWithContourHeight / 2f -
+                            TitleRowHeight / 2f).toPx()
+                    }.coerceAtLeast(0f)
                 } else {
-                    collapsed() * titleHeightPx
+                    0f
+                }
+                val collapsedRowShiftPx = collapsed() * (titleHeightPx + railSecondRowAlignPx)
+                val barCollapseShiftPx = if (!feedNeedsTwoRow) {
+                    segmentRowPx * feedWeight + collapsedRowShiftPx * (1f - feedWeight)
+                } else {
+                    collapsedRowShiftPx
                 }
                 TwoRowTopAppBar(
                     modifier = Modifier

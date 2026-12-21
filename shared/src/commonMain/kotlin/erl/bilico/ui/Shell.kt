@@ -538,8 +538,6 @@ fun MainShell(nav: NavState, container: AppContainer) {
             val railOwnerToken = remember { Any() }
             var railLastTapTab by remember { mutableIntStateOf(-1) }
             var railLastTapTime by remember { mutableLongStateOf(0L) }
-            var railOrbMenuOpen by remember { mutableStateOf(false) }
-            var railOrbBounds by remember { mutableStateOf(IntRect.Zero) }
             val railTabClick: (Int) -> Unit = { index ->
                 if (!feedPanelCovering) {
                     val now = uptimeMillis()
@@ -619,11 +617,6 @@ fun MainShell(nav: NavState, container: AppContainer) {
 
                 else -> emptyList()
             }
-            val railOrbVisible = if (enteringOverMain) settledOrbVisible else rawOrbVisible
-            val orbOrigin = nav.orbOrigin
-            val orbCapturedKey = remember(orbOrigin) { intArrayOf(-1) }
-            val orbArtworkUrl = PlaybackBridge.currentArtworkUrl
-            val orbIsPlaying = PlaybackBridge.currentIsPlaying && (onMainTab || nav.isMinimizingToOrb)
             val railBottomButtons = buildList {
                 when (tab) {
                     DYNAMIC_TAB_INDEX -> add(
@@ -648,73 +641,30 @@ fun MainShell(nav: NavState, container: AppContainer) {
                         ),
                     )
                 }
-                if (railOrbVisible) {
-                    add(
-                        VerticalRailButton(
-                            icon = NavHomeFilledIcon,
-                            contentDescription = "后台播放",
-                            slotKey = "fusion",
-                            onBoundsChanged = { bounds ->
-                                railOrbBounds = bounds
-                            },
-                            onClick = { if (!feedPanelCovering) nav.restoreMinimized() },
-                            onLongClick = { railOrbMenuOpen = true },
-                            customContent = {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .onGloballyPositioned { coords ->
-                                            orbOrigin?.bounds = Rect(
-                                                coords.positionInRoot(),
-                                                Size(coords.size.width.toFloat(), coords.size.height.toFloat()),
-                                            )
-                                        }
-                                        .drawWithContent {
-                                            if (orbOrigin != null && orbOrigin.recording) {
-                                                val key = orbOrigin.refreshKey
-                                                orbOrigin.layer.setOffscreenCaching(true)
-                                                if (orbCapturedKey[0] != key) {
-                                                    orbOrigin.layer.record { this@drawWithContent.drawContent() }
-                                                    orbCapturedKey[0] = key
-                                                }
-                                                drawLayer(orbOrigin.layer)
-                                            } else {
-                                                orbOrigin?.layer?.setOffscreenCaching(false)
-                                                drawContent()
-                                            }
-                                        },
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    PlaybackOrbContent(
-                                        artworkUrl = orbArtworkUrl,
-                                        isPlaying = orbIsPlaying,
-                                    )
-                                }
-                            },
-                        ),
-                    )
-                }
             }
             val railContent = VerticalRailContent(
                 ownerKey = railOwnerKey,
                 topButtons = railTopButtons,
                 navTabs = listOf(
                     VerticalRailButton(
-                        icon = if (tab == 0) NavHomeFilledIcon else NavHomeOutlineIcon,
+                        icon = NavHomeOutlineIcon,
+                        selectedIcon = NavHomeFilledIcon,
                         contentDescription = "推荐",
                         label = "推荐",
                         active = tab == 0,
                         onClick = { railTabClick(0) },
                     ),
                     VerticalRailButton(
-                        icon = if (tab == 1) NavDynamicFilledIcon else NavDynamicOutlineIcon,
+                        icon = NavDynamicOutlineIcon,
+                        selectedIcon = NavDynamicFilledIcon,
                         contentDescription = "动态",
                         label = "动态",
                         active = tab == 1,
                         onClick = { railTabClick(1) },
                     ),
                     VerticalRailButton(
-                        icon = if (tab == ME_TAB_INDEX) NavMeFilledIcon else NavMeOutlineIcon,
+                        icon = NavMeOutlineIcon,
+                        selectedIcon = NavMeFilledIcon,
                         contentDescription = "我的",
                         label = "我的",
                         active = tab == ME_TAB_INDEX,
@@ -728,20 +678,6 @@ fun MainShell(nav: NavState, container: AppContainer) {
                 onDispose { railController.clear(railOwnerKey, railOwnerToken) }
             }
             LaunchedEffect(Unit) { topBarBounds.reportBottomBar(0f) }
-            PublishRailAnchoredPopup(
-                ownerKey = "main_shell_orb_menu",
-                buttonBounds = railOrbBounds,
-                active = railOrbMenuOpen && railOrbVisible,
-            ) {
-                PlaybackOrbMenu(
-                    expanded = true,
-                    isPlaying = orbIsPlaying,
-                    onDismissRequest = { railOrbMenuOpen = false },
-                    onTogglePlay = { PlaybackBridge.togglePlayPause(context) },
-                    onStopPlayback = { nav.dismissMinimized(pausePlayback = true) },
-                    popupPositionProvider = remember { verticalRailPopupPositionProvider { railOrbBounds } },
-                )
-            }
         }
             }
             }
@@ -775,7 +711,7 @@ fun MainShell(nav: NavState, container: AppContainer) {
 
         // Layer 4.5: 搜索面板之上的融合球。面板铺满整屏，会盖住底栏上的那颗，
         // 从搜索结果的视频返回时球就被面板吞掉。这里补一颗，面板收起后交还底栏那颗。
-        if (feedPanelCovering && (nav.minimizedEntry != null || nav.isMinimizingToOrb)) {
+        if (!verticalRailActive && feedPanelCovering && (nav.minimizedEntry != null || nav.isMinimizingToOrb)) {
             nav.orbOrigin?.let { origin ->
                 CompositionLocalProvider(
                     LocalBackdrop provides if (BlurEffectsEnabled) backdrop else null,

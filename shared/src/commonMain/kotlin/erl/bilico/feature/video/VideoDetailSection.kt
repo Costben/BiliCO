@@ -44,9 +44,11 @@ import erl.bilico.feature.comment.CommentSkeletonList
 import erl.bilico.feature.comment.CommentTab
 import erl.bilico.feature.comment.ReplyDetailOverlay
 import erl.bilico.feature.comment.ReplyThreadController
+import erl.bilico.platform.LocalScreenConfig
 import erl.bilico.ui.BlurEffectsEnabled
 import erl.bilico.ui.ExpandOrigin
 import erl.bilico.ui.LocalTopBarBounds
+import erl.bilico.ui.LocalVerticalRailActive
 import erl.bilico.ui.NavState
 import erl.bilico.ui.PinnedBarDensity
 import erl.bilico.ui.Route
@@ -128,11 +130,15 @@ internal fun VideoDetailSection(
     layoutMode: VideoDetailLayoutMode = VideoDetailLayoutMode.PORTRAIT_TABS,
     landscapeTabsPager: PagerState = rememberPagerState(pageCount = { 2 }),
     recommendListState: LazyListState = rememberLazyListState(),
+    commentComposeTrigger: Int = 0,
     bvid: String = state.detail?.bvid.orEmpty(),
 ) {
     val navBarBottom = rememberStableNavBarBottomDp()
     val fallbackBackdrop = rememberLayerBackdrop()
     val detailLayerBackdrop = barBackdrops?.detail ?: fallbackBackdrop
+    val barMaterialBackdrop = barBackdrops?.barMaterial
+    val screenConfig = LocalScreenConfig.current
+    val outerDuoRail = LocalVerticalRailActive.current
     val pageBg = pageContainerColor()
     val statusBarDp = with(LocalDensity.current) { rememberStableStatusBarHeightPx().toDp() }
     val splitLandscape = LocalStageSplitLandscape.current
@@ -153,7 +159,7 @@ internal fun VideoDetailSection(
     val detailBarBounds = remember { TopBarBounds() }
     val detailBottomShiftPx = LocalDetailBottomShiftPx.current
     val detailTopRowVisible = LocalDetailTopRowVisible.current
-    var commentComposeTrigger by remember(state.detail?.aid) { mutableIntStateOf(0) }
+    var localCommentComposeTrigger by remember(state.detail?.aid) { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
     val commentCount = state.detail?.reply ?: 0L
     val commentTabLabel = remember(commentCount) {
@@ -204,7 +210,7 @@ internal fun VideoDetailSection(
                             targetMatchText = commentMatchText,
                             replyThreadController = replyThread,
                             showFab = false,
-                            composeTrigger = commentComposeTrigger,
+                            composeTrigger = localCommentComposeTrigger + commentComposeTrigger,
                             modifier = Modifier.fillMaxSize(),
                         )
                     }
@@ -367,11 +373,11 @@ internal fun VideoDetailSection(
             }
 
             // 右下角悬浮按钮挂在 HorizontalPager 的 layerBackdrop 外层，不参与顶栏背景录制，避免滚动时闪烁。
-            val showQueueFab = (
+            val showQueueFab = !outerDuoRail && (
                 (layoutMode == VideoDetailLayoutMode.PORTRAIT_TABS && detailPager.currentPage == 0) ||
                     (layoutMode == VideoDetailLayoutMode.SPLIT_SUMMARY_TABS && landscapeTabsPager.currentPage == 0)
                 ) && nav.playQueue.items.isNotEmpty()
-            val showCommentFab = (
+            val showCommentFab = !outerDuoRail && (
                 (layoutMode == VideoDetailLayoutMode.PORTRAIT_TABS && detailPager.currentPage == 1) ||
                     layoutMode == VideoDetailLayoutMode.SPLIT_COMMENT_ONLY ||
                     (layoutMode == VideoDetailLayoutMode.SPLIT_SUMMARY_TABS && landscapeTabsPager.currentPage == 1)
@@ -380,7 +386,7 @@ internal fun VideoDetailSection(
                 VideoCornerFab(
                     icon = if (showQueueFab) COUIIcons.Playlist else COUIIcons.Send,
                     contentDescription = if (showQueueFab) "播放队列" else "发送评论",
-                    onClick = { if (showQueueFab) onOpenQueue() else commentComposeTrigger++ },
+                    onClick = { if (showQueueFab) onOpenQueue() else localCommentComposeTrigger++ },
                     navBarBottom = navBarBottom,
                     bottomShiftPx = detailBottomShiftPx,
                 )
@@ -420,7 +426,11 @@ internal fun VideoDetailSection(
                     onDraftChange = onDanmakuDraftChange,
                     onComposingChange = onDanmakuComposingChange,
                     onSend = onSendDanmaku,
-                    backdrop = null,
+                    backdrop = if (BlurEffectsEnabled && blurActive) {
+                        barMaterialBackdrop ?: detailLayerBackdrop
+                    } else {
+                        null
+                    },
                     tabLabels = barTabLabels,
                 )
             }
