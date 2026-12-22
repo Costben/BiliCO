@@ -38,8 +38,11 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import erl.bilico.platform.LocalPlatformContext
 import erl.bilico.platform.LocalScreenConfig
 import erl.bilico.platform.WideScreenMinWidthDp
@@ -129,6 +132,7 @@ fun DynamicScreen(
     onCollapse: (Float) -> Unit,
     refreshTick: Int,
     scrollStates: DynamicScrollStates = rememberDynamicScrollStates(),
+    isTabActive: Boolean = true,
 ) {
     val account by container.session.account.collectAsStateWithLifecycle()
     val loggedIn = account != null
@@ -209,6 +213,8 @@ fun DynamicScreen(
                     nav = nav,
                     topInset = topInset,
                     active = pagerState.settledPage == page,
+                    isTabActive = isTabActive,
+                    viewerOpen = viewer != null,
                     onCollapse = onCollapse,
                     refreshTick = refreshTick,
                     gridState = scrollStates.live,
@@ -226,6 +232,7 @@ fun DynamicScreen(
                     LaunchedEffect(loggedIn) { viewModel.onLoginStateChanged(loggedIn) }
 
                     DynamicContent(
+                        container = container,
                         state = state,
                         blocks = blocks,
                         viewModel = viewModel,
@@ -234,10 +241,14 @@ fun DynamicScreen(
                         isLandscape = screenConfig.isLandscape,
                         topInset = topInset,
                         active = pagerState.settledPage == page,
+                        isTabActive = isTabActive,
+                        viewerOpen = viewer != null,
                         onCollapse = onCollapse,
                         refreshTick = refreshTick,
                         onOpenUser = { nav.push(Route.Space(it)) },
-                        onOpenVideo = { bvid, origin -> nav.push(Route.Video(bvid), origin) },
+                        onOpenVideo = { bvid, origin, startSec ->
+                            nav.push(Route.Video(bvid, startSec = startSec), origin)
+                        },
                         onOpenImage = { images, index -> viewer = images to index },
                         onOpenDynamic = { item, origin ->
                             val articleId = item.article?.articleId ?: 0L
@@ -334,6 +345,7 @@ private data class ShownDynamic(
 
 @Composable
 private fun DynamicContent(
+    container: AppContainer,
     state: DynamicUiState,
     blocks: erl.bilico.data.repository.BlockSnapshot,
     viewModel: DynamicViewModel,
@@ -342,10 +354,12 @@ private fun DynamicContent(
     isLandscape: Boolean,
     topInset: Dp,
     active: Boolean,
+    isTabActive: Boolean,
+    viewerOpen: Boolean,
     onCollapse: (Float) -> Unit,
     refreshTick: Int,
     onOpenUser: (Long) -> Unit,
-    onOpenVideo: (String, ExpandOrigin?) -> Unit,
+    onOpenVideo: (String, ExpandOrigin?, Long) -> Unit,
     onOpenImage: (List<DynamicImage>, Int) -> Unit,
     onOpenDynamic: (DynamicItemUi, ExpandOrigin?) -> Unit,
     onWatchLater: (DynamicVideoCard) -> Unit,
@@ -439,8 +453,23 @@ private fun DynamicContent(
 
     val rowScrollState = remember(listState) { listState.asRowScrollState() }
     val imageOriginScope = rememberImageOriginScope(listState)
+    val autoPlay = rememberDynamicInlineAutoPlay(
+        container = container,
+        isScrolling = listState.isScrollInProgress,
+        active = active,
+        isTabActive = isTabActive,
+        viewerOpen = viewerOpen,
+        itemsVersion = shown.serial * 10_000 + shown.items.size,
+    )
+    val openVideoWithResume: (String, ExpandOrigin?) -> Unit = remember(onOpenVideo, autoPlay) {
+        { bvid, origin ->
+            val startSec = autoPlay.resumePositionSec(bvid)
+            onOpenVideo(bvid, origin, startSec)
+        }
+    }
     androidx.compose.runtime.CompositionLocalProvider(
         LocalImageOriginScope provides imageOriginScope,
+        LocalDynamicInlineAutoPlay provides autoPlay,
     ) {
     Box(Modifier.fillMaxSize()) {
         BiliFullPagePullToRefresh(
@@ -492,11 +521,20 @@ private fun DynamicContent(
                 },
             ) {
                 val placementSpec = rememberPinchReflowPlacementSpec()
+                val density = LocalDensity.current
+                val topPadPx = with(density) { topPad.toPx() }
+                val bottomPadPx = with(density) { bottomPad.toPx() }
                 LazyVerticalStaggeredGrid(
                     columns = StaggeredGridCells.Fixed(columns),
                     state = listState,
                     modifier = Modifier
                         .fillMaxSize()
+                        .onGloballyPositioned { coords ->
+                            val root = coords.boundsInRoot()
+                            val vTop = (root.top + topPadPx).coerceAtMost(root.bottom)
+                            val vBottom = (root.bottom - bottomPadPx).coerceAtLeast(vTop)
+                            autoPlay.setViewportBounds(Rect(root.left, vTop, root.right, vBottom))
+                        }
                         .scrollEndHaptic()
                         .graphicsLayer { alpha = listAlpha.value },
                     contentPadding = PaddingValues(
@@ -529,7 +567,7 @@ private fun DynamicContent(
                             DynamicCard(
                                 item = item,
                                 onOpenUser = onOpenUser,
-                                onOpenVideo = onOpenVideo,
+                                onOpenVideo = openVideoWithResume,
                                 onOpenImage = onOpenImage,
                                 onOpenDynamic = onOpenDynamic,
                                 onWatchLater = onWatchLater,

@@ -13,6 +13,7 @@ import androidx.compose.ui.unit.dp
 import erl.bilico.data.model.DynamicCommonCardKind
 import erl.bilico.data.settings.CoverAspect
 import erl.bilico.data.settings.DetailPartsLayout
+import erl.bilico.data.settings.DynamicAutoPlayMode
 import erl.bilico.data.settings.DynamicCardDisplaySettings
 import erl.bilico.data.settings.TripleLikeStyle
 import erl.bilico.data.settings.FeedPreferences
@@ -42,6 +43,7 @@ internal fun displaySettingsSections(
     feedColumns: Int,
     feedTextScale: Float,
     dynamicColumns: Int,
+    dynamicAutoPlay: DynamicAutoPlayMode,
     dynamicCards: DynamicCardDisplaySettings,
     feedRefreshCount: Int,
     feedRefreshOnLaunch: Boolean,
@@ -75,6 +77,7 @@ internal fun displaySettingsSections(
     onFeedColumnsChange: (Int) -> Unit,
     onFeedTextScaleChange: (Float) -> Unit,
     onDynamicColumnsChange: (Int) -> Unit,
+    onDynamicAutoPlayChange: (DynamicAutoPlayMode) -> Unit,
     onDynamicCardsEnabledChange: (Boolean) -> Unit,
     onDynamicCardKindChange: (DynamicCommonCardKind, Boolean) -> Unit,
     onFeedRefreshCountChange: (Int) -> Unit,
@@ -279,6 +282,24 @@ internal fun displaySettingsSections(
                 steps = FeedPreferences.MAX_COLUMNS - FeedPreferences.MIN_COLUMNS - 1,
                 modifier = Modifier.testTag("settings_dynamic_columns"),
                 cardListPosition = pos,
+            )
+        },
+        SettingsEntry(
+            id = "dynamic_auto_play",
+            title = "动态自动播放",
+            summary = "滑到视野焦点的视频与直播自动静音播放",
+            keywords = "动态 视频 直播 自动播放 视线 焦点 预览 静音 WiFi 流量",
+        ) { pos ->
+            SettingsDropdownRow(
+                items = DYNAMIC_AUTO_PLAY_OPTIONS,
+                selectedIndex = dynamicAutoPlay.code.coerceIn(0, DYNAMIC_AUTO_PLAY_OPTIONS.lastIndex),
+                title = "动态自动播放",
+                summary = "滑到视野焦点的视频与直播自动静音播放",
+                modifier = Modifier.testTag("settings_dynamic_auto_play"),
+                cardListPosition = pos,
+                onSelectedIndexChange = { index ->
+                    onDynamicAutoPlayChange(DynamicAutoPlayMode.fromCode(index))
+                },
             )
         },
         SettingsEntry(
@@ -780,6 +801,7 @@ private val RANKING_SECTION_STYLE_OPTIONS = RankingSectionStyle.entries.map { it
 private val DETAIL_PARTS_LAYOUT_OPTIONS = DetailPartsLayout.entries.map { it.label }
 private val TRIPLE_LIKE_STYLE_OPTIONS = TripleLikeStyle.entries.map { it.label }
 private val COVER_ASPECT_OPTIONS = CoverAspect.entries.map { it.label }
+private val DYNAMIC_AUTO_PLAY_OPTIONS = DynamicAutoPlayMode.entries.map { it.label }
 private val MESSAGE_BADGE_MODE_OPTIONS = MessageBadgeMode.entries.map { it.label }
 private const val FEED_TEXT_SCALE_STEP_PERCENT = 5
 private const val FEED_REFRESH_COUNT_STEP = 2
