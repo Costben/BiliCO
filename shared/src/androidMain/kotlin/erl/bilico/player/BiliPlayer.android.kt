@@ -506,6 +506,12 @@ actual class BiliPlayer actual constructor(context: PlatformContext) {
         attachedBlackCoverView = null
     }
 
+    internal fun onSurfaceResized(view: View) {
+        if (attachedVideoView !== view || exoPlayer.isPlaying) return
+        if (exoPlayer.playbackState != Player.STATE_READY) return
+        exoPlayer.seekTo(exoPlayer.currentPosition)
+    }
+
     internal fun onSurfaceDetachedFromWindow(view: View) {
         if (attachedVideoView !== view) return
         if (!awaitingFreshMedia) {
@@ -680,8 +686,18 @@ private class SurfaceViews(
 
 private class PlayerTextureView(
     context: Context,
+    private val onResized: (View) -> Unit,
     private val onWindowDetach: (View) -> Unit,
 ) : TextureView(context) {
+    private val notifyResized = Runnable { onResized(this) }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        if (oldw <= 0 || oldh <= 0 || (w == oldw && h == oldh)) return
+        removeCallbacks(notifyResized)
+        postDelayed(notifyResized, 120L)
+    }
+
     override fun onDetachedFromWindow() {
         onWindowDetach(this)
         super.onDetachedFromWindow()
@@ -761,7 +777,10 @@ actual fun BiliPlayerSurface(
                 val textureView = if (hdrVideo) {
                     null
                 } else {
-                    PlayerTextureView(ctx) { detached ->
+                    PlayerTextureView(
+                        context = ctx,
+                        onResized = { resized -> player.onSurfaceResized(resized) },
+                    ) { detached ->
                         player.onSurfaceDetachedFromWindow(detached)
                     }.apply {
                         layoutParams = FrameLayout.LayoutParams(

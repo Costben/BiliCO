@@ -160,6 +160,15 @@ private fun rememberSelectedScrollModifier(
             for (attempt in 0 until 5) {
                 delay(if (attempt == 0) 90L else 60L)
                 withFrameNanos { }
+                val current = selectedCoords
+                if (current != null && current.isAttached) {
+                    val scaledHeight = (current.localToWindow(Offset(0f, selectedSize.height.toFloat())) -
+                        current.localToWindow(Offset.Zero)).y
+                    if (scaledHeight > 0f && current.boundsInWindow().height >= scaledHeight - 1f) {
+                        scrolledForOpen = true
+                        break
+                    }
+                }
                 requester.bringIntoView(target)
                 withFrameNanos { }
                 val coords = selectedCoords
