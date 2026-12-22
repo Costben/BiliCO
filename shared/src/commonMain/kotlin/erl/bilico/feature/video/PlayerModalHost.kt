@@ -40,6 +40,8 @@ import io.github.suqi8.coui.kmp.basic.InnerShadowStyle
 import io.github.suqi8.coui.kmp.basic.couiGlassSurface
 import io.github.suqi8.coui.kmp.basic.materialShadowEdge
 import io.github.suqi8.coui.kmp.blur.LocalBackdrop
+import io.github.suqi8.coui.kmp.blur.layerBackdrop
+import io.github.suqi8.coui.kmp.blur.rememberLayerBackdrop
 import io.github.suqi8.coui.kmp.layout.DialogDefaults
 import io.github.suqi8.coui.kmp.overlay.OverlayDialog
 import io.github.suqi8.coui.kmp.squircle.SquircleShape
@@ -99,7 +101,15 @@ internal fun PlayerModalHost(
             },
         ) {
             COUITheme(colors = colors, textStyles = textStyles, dimens = dimens) {
-                CompositionLocalProvider(LocalDismissState provides requestDismiss) {
+                val panelBg = DialogDefaults.backgroundColor()
+                val hostBackdrop = LocalBackdrop.current
+                val panelBackdrop = remember(panelBg, hostBackdrop) {
+                    hostBackdrop?.let { SolidColorBackdrop(panelBg) }
+                }
+                CompositionLocalProvider(
+                    LocalDismissState provides requestDismiss,
+                    LocalBackdrop provides panelBackdrop,
+                ) {
                     content()
                 }
             }
@@ -163,6 +173,8 @@ internal fun PlayerModalHost(
                     scaleX = scale
                     scaleY = scale
                 }
+                val stageBackdrop = if (BlurEffectsEnabled) LocalBackdrop.current else null
+                val panelBackdrop = if (stageBackdrop != null) rememberLayerBackdrop() else null
                 Box(
                     modifier = Modifier
                         .widthIn(max = maxWidth)
@@ -174,37 +186,46 @@ internal fun PlayerModalHost(
                             scaleY = scale
                             alpha = p
                         }
-                        .pointerInput(Unit) { detectTapGestures { } }
-                        .couiGlassSurface(
-                            backdrop = if (BlurEffectsEnabled) LocalBackdrop.current else null,
-                            shape = dialogShape,
-                            containerColor = panelBg,
-                            fallback = Modifier.squircleSurface(
-                                color = panelBg,
-                                cornerRadius = cornerRadius,
-                                weight = DialogDefaults.CornerWeight,
-                            ),
-                            blurRadius = DialogDefaults.blurRadius(),
-                            blendColors = DialogDefaults.blurColors(),
-                            enclosingLayerBlock = modalScaleBlock,
-                        )
-                        .then(
-                            if (BlurEffectsEnabled) {
-                                Modifier.materialShadowEdge(
-                                    stroke = DialogDefaults.stroke(),
-                                    cornerWeight = DialogDefaults.CornerWeight,
-                                    cornerRadius = cornerRadius,
-                                    edgeStyle = GradientStrokeStyle.EDGE_STYLE_2,
-                                    shadowStyle = InnerShadowStyle.SHADOW_STYLE_0,
-                                )
-                            } else {
-                                Modifier
-                            },
-                        )
-                        .clip(dialogShape),
+                        .pointerInput(Unit) { detectTapGestures { } },
                 ) {
-                    CompositionLocalProvider(LocalDismissState provides requestDismiss) {
-                        content()
+                    Box(
+                        modifier = Modifier
+                            .matchParentSize()
+                            .then(
+                                if (BlurEffectsEnabled) {
+                                    Modifier.materialShadowEdge(
+                                        stroke = DialogDefaults.stroke(),
+                                        cornerWeight = DialogDefaults.CornerWeight,
+                                        cornerRadius = cornerRadius,
+                                        edgeStyle = GradientStrokeStyle.EDGE_STYLE_2,
+                                        shadowStyle = InnerShadowStyle.SHADOW_STYLE_0,
+                                    )
+                                } else {
+                                    Modifier
+                                },
+                            )
+                            .then(if (panelBackdrop != null) Modifier.layerBackdrop(panelBackdrop) else Modifier)
+                            .couiGlassSurface(
+                                backdrop = stageBackdrop,
+                                shape = dialogShape,
+                                containerColor = panelBg,
+                                fallback = Modifier.squircleSurface(
+                                    color = panelBg,
+                                    cornerRadius = cornerRadius,
+                                    weight = DialogDefaults.CornerWeight,
+                                ),
+                                blurRadius = DialogDefaults.blurRadius(),
+                                blendColors = DialogDefaults.blurColors(),
+                                enclosingLayerBlock = modalScaleBlock,
+                            ),
+                    )
+                    Box(modifier = Modifier.fillMaxWidth().clip(dialogShape)) {
+                        CompositionLocalProvider(
+                            LocalDismissState provides requestDismiss,
+                            LocalBackdrop provides panelBackdrop,
+                        ) {
+                            content()
+                        }
                     }
                 }
             }
