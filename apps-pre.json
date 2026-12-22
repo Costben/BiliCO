@@ -14,6 +14,15 @@
       "screenshotURLs": [],
       "versions": [
         {
+          "version": "0.5.4-pre",
+          "buildVersion": "157",
+          "date": "2026-12-22T08:26:59Z",
+          "localizedDescription": "- 新增离线缓存弹窗合集一键缓存，支持切换合集列表并按所选清晰度批量加入队列 (f6ff42b)\n- 适配垂直系统栏并支持自定义视频侧栏按钮，新增消息未读提醒设置 (ac2049c, efc4864)\n- 优化动态图片高度与附加卡片布局，并支持动态预约交互 (b484ec9, a73aef7)\n- 修复杜比视界播放偏色，优化暂停切全屏、更多菜单及弹窗模糊表现 (d65ff00, 692ee8d, 6c0137f, 9ffb590)\n- 修复横屏页面裁切与底栏偏移，以及个人空间切页顶栏闪烁和骨架图空白 (8bf8612, f77acf5)\n- 将设置中的列数、字号与刷新数量调整改为滑动条交互 (db94cc5)",
+          "downloadURL": "https://github.com/Costben/BiliCO/releases/download/v0.5.4-pre/BiliCO-0.5.4-pre-unsigned.ipa",
+          "size": 28251571,
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "0.5.3-pre",
           "buildVersion": "156",
           "date": "2026-12-18T05:28:20Z",
@@ -149,12 +158,12 @@
           "minOSVersion": "17.0"
         }
       ],
-      "version": "0.5.3-pre",
-      "buildVersion": "156",
-      "versionDate": "2026-12-18T05:28:20Z",
-      "versionDescription": "- 修复空降助手失效并支持自定义服务器与连通测试 (90e6334)\n- 精简播放器设置说明文字并移除来源名称 (40f2864)\n- 支持在搜索页预览与查看年度报告及官方活动页 (1c42c04)\n- 支持展示并打开动态中的通用分享、活动、番剧与预约卡片 (4881c49)",
-      "downloadURL": "https://github.com/Costben/BiliCO/releases/download/v0.5.3-pre/BiliCO-0.5.3-pre-unsigned.ipa",
-      "size": 27897610
+      "version": "0.5.4-pre",
+      "buildVersion": "157",
+      "versionDate": "2026-12-22T08:26:59Z",
+      "versionDescription": "- 新增离线缓存弹窗合集一键缓存，支持切换合集列表并按所选清晰度批量加入队列 (f6ff42b)\n- 适配垂直系统栏并支持自定义视频侧栏按钮，新增消息未读提醒设置 (ac2049c, efc4864)\n- 优化动态图片高度与附加卡片布局，并支持动态预约交互 (b484ec9, a73aef7)\n- 修复杜比视界播放偏色，优化暂停切全屏、更多菜单及弹窗模糊表现 (d65ff00, 692ee8d, 6c0137f, 9ffb590)\n- 修复横屏页面裁切与底栏偏移，以及个人空间切页顶栏闪烁和骨架图空白 (8bf8612, f77acf5)\n- 将设置中的列数、字号与刷新数量调整改为滑动条交互 (db94cc5)",
+      "downloadURL": "https://github.com/Costben/BiliCO/releases/download/v0.5.4-pre/BiliCO-0.5.4-pre-unsigned.ipa",
+      "size": 28251571
     }
   ],
   "news": []
