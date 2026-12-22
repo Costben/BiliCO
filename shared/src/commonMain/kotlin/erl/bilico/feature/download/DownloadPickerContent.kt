@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -46,6 +47,7 @@ import erl.bilico.data.util.Formatters
 import erl.bilico.di.AppContainer
 import erl.bilico.feature.video.PlayerModalHost
 import erl.bilico.ui.components.COUISmoothCapsuleShape
+import erl.bilico.ui.components.MenuDownloadIcon
 import erl.bilico.ui.nestedBlockColor
 import io.github.suqi8.coui.kmp.basic.Checkbox
 import io.github.suqi8.coui.kmp.basic.Icon
@@ -90,6 +92,28 @@ internal fun buildVideoPickEntries(
             status = container.downloads.statusForVideo(detail.bvid, part.cid),
         )
     }
+}
+
+internal fun buildCollectionPickEntries(
+    container: AppContainer,
+    detail: VideoDetail,
+): List<DownloadPickEntry> {
+    val collection = detail.collection ?: return emptyList()
+    val entries = collection.episodes
+        .mapNotNull { ep ->
+            val resolvedCid = ep.cid.takeIf { it > 0L }
+                ?: if (ep.bvid == detail.bvid) detail.cid else 0L
+            if (ep.bvid.isBlank() || resolvedCid <= 0L) return@mapNotNull null
+            DownloadPickEntry(
+                id = resolvedCid,
+                title = ep.title.ifBlank { ep.bvid },
+                durationSec = ep.durationSec,
+                status = container.downloads.statusForVideo(ep.bvid, resolvedCid),
+            )
+        }
+        .distinctBy { it.id }
+    val hasOtherEpisode = entries.size > 1 || (entries.size == 1 && entries.first().id != detail.cid)
+    return if (hasOtherEpisode) entries else emptyList()
 }
 
 @Composable
@@ -160,6 +184,9 @@ internal fun DownloadPickerBody(
     entries: List<DownloadPickEntry>,
     initialSelectedId: Long,
     inlineInStage: Boolean,
+    collectionTitle: String = "",
+    collectionEntries: List<DownloadPickEntry> = emptyList(),
+    onConfirmCollection: ((quality: Int, qualityLabel: String, selectedIds: Set<Long>) -> Unit)? = null,
     onOpenDownloads: (() -> Unit)?,
     onConfirm: (quality: Int, qualityLabel: String, selectedIds: Set<Long>) -> Unit,
     onDismiss: () -> Unit,
@@ -198,6 +225,9 @@ internal fun DownloadPickerBody(
                 entries = entries,
                 initialSelectedId = initialSelectedId,
                 inlineInStage = inlineInStage,
+                collectionTitle = collectionTitle,
+                collectionEntries = collectionEntries,
+                onConfirmCollection = onConfirmCollection,
                 onConfirm = onConfirm,
                 onDismiss = dismiss,
             )
@@ -212,6 +242,9 @@ internal fun DownloadPickerContent(
     entries: List<DownloadPickEntry>,
     initialSelectedId: Long,
     inlineInStage: Boolean,
+    collectionTitle: String = "",
+    collectionEntries: List<DownloadPickEntry> = emptyList(),
+    onConfirmCollection: ((quality: Int, qualityLabel: String, selectedIds: Set<Long>) -> Unit)? = null,
     onConfirm: (quality: Int, qualityLabel: String, selectedIds: Set<Long>) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -223,13 +256,37 @@ internal fun DownloadPickerContent(
             ?: DefaultQuality.P1080.id
     }
     var pickedQuality by remember(defaultPickedQn) { mutableIntStateOf(defaultPickedQn) }
+    val showCollection = collectionEntries.isNotEmpty() && onConfirmCollection != null
+    var activeTab by remember(showCollection) { mutableIntStateOf(0) } // 0 = 当前视频/分P, 1 = 合集
+
+    val selectableIds = remember(entries) { entries.filter { it.selectable }.map { it.id }.toSet() }
     var selectedIds by remember(entries, initialSelectedId) {
         val initial = entries.firstOrNull { it.id == initialSelectedId && it.selectable }?.id
             ?: entries.firstOrNull { it.selectable }?.id
         mutableStateOf(if (initial != null) setOf(initial) else emptySet())
     }
-    val selectableIds = remember(entries) { entries.filter { it.selectable }.map { it.id }.toSet() }
-    val allSelected = selectableIds.isNotEmpty() && selectedIds.containsAll(selectableIds)
+
+    val collectionSelectableIds = remember(collectionEntries) {
+        collectionEntries.filter { it.selectable }.map { it.id }.toSet()
+    }
+    val collectionEntryIdsKey = remember(collectionEntries) { collectionEntries.map { it.id } }
+    var selectedCollectionIds by remember(collectionEntryIdsKey) {
+        mutableStateOf(collectionSelectableIds)
+    }
+    val effectiveCollectionIds = remember(selectedCollectionIds, collectionSelectableIds) {
+        selectedCollectionIds.intersect(collectionSelectableIds)
+    }
+
+    val showingCollection = showCollection && activeTab == 1
+    val displayedEntries = if (showingCollection) collectionEntries else entries
+    val displayedSelectableIds = if (showingCollection) collectionSelectableIds else selectableIds
+    val displayedSelectedIds = if (showingCollection) effectiveCollectionIds else selectedIds
+    val allSelected = displayedSelectableIds.isNotEmpty() && displayedSelectedIds.containsAll(displayedSelectableIds)
+
+    val resolveQualityLabel: () -> String = {
+        qualities.firstOrNull { it.quality == pickedQuality }?.label
+            ?: DefaultQuality.fromId(pickedQuality).label
+    }
 
     Column(modifier = Modifier.fillMaxWidth()) {
         Spacer(Modifier.height(12.dp))
@@ -275,21 +332,40 @@ internal fun DownloadPickerContent(
                 .fillMaxWidth()
                 .padding(horizontal = 20.dp),
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text(
-                text = if (entries.size > 1) "选择选集（${entries.size}）" else "缓存内容",
-                modifier = Modifier.weight(1f),
-                style = COUITheme.textStyles.footnote1,
-                fontWeight = FontWeight.Medium,
-                color = scheme.onSurfaceSecondary,
-            )
-            if (entries.size > 1 && selectableIds.isNotEmpty()) {
+            if (showCollection) {
+                DownloadScopePill(
+                    text = if (entries.size > 1) "分P（${entries.size}）" else "当前视频",
+                    selected = !showingCollection,
+                    onClick = { activeTab = 0 },
+                )
+                DownloadScopePill(
+                    text = "合集（${collectionEntries.size}）",
+                    selected = showingCollection,
+                    onClick = { activeTab = 1 },
+                )
+                Spacer(Modifier.weight(1f))
+            } else {
+                Text(
+                    text = if (entries.size > 1) "选择选集（${entries.size}）" else "缓存内容",
+                    modifier = Modifier.weight(1f),
+                    style = COUITheme.textStyles.footnote1,
+                    fontWeight = FontWeight.Medium,
+                    color = scheme.onSurfaceSecondary,
+                )
+            }
+            if (displayedEntries.size > 1 && displayedSelectableIds.isNotEmpty()) {
                 Text(
                     text = if (allSelected) "取消全选" else "全选",
                     modifier = Modifier
                         .clip(COUISmoothCapsuleShape)
                         .clickable {
-                            selectedIds = if (allSelected) emptySet() else selectableIds
+                            if (showingCollection) {
+                                selectedCollectionIds = if (allSelected) emptySet() else collectionSelectableIds
+                            } else {
+                                selectedIds = if (allSelected) emptySet() else selectableIds
+                            }
                         }
                         .padding(horizontal = 8.dp, vertical = 3.dp),
                     style = COUITheme.textStyles.footnote1,
@@ -299,41 +375,52 @@ internal fun DownloadPickerContent(
         }
         Spacer(Modifier.height(6.dp))
 
+        val listMaxHeight = when {
+            inlineInStage && showCollection && !showingCollection -> 140.dp
+            inlineInStage -> 180.dp
+            showCollection && !showingCollection -> 220.dp
+            else -> 280.dp
+        }
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(max = if (inlineInStage) 180.dp else 280.dp)
+                .heightIn(max = listMaxHeight)
                 .scrollEndHaptic()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            entries.forEach { entry ->
-                val checked = entry.id in selectedIds
+            displayedEntries.forEach { entry ->
+                val checked = entry.id in displayedSelectedIds
+                val toggleEntry: () -> Unit = {
+                    if (showingCollection) {
+                        selectedCollectionIds = if (checked) {
+                            effectiveCollectionIds - entry.id
+                        } else {
+                            effectiveCollectionIds + entry.id
+                        }
+                    } else {
+                        selectedIds = if (checked) selectedIds - entry.id else selectedIds + entry.id
+                    }
+                }
                 val rowShape = SquircleShape(10.dp)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(rowShape)
                         .background(if (checked) scheme.primary.copy(alpha = 0.10f) else nestedBlockColor())
-                        .clickable(enabled = entry.selectable) {
-                            selectedIds = if (checked) selectedIds - entry.id else selectedIds + entry.id
-                        }
+                        .clickable(enabled = entry.selectable, onClick = toggleEntry)
                         .padding(horizontal = 10.dp, vertical = 9.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    if (entries.size > 1) {
+                    if (displayedEntries.size > 1) {
                         Checkbox(
-                            state = if (checked || !entry.selectable && entry.status == DownloadStatus.COMPLETED) {
+                            state = if (checked || (!entry.selectable && entry.status == DownloadStatus.COMPLETED)) {
                                 ToggleableState.On
                             } else {
                                 ToggleableState.Off
                             },
-                            onClick = if (entry.selectable) {
-                                { selectedIds = if (checked) selectedIds - entry.id else selectedIds + entry.id }
-                            } else {
-                                null
-                            },
+                            onClick = if (entry.selectable) toggleEntry else null,
                         )
                         Spacer(Modifier.width(8.dp))
                     }
@@ -365,27 +452,105 @@ internal fun DownloadPickerContent(
             }
         }
 
+        if (showCollection && !showingCollection) {
+            val collectionReady = collectionSelectableIds.isNotEmpty()
+            val actionShape = SquircleShape(10.dp)
+            Spacer(Modifier.height(10.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp)
+                    .clip(actionShape)
+                    .background(
+                        if (collectionReady) scheme.primary.copy(alpha = 0.12f) else nestedBlockColor(),
+                    )
+                    .then(
+                        if (collectionReady) {
+                            Modifier.border(1.dp, scheme.primary.copy(alpha = 0.30f), actionShape)
+                        } else {
+                            Modifier
+                        },
+                    )
+                    .clickable(enabled = collectionReady) {
+                        onConfirmCollection(pickedQuality, resolveQualityLabel(), collectionSelectableIds)
+                        onDismiss()
+                    }
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    imageVector = MenuDownloadIcon,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                    tint = if (collectionReady) scheme.primary else scheme.onSurfaceSecondary,
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = collectionTitle.takeIf { it.isNotBlank() }?.let { "合集：$it" } ?: "合集内容",
+                    modifier = Modifier.weight(1f),
+                    style = COUITheme.textStyles.body2,
+                    fontWeight = FontWeight.Medium,
+                    color = if (collectionReady) scheme.onSurface else scheme.onSurfaceSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = if (collectionReady) "一键缓存 (${collectionSelectableIds.size})" else "已全部缓存",
+                    style = COUITheme.textStyles.footnote1,
+                    fontWeight = FontWeight.Medium,
+                    color = if (collectionReady) scheme.primary else scheme.onSurfaceSecondary,
+                )
+            }
+        }
+
         Spacer(Modifier.height(6.dp))
         val confirmLabel = when {
-            selectableIds.isEmpty() -> "已全部缓存"
-            selectedIds.size > 1 -> "缓存选中 (${selectedIds.size})"
+            displayedSelectableIds.isEmpty() -> "已全部缓存"
+            showingCollection && displayedSelectedIds.size == collectionSelectableIds.size ->
+                "全部缓存 (${displayedSelectedIds.size})"
+            displayedSelectedIds.size > 1 -> "缓存选中 (${displayedSelectedIds.size})"
             else -> "开始缓存"
         }
         DialogButtonBar(
             negative = DialogButtonBarAction(text = "取消", onClick = onDismiss),
             positive = DialogButtonBarAction(
                 text = confirmLabel,
-                enabled = selectedIds.isNotEmpty(),
+                enabled = displayedSelectedIds.isNotEmpty(),
                 recommended = true,
                 onClick = {
-                    val qLabel = qualities.firstOrNull { it.quality == pickedQuality }?.label
-                        ?: DefaultQuality.fromId(pickedQuality).label
-                    onConfirm(pickedQuality, qLabel, selectedIds)
+                    val qLabel = resolveQualityLabel()
+                    if (showingCollection) {
+                        onConfirmCollection(pickedQuality, qLabel, effectiveCollectionIds)
+                    } else {
+                        onConfirm(pickedQuality, qLabel, selectedIds)
+                    }
                     onDismiss()
                 },
             ),
         )
     }
+}
+
+@Composable
+private fun DownloadScopePill(
+    text: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val scheme = COUITheme.colorScheme
+    Text(
+        text = text,
+        fontSize = 12.sp,
+        lineHeight = 16.sp,
+        fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
+        color = if (selected) scheme.onPrimary else scheme.onSurfaceSecondary,
+        modifier = Modifier
+            .clip(CircleShape)
+            .background(if (selected) scheme.primary else nestedBlockColor())
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 4.dp),
+    )
 }
 
 internal fun mergeQualityOptions(fetched: List<QualityOption>): List<QualityOption> {

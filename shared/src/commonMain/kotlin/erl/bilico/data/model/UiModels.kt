@@ -56,6 +56,9 @@ data class VideoEpisode(
     val title: String,
     val durationSec: Long,
     val aspect: Float = 0f,
+    val aid: Long = 0L,
+    val cover: String = "",
+    val pubdate: Long = 0L,
 )
 
 data class VideoCollection(

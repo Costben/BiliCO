@@ -81,6 +81,9 @@ class VideoRepository(
                             title = episode.title.ifBlank { arc.title },
                             durationSec = arc.duration,
                             aspect = epAspect,
+                            aid = episode.aid.takeIf { it > 0L } ?: arc.aid,
+                            cover = arc.pic,
+                            pubdate = arc.pubdate,
                         )
                     }
                 season.id.takeIf { episodes.isNotEmpty() }?.let {

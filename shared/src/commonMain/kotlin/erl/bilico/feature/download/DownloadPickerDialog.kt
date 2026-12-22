@@ -101,6 +101,10 @@ internal fun VideoDownloadDialog(
     val entries = remember(detail.pages, detail.cid, detail.durationSec, tasks) {
         buildVideoPickEntries(container, detail)
     }
+    val collection = detail.collection
+    val collectionEntries = remember(collection, detail.bvid, detail.cid, tasks) {
+        buildCollectionPickEntries(container, detail)
+    }
 
     DownloadPickerBody(
         title = "离线缓存",
@@ -110,6 +114,19 @@ internal fun VideoDownloadDialog(
         entries = entries,
         initialSelectedId = initialCid.takeIf { it > 0L } ?: detail.cid,
         inlineInStage = inlineInStage,
+        collectionTitle = collection?.title.orEmpty(),
+        collectionEntries = collectionEntries,
+        onConfirmCollection = collection?.takeIf { collectionEntries.isNotEmpty() }?.let { col ->
+            { qn, qLabel, selectedIds ->
+                val chosen = col.episodes.filter { ep ->
+                    val cid = ep.cid.takeIf { it > 0L }
+                        ?: if (ep.bvid == detail.bvid) detail.cid else 0L
+                    cid in selectedIds
+                }
+                val count = container.downloads.enqueueCollection(detail, chosen, qn, qLabel)
+                onEnqueued(count)
+            }
+        },
         onOpenDownloads = onOpenDownloads,
         onConfirm = { qn, qLabel, selectedIds ->
             val pages = detail.pages.ifEmpty {
@@ -287,12 +304,28 @@ internal fun FeedVideoDownloadDialog(
                         val entries = remember(detail.pages, detail.cid, detail.durationSec, tasks) {
                             buildVideoPickEntries(container, detail)
                         }
+                        val collection = detail.collection
+                        val collectionEntries = remember(collection, detail.bvid, detail.cid, tasks) {
+                            buildCollectionPickEntries(container, detail)
+                        }
                         DownloadPickerContent(
                             qualities = state.qualities,
                             initialQuality = defaultQuality,
                             entries = entries,
                             initialSelectedId = detail.cid,
                             inlineInStage = false,
+                            collectionTitle = collection?.title.orEmpty(),
+                            collectionEntries = collectionEntries,
+                            onConfirmCollection = collection?.takeIf { collectionEntries.isNotEmpty() }?.let { col ->
+                                { qn, qLabel, selectedIds ->
+                                    val chosen = col.episodes.filter { ep ->
+                                        val cid = ep.cid.takeIf { it > 0L }
+                                            ?: if (ep.bvid == detail.bvid) detail.cid else 0L
+                                        cid in selectedIds
+                                    }
+                                    onEnqueued(container.downloads.enqueueCollection(detail, chosen, qn, qLabel))
+                                }
+                            },
                             onConfirm = { qn, qLabel, selectedIds ->
                                 val pages = detail.pages.ifEmpty {
                                     listOf(VideoPart(detail.cid, 1, detail.title, detail.durationSec.toLong(), detail.aspect))

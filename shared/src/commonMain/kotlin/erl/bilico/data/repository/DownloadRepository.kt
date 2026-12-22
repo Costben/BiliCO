@@ -7,6 +7,7 @@ import erl.bilico.data.model.DownloadTask
 import erl.bilico.data.model.PlaybackSource
 import erl.bilico.data.model.PlayerAuxiliaryInfo
 import erl.bilico.data.model.VideoDetail
+import erl.bilico.data.model.VideoEpisode
 import erl.bilico.data.model.VideoPart
 import erl.bilico.data.network.BiliClient
 import erl.bilico.data.settings.DefaultQuality
@@ -125,6 +126,73 @@ class DownloadRepository(
                     pubdate = detail.pubdate,
                     durationSec = part.durationSec.takeIf { it > 0L } ?: detail.durationSec.toLong(),
                     aspect = part.aspect.takeIf { it > 0f } ?: detail.aspect,
+                    quality = quality,
+                    qualityLabel = qualityLabel.ifBlank { DefaultQuality.fromId(quality).label },
+                    status = DownloadStatus.QUEUED,
+                    createdAtMs = now + idx,
+                )
+                current.add(0, task)
+                added++
+            }
+            if (added > 0) commitTasksLocked(current)
+        }
+        if (added > 0) ensureWorker()
+        return added
+    }
+
+    fun enqueueCollection(
+        detail: VideoDetail,
+        episodes: List<VideoEpisode>,
+        quality: Int,
+        qualityLabel: String,
+    ): Int {
+        val uniqueEpisodes = episodes
+            .mapNotNull { ep ->
+                val cid = ep.cid.takeIf { it > 0L }
+                    ?: if (ep.bvid == detail.bvid) detail.cid else 0L
+                if (ep.bvid.isBlank() || cid <= 0L) null else ep to cid
+            }
+            .distinctBy { (ep, cid) -> ep.bvid to cid }
+        if (uniqueEpisodes.isEmpty()) return 0
+        val now = currentTimeMillis()
+        var added = 0
+        stateLock.withLock {
+            ensureInitializedLocked()
+            val current = _tasks.value.toMutableList()
+            uniqueEpisodes.forEachIndexed { idx, (ep, cid) ->
+                val id = DownloadTask.videoTaskId(ep.bvid, cid)
+                val existingIdx = current.indexOfFirst { it.id == id }
+                val existing = current.getOrNull(existingIdx)
+                if (existing != null && (existing.isActive || existing.isCompleted)) return@forEachIndexed
+                if (existing != null) {
+                    storage.deleteTaskFiles(id)
+                    current.removeAt(existingIdx)
+                }
+                val isCurrentVideo = ep.bvid == detail.bvid
+                val matchedPart = if (isCurrentVideo) detail.pages.firstOrNull { it.cid == cid } else null
+                val hasMultiParts = isCurrentVideo && detail.pages.size > 1 && matchedPart != null
+                val task = DownloadTask(
+                    id = id,
+                    isPgc = false,
+                    bvid = ep.bvid,
+                    aid = ep.aid.takeIf { it > 0L } ?: if (isCurrentVideo) detail.aid else 0L,
+                    cid = cid,
+                    title = if (isCurrentVideo) detail.title else ep.title.ifBlank { ep.bvid },
+                    partTitle = if (hasMultiParts) matchedPart.title else "",
+                    partIndex = if (hasMultiParts) matchedPart.index.coerceAtLeast(1) else 1,
+                    totalParts = if (hasMultiParts) detail.pages.size else 1,
+                    coverUrl = ep.cover.ifBlank { if (isCurrentVideo) detail.cover else "" },
+                    upMid = detail.upMid,
+                    upName = detail.upName,
+                    upFace = detail.upFace,
+                    desc = if (isCurrentVideo) detail.desc else "",
+                    pubdate = ep.pubdate.takeIf { it > 0L } ?: if (isCurrentVideo) detail.pubdate else 0L,
+                    durationSec = ep.durationSec.takeIf { it > 0L }
+                        ?: matchedPart?.durationSec?.takeIf { it > 0L }
+                        ?: if (isCurrentVideo) detail.durationSec.toLong() else 0L,
+                    aspect = ep.aspect.takeIf { it > 0f }
+                        ?: matchedPart?.aspect?.takeIf { it > 0f }
+                        ?: if (isCurrentVideo) detail.aspect else 0f,
                     quality = quality,
                     qualityLabel = qualityLabel.ifBlank { DefaultQuality.fromId(quality).label },
                     status = DownloadStatus.QUEUED,
