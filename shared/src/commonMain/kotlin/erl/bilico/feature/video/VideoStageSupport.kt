@@ -532,7 +532,7 @@ internal fun StageWindowAttributesEffect(
     }
 }
 
-internal class SolidColorBackdrop(private val color: Color) : Backdrop {
+private class SolidColorBackdrop(private val color: Color) : Backdrop {
     override val isCoordinatesDependent: Boolean = false
     override fun DrawScope.drawBackdrop(
         density: Density,

@@ -101,15 +101,7 @@ internal fun PlayerModalHost(
             },
         ) {
             COUITheme(colors = colors, textStyles = textStyles, dimens = dimens) {
-                val panelBg = DialogDefaults.backgroundColor()
-                val hostBackdrop = LocalBackdrop.current
-                val panelBackdrop = remember(panelBg, hostBackdrop) {
-                    hostBackdrop?.let { SolidColorBackdrop(panelBg) }
-                }
-                CompositionLocalProvider(
-                    LocalDismissState provides requestDismiss,
-                    LocalBackdrop provides panelBackdrop,
-                ) {
+                CompositionLocalProvider(LocalDismissState provides requestDismiss) {
                     content()
                 }
             }
