@@ -1,5 +1,7 @@
 package erl.bilico.feature.dynamic
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -16,8 +18,10 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -29,8 +33,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import coil3.compose.AsyncImage
 import erl.bilico.platform.LocalScreenConfig
 import erl.bilico.platform.quantizeCoverWidthPx
@@ -52,6 +61,7 @@ import erl.bilico.di.LocalAppContainer
 import erl.bilico.feature.live.rememberOnlineRankCount
 import erl.bilico.platform.LocalPlatformContext
 import erl.bilico.platform.showToast
+import erl.bilico.player.InlinePreviewSurface
 import erl.bilico.ui.ExternalLink
 import erl.bilico.ui.LocalNavState
 import erl.bilico.ui.Route
@@ -60,7 +70,9 @@ import erl.bilico.ui.components.COUISmoothCapsuleShape
 import erl.bilico.ui.components.LoadingImage
 import erl.bilico.ui.components.LocalOpenBvid
 import erl.bilico.ui.components.LocalOpenUrl
+import erl.bilico.ui.components.VolumeIcon
 import erl.bilico.ui.parseExternalLink
+import io.github.suqi8.coui.kmp.basic.Icon
 import io.github.suqi8.coui.kmp.basic.Text
 import io.github.suqi8.coui.kmp.squircle.SquircleShape
 import io.github.suqi8.coui.kmp.theme.COUITheme
@@ -352,7 +364,24 @@ internal fun DynamicLiveCardView(
     live: DynamicLiveCard,
     onOpenLive: (Long) -> Unit,
     modifier: Modifier = Modifier,
+    focusKey: String? = null,
 ) {
+    val autoPlay = LocalDynamicInlineAutoPlay.current
+    val trackAutoPlay = autoPlay != null && !focusKey.isNullOrBlank() && live.living && live.roomId > 0L
+    val isFocusedLive = trackAutoPlay && autoPlay.activeKey == focusKey
+    val showInlineLive = isFocusedLive && autoPlay.firstFrameReady
+    val inlinePlayer = if (isFocusedLive) autoPlay.player else null
+    val liveAlpha by animateFloatAsState(
+        targetValue = if (showInlineLive) 1f else 0f,
+        animationSpec = tween(durationMillis = 180),
+        label = "inlineLiveAlpha",
+    )
+    if (trackAutoPlay) {
+        DisposableEffect(autoPlay, focusKey) {
+            onDispose { autoPlay.unregisterCandidate(focusKey) }
+        }
+    }
+
     val density = LocalDensity.current
     val contentWidth = cardContentWidthDp()
     val widthPx = remember(density, contentWidth) {
@@ -378,6 +407,15 @@ internal fun DynamicLiveCardView(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(16f / 9f)
+                .then(
+                    if (trackAutoPlay) {
+                        Modifier.onGloballyPositioned { coords ->
+                            autoPlay.registerLiveCandidate(focusKey, live.roomId, coords.boundsInRoot())
+                        }
+                    } else {
+                        Modifier
+                    },
+                )
                 .clip(SquircleShape(10.dp)),
         ) {
             LoadingImage(
@@ -385,6 +423,14 @@ internal fun DynamicLiveCardView(
                 modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Crop,
             )
+            if (inlinePlayer != null) {
+                InlinePreviewSurface(
+                    player = inlinePlayer,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer { alpha = liveAlpha },
+                )
+            }
             Row(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
@@ -425,12 +471,37 @@ internal fun DynamicLiveCardView(
                     }
                 }
             }
+            if (showInlineLive) {
+                val muted = autoPlay.muted
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(6.dp)
+                        .size(26.dp)
+                        .clip(CircleShape)
+                        .background(Color(0x99000000))
+                        .clickable(onClick = autoPlay::toggleMute)
+                        .semantics { contentDescription = if (muted) "取消静音" else "静音" },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = if (muted) InlineVolumeMuteIcon else VolumeIcon,
+                        contentDescription = null,
+                        modifier = Modifier.size(14.dp),
+                        tint = Color.White,
+                    )
+                }
+            }
             if (live.areaName.isNotBlank()) {
                 Text(
                     text = live.areaName,
                     modifier = Modifier
                         .align(Alignment.BottomStart)
-                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                        .padding(
+                            start = if (showInlineLive) 38.dp else 10.dp,
+                            end = 10.dp,
+                            bottom = 8.dp,
+                        ),
                     style = TextStyle(
                         shadow = Shadow(color = Color(0xCC000000), offset = Offset(0f, 1f), blurRadius = 4f),
                     ),

@@ -416,6 +416,7 @@ fun MainShell(nav: NavState, container: AppContainer) {
                                 onCollapse = { dynamicCollapse = it },
                                 refreshTick = dynamicRefreshTick,
                                 scrollStates = dynamicScrollStates,
+                                isTabActive = tab == 1,
                             )
 
                             else -> MeScreen(

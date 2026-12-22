@@ -1,6 +1,9 @@
 package erl.bilico.feature.live
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -15,6 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -26,7 +30,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import erl.bilico.platform.LocalScreenConfig
 import erl.bilico.platform.quantizeCoverWidthPx
 import androidx.compose.ui.platform.LocalDensity
@@ -39,8 +48,13 @@ import erl.bilico.data.model.LiveRoomDetail
 import erl.bilico.data.model.LiveRoomItem
 import erl.bilico.data.repository.LiveRepository
 import erl.bilico.data.util.Formatters
+import erl.bilico.feature.dynamic.InlineVolumeMuteIcon
+import erl.bilico.feature.dynamic.LocalDynamicInlineAutoPlay
+import erl.bilico.player.InlinePreviewSurface
 import erl.bilico.ui.components.OfficialVerifyBadge
+import erl.bilico.ui.components.VolumeIcon
 import io.github.suqi8.coui.kmp.basic.Card
+import io.github.suqi8.coui.kmp.basic.Icon
 import io.github.suqi8.coui.kmp.basic.Text
 import io.github.suqi8.coui.kmp.theme.COUITheme
 
@@ -70,7 +84,27 @@ internal fun rememberOnlineRankCount(
  * 封面按两列布局的控件宽度请求缩略图，避免拉整张原图。
  */
 @Composable
-internal fun LiveRoomCard(room: LiveRoomItem, onClick: () -> Unit) {
+internal fun LiveRoomCard(
+    room: LiveRoomItem,
+    onClick: () -> Unit,
+    focusKey: String? = null,
+) {
+    val autoPlay = LocalDynamicInlineAutoPlay.current
+    val trackAutoPlay = autoPlay != null && !focusKey.isNullOrBlank() && room.roomId > 0L
+    val isFocusedLive = trackAutoPlay && autoPlay.activeKey == focusKey
+    val showInlineLive = isFocusedLive && autoPlay.firstFrameReady
+    val inlinePlayer = if (isFocusedLive) autoPlay.player else null
+    val liveAlpha by animateFloatAsState(
+        targetValue = if (showInlineLive) 1f else 0f,
+        animationSpec = tween(durationMillis = 180),
+        label = "liveRoomPreviewAlpha",
+    )
+    if (trackAutoPlay) {
+        DisposableEffect(autoPlay, focusKey) {
+            onDispose { autoPlay.unregisterCandidate(focusKey) }
+        }
+    }
+
     val screenWidthDp = LocalScreenConfig.current.screenWidthDp
     val density = LocalDensity.current
     val coverUrl = remember(room.cover, screenWidthDp, density) {
@@ -94,6 +128,15 @@ internal fun LiveRoomCard(room: LiveRoomItem, onClick: () -> Unit) {
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(16f / 10f)
+                .then(
+                    if (trackAutoPlay) {
+                        Modifier.onGloballyPositioned { coords ->
+                            autoPlay.registerLiveCandidate(focusKey, room.roomId, coords.boundsInRoot())
+                        }
+                    } else {
+                        Modifier
+                    },
+                )
                 .clip(SquircleShape(10.dp)),
         ) {
             AsyncImage(
@@ -102,6 +145,35 @@ internal fun LiveRoomCard(room: LiveRoomItem, onClick: () -> Unit) {
                 modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Crop,
             )
+            if (inlinePlayer != null) {
+                InlinePreviewSurface(
+                    player = inlinePlayer,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer { alpha = liveAlpha },
+                )
+            }
+            if (showInlineLive) {
+                val muted = autoPlay.muted
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(6.dp)
+                        .size(24.dp)
+                        .clip(CircleShape)
+                        .background(Color(0x99000000))
+                        .clickable(onClick = autoPlay::toggleMute)
+                        .semantics { contentDescription = if (muted) "取消静音" else "静音" },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = if (muted) InlineVolumeMuteIcon else VolumeIcon,
+                        contentDescription = null,
+                        modifier = Modifier.size(13.dp),
+                        tint = Color.White,
+                    )
+                }
+            }
             Row(
                 modifier = Modifier
                     .align(Alignment.BottomStart)

@@ -13,6 +13,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -21,6 +22,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.Dp
@@ -68,6 +72,8 @@ internal fun DynamicLiveTab(
     nav: NavState,
     topInset: Dp,
     active: Boolean,
+    isTabActive: Boolean = true,
+    viewerOpen: Boolean = false,
     onCollapse: (Float) -> Unit,
     refreshTick: Int,
     gridState: LazyGridState = rememberLazyGridState(),
@@ -164,6 +170,18 @@ internal fun DynamicLiveTab(
         val topPad = segmentTop + feedSegmentRowHeight()
         val endPad = 12.dp + safePadding.calculateRightPadding(layoutDirection)
         val bottomPad = 66.dp + navBottomPadding()
+        val density = LocalDensity.current
+        val topPadPx = with(density) { topPad.toPx() }
+        val bottomPadPx = with(density) { bottomPad.toPx() }
+        val autoPlay = rememberDynamicInlineAutoPlay(
+            container = container,
+            isScrolling = gridState.isScrollInProgress,
+            active = active,
+            isTabActive = isTabActive,
+            viewerOpen = viewerOpen,
+            itemsVersion = state.items.size,
+        )
+        CompositionLocalProvider(LocalDynamicInlineAutoPlay provides autoPlay) {
         SkeletonRevealContainer(
             showSkeleton = showSkeleton,
             resetKey = "dynamic-live",
@@ -181,7 +199,15 @@ internal fun DynamicLiveTab(
             LazyVerticalGrid(
                 state = gridState,
                 columns = GridCells.Fixed(columns),
-                modifier = Modifier.fillMaxSize().scrollEndHaptic(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .onGloballyPositioned { coords ->
+                        val root = coords.boundsInRoot()
+                        val vTop = (root.top + topPadPx).coerceAtMost(root.bottom)
+                        val vBottom = (root.bottom - bottomPadPx).coerceAtLeast(vTop)
+                        autoPlay.setViewportBounds(Rect(root.left, vTop, root.right, vBottom))
+                    }
+                    .scrollEndHaptic(),
                 contentPadding = PaddingValues(
                     start = startPad,
                     top = topPad,
@@ -209,7 +235,11 @@ internal fun DynamicLiveTab(
                     key = { it.roomId },
                     contentType = { "dynamic-live-card" },
                 ) { room ->
-                    LiveRoomCard(room = room, onClick = { nav.push(Route.LiveRoom(room.roomId)) })
+                    LiveRoomCard(
+                        room = room,
+                        focusKey = "live-tab:${room.roomId}",
+                        onClick = { nav.push(Route.LiveRoom(room.roomId)) },
+                    )
                 }
                 if (state.items.isNotEmpty()) {
                     item(key = "footer", span = { GridItemSpan(maxLineSpan) }) {
@@ -227,6 +257,7 @@ internal fun DynamicLiveTab(
                     }
                 }
             }
+        }
         }
     }
 }

@@ -41,6 +41,7 @@ import erl.bilico.data.settings.SettingsKeys.KEY_DARK_MODE
 import erl.bilico.data.settings.SettingsKeys.KEY_DETAIL_AUTO_PLAY
 import erl.bilico.data.settings.SettingsKeys.KEY_DETAIL_CHAPTER_THUMBNAILS
 import erl.bilico.data.settings.SettingsKeys.KEY_DETAIL_PARTS_DEFAULT_EXPANDED
+import erl.bilico.data.settings.SettingsKeys.KEY_DYNAMIC_AUTO_PLAY
 import erl.bilico.data.settings.SettingsKeys.KEY_DETAIL_PARTS_LAYOUT
 import erl.bilico.data.settings.SettingsKeys.KEY_DETAIL_SHOW_CHAPTERS
 import erl.bilico.data.settings.SettingsKeys.KEY_DM_ALLOW_BOTTOM
@@ -393,6 +394,10 @@ class SettingsRepository(
     private val _detailPartsDefaultExpanded = MutableStateFlow(true)
     val detailPartsDefaultExpanded: StateFlow<Boolean> = _detailPartsDefaultExpanded.asStateFlow()
 
+    /** 动态列表视线焦点视频自动播放策略，默认仅在 Wi-Fi 下静音预览。 */
+    private val _dynamicAutoPlay = MutableStateFlow(DynamicAutoPlayMode.WIFI_ONLY)
+    val dynamicAutoPlay: StateFlow<DynamicAutoPlayMode> = _dynamicAutoPlay.asStateFlow()
+
     private val _tripleLikeStyle = MutableStateFlow(TripleLikeStyle.RING_PULSE)
     val tripleLikeStyle: StateFlow<TripleLikeStyle> = _tripleLikeStyle.asStateFlow()
 
@@ -707,6 +712,9 @@ class SettingsRepository(
             prefs[KEY_DETAIL_PARTS_LAYOUT] ?: DetailPartsLayout.HORIZONTAL.code,
         )
         _detailPartsDefaultExpanded.value = prefs[KEY_DETAIL_PARTS_DEFAULT_EXPANDED] ?: true
+        _dynamicAutoPlay.value = DynamicAutoPlayMode.fromCode(
+            prefs[KEY_DYNAMIC_AUTO_PLAY] ?: DynamicAutoPlayMode.WIFI_ONLY.code,
+        )
         _tripleLikeStyle.value = TripleLikeStyle.fromCode(
             prefs[KEY_TRIPLE_LIKE_STYLE] ?: TripleLikeStyle.RING_PULSE.code,
         )
@@ -972,6 +980,11 @@ class SettingsRepository(
     fun setDetailPartsDefaultExpanded(expanded: Boolean) {
         _detailPartsDefaultExpanded.value = expanded
         scope.launch { context.biliDataStore.edit { it[KEY_DETAIL_PARTS_DEFAULT_EXPANDED] = expanded } }
+    }
+
+    fun setDynamicAutoPlay(mode: DynamicAutoPlayMode) {
+        _dynamicAutoPlay.value = mode
+        scope.launch { context.biliDataStore.edit { it[KEY_DYNAMIC_AUTO_PLAY] = mode.code } }
     }
 
     fun setTripleLikeStyle(style: TripleLikeStyle) {

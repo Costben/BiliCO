@@ -113,6 +113,7 @@ internal fun rememberSettingsHub(
     val feedColumns by container.settings.feed.columns.collectAsStateWithLifecycle()
     val feedTextScale by container.settings.feed.textScale.collectAsStateWithLifecycle()
     val dynamicColumns by container.settings.feed.dynamicColumns.collectAsStateWithLifecycle()
+    val dynamicAutoPlay by container.settings.dynamicAutoPlay.collectAsStateWithLifecycle()
     val dynamicCards by container.settings.dynamicCards.state.collectAsStateWithLifecycle()
     val pinchReflowStyle by container.settings.feed.pinchReflowStyle.collectAsStateWithLifecycle()
     val feedRefreshCount by container.settings.feed.refreshCount.collectAsStateWithLifecycle()
@@ -191,6 +192,7 @@ internal fun rememberSettingsHub(
                 feedColumns = feedColumns,
                 feedTextScale = feedTextScale,
                 dynamicColumns = dynamicColumns,
+                dynamicAutoPlay = dynamicAutoPlay,
                 dynamicCards = dynamicCards,
                 feedRefreshCount = feedRefreshCount,
                 feedRefreshOnLaunch = feedRefreshOnLaunch,
@@ -224,6 +226,7 @@ internal fun rememberSettingsHub(
                 onFeedColumnsChange = container.settings.feed::setColumns,
                 onFeedTextScaleChange = container.settings.feed::setTextScale,
                 onDynamicColumnsChange = container.settings.feed::setDynamicColumns,
+                onDynamicAutoPlayChange = container.settings::setDynamicAutoPlay,
                 onDynamicCardsEnabledChange = container.settings.dynamicCards::setEnabled,
                 onDynamicCardKindChange = container.settings.dynamicCards::setKindEnabled,
                 onFeedRefreshCountChange = container.settings.feed::setRefreshCount,
