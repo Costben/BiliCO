@@ -75,7 +75,7 @@ import io.github.suqi8.coui.kmp.icon.extended.Play
 import io.github.suqi8.coui.kmp.theme.COUITheme
 import kotlinx.coroutines.launch
 
-/** 不同列数下的卡片排版密度参数，保证 1~4 列都清晰不拥挤。 */
+/** 不同列数与卡片宽度下的排版密度参数：按单卡可用宽度分档，避免平板多列卡片被误压成小字号。 */
 private data class FeedCardMetrics(
     val edgeInset: Dp,
     val chipGap: Dp,
@@ -95,63 +95,77 @@ private data class FeedCardMetrics(
     val moreIconSize: Dp,
 ) {
     companion object {
-        fun forColumns(columns: Int): FeedCardMetrics = when {
-            columns >= 4 -> FeedCardMetrics(
-                edgeInset = 2.dp,
-                chipGap = 3.dp,
-                chipFontSize = 8.sp,
-                chipIconSize = 8.dp,
-                chipPaddingH = 3.dp,
-                showDanmakuOnCover = false,
-                infoPadding = PaddingValues(start = 5.dp, end = 2.dp, top = 5.dp, bottom = 4.dp),
-                titleFontSize = 11.sp,
-                titleLineHeight = 14.sp,
-                rowSpacer = 3.dp,
-                showAvatar = false,
-                avatarSize = 14.dp,
-                avatarGap = 4.dp,
-                upFontSize = 10.sp,
-                moreButtonSize = 16.dp,
-                moreIconSize = 14.dp,
-            )
+        private val Dense = FeedCardMetrics(
+            edgeInset = 2.dp,
+            chipGap = 3.dp,
+            chipFontSize = 8.sp,
+            chipIconSize = 8.dp,
+            chipPaddingH = 3.dp,
+            showDanmakuOnCover = false,
+            infoPadding = PaddingValues(start = 5.dp, end = 2.dp, top = 5.dp, bottom = 4.dp),
+            titleFontSize = 11.sp,
+            titleLineHeight = 14.sp,
+            rowSpacer = 3.dp,
+            showAvatar = false,
+            avatarSize = 14.dp,
+            avatarGap = 4.dp,
+            upFontSize = 10.sp,
+            moreButtonSize = 16.dp,
+            moreIconSize = 14.dp,
+        )
 
-            columns == 3 -> FeedCardMetrics(
-                edgeInset = 2.dp,
-                chipGap = 5.dp,
-                chipFontSize = 9.sp,
-                chipIconSize = 9.dp,
-                chipPaddingH = 3.dp,
-                showDanmakuOnCover = false,
-                infoPadding = PaddingValues(start = 7.dp, end = 2.dp, top = 6.dp, bottom = 5.dp),
-                titleFontSize = 13.sp,
-                titleLineHeight = 17.sp,
-                rowSpacer = 4.dp,
-                showAvatar = true,
-                avatarSize = 14.dp,
-                avatarGap = 4.dp,
-                upFontSize = 11.sp,
-                moreButtonSize = 18.dp,
-                moreIconSize = 16.dp,
-            )
+        private val Compact = FeedCardMetrics(
+            edgeInset = 2.dp,
+            chipGap = 5.dp,
+            chipFontSize = 9.sp,
+            chipIconSize = 9.dp,
+            chipPaddingH = 3.dp,
+            showDanmakuOnCover = false,
+            infoPadding = PaddingValues(start = 7.dp, end = 2.dp, top = 6.dp, bottom = 5.dp),
+            titleFontSize = 13.sp,
+            titleLineHeight = 17.sp,
+            rowSpacer = 4.dp,
+            showAvatar = true,
+            avatarSize = 14.dp,
+            avatarGap = 4.dp,
+            upFontSize = 11.sp,
+            moreButtonSize = 18.dp,
+            moreIconSize = 16.dp,
+        )
 
-            else -> FeedCardMetrics(
-                edgeInset = 3.dp,
-                chipGap = 4.dp,
-                chipFontSize = 10.sp,
-                chipIconSize = 10.dp,
-                chipPaddingH = 4.dp,
-                showDanmakuOnCover = true,
-                infoPadding = PaddingValues(start = 10.dp, end = 2.dp, top = 8.dp, bottom = 6.dp),
-                titleFontSize = 15.sp,
-                titleLineHeight = 21.sp,
-                rowSpacer = 6.dp,
-                showAvatar = true,
-                avatarSize = 18.dp,
-                avatarGap = 6.dp,
-                upFontSize = 12.sp,
-                moreButtonSize = 20.dp,
-                moreIconSize = 18.dp,
-            )
+        private val Standard = FeedCardMetrics(
+            edgeInset = 3.dp,
+            chipGap = 4.dp,
+            chipFontSize = 10.sp,
+            chipIconSize = 10.dp,
+            chipPaddingH = 4.dp,
+            showDanmakuOnCover = true,
+            infoPadding = PaddingValues(start = 10.dp, end = 2.dp, top = 8.dp, bottom = 6.dp),
+            titleFontSize = 15.sp,
+            titleLineHeight = 21.sp,
+            rowSpacer = 6.dp,
+            showAvatar = true,
+            avatarSize = 18.dp,
+            avatarGap = 6.dp,
+            upFontSize = 12.sp,
+            moreButtonSize = 20.dp,
+            moreIconSize = 18.dp,
+        )
+
+        fun forCard(columns: Int, screenWidthDp: Int): FeedCardMetrics {
+            val safeColumns = columns.coerceAtLeast(1)
+            val gridGapDp = when {
+                safeColumns >= 4 -> 6
+                safeColumns == 3 -> 8
+                else -> 10
+            }
+            val estimatedCardWidthDp = (screenWidthDp - 24 - gridGapDp * (safeColumns - 1))
+                .coerceAtLeast(0) / safeColumns
+            return when {
+                safeColumns <= 2 || estimatedCardWidthDp >= 160 -> Standard
+                estimatedCardWidthDp >= 105 -> Compact
+                else -> Dense
+            }
         }
     }
 }
@@ -169,7 +183,10 @@ internal fun FeedCard(
     onOpen: () -> Unit,
     onWatchLater: () -> Unit,
 ) {
-    val metrics = remember(columns) { FeedCardMetrics.forColumns(columns) }
+    val screenWidthDp = LocalScreenConfig.current.screenWidthDp
+    val metrics = remember(columns, screenWidthDp) {
+        FeedCardMetrics.forCard(columns = columns, screenWidthDp = screenWidthDp)
+    }
     val coverUrl = remember(video.cover, coverWidthPx, coverHeightPx) {
         Formatters.sizedImageUrl(video.cover, coverWidthPx, coverHeightPx)
     }
@@ -223,7 +240,7 @@ internal fun FeedCard(
                 cornerRadius = 4.dp,
             )
             // 底部一行：整数化紧凑格式 + 仅在窄屏多列才默认隐藏弹幕；宽屏/平板每张卡片足够宽时展示弹幕，放不下再由 CoverBottomBadges 自动回退为「播放+时长」。
-            val estimatedCardWidthDp = LocalScreenConfig.current.screenWidthDp / columns.coerceAtLeast(1)
+            val estimatedCardWidthDp = screenWidthDp / columns.coerceAtLeast(1)
             val showDanmakuOnCover = metrics.showDanmakuOnCover || estimatedCardWidthDp >= 170
             val compactPlay = remember(video.playCountText) { Formatters.compactStatLabel(video.playCountText) }
             val compactDanmaku = remember(video.danmakuText, showDanmakuOnCover) {
