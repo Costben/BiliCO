@@ -14,6 +14,15 @@
       "screenshotURLs": [],
       "versions": [
         {
+          "version": "0.5.5-pre",
+          "buildVersion": "158",
+          "date": "2026-12-24T15:37:42Z",
+          "localizedDescription": "- 新增动态视频与直播视线焦点自动播放，并支持在设置中切换预览播放条件 (#35)\n- 修复平板端推荐与关注卡片字体偏小与热门页分页中断 (#37)\n- 默认清晰度支持 HDR Vivid、杜比视界与 HDR 真彩，不支持时自动降级 (#40)\n- 新增 Android 全屏横屏方式切换，小米机型默认改为系统旋转 (d1617b3)\n- 新增 iOS 双窗无缝横屏模式并保留四种全屏方式 (b774e7c)\n- 修复动态预览在 iOS 端的编译兼容性问题 (e15b92b)",
+          "downloadURL": "https://github.com/Costben/BiliCO/releases/download/v0.5.5-pre/BiliCO-0.5.5-pre-unsigned.ipa",
+          "size": 28369970,
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "0.5.4-pre",
           "buildVersion": "157",
           "date": "2026-12-22T08:26:59Z",
@@ -158,12 +167,12 @@
           "minOSVersion": "17.0"
         }
       ],
-      "version": "0.5.4-pre",
-      "buildVersion": "157",
-      "versionDate": "2026-12-22T08:26:59Z",
-      "versionDescription": "- 新增离线缓存弹窗合集一键缓存，支持切换合集列表并按所选清晰度批量加入队列 (f6ff42b)\n- 适配垂直系统栏并支持自定义视频侧栏按钮，新增消息未读提醒设置 (ac2049c, efc4864)\n- 优化动态图片高度与附加卡片布局，并支持动态预约交互 (b484ec9, a73aef7)\n- 修复杜比视界播放偏色，优化暂停切全屏、更多菜单及弹窗模糊表现 (d65ff00, 692ee8d, 6c0137f, 9ffb590)\n- 修复横屏页面裁切与底栏偏移，以及个人空间切页顶栏闪烁和骨架图空白 (8bf8612, f77acf5)\n- 将设置中的列数、字号与刷新数量调整改为滑动条交互 (db94cc5)",
-      "downloadURL": "https://github.com/Costben/BiliCO/releases/download/v0.5.4-pre/BiliCO-0.5.4-pre-unsigned.ipa",
-      "size": 28251571
+      "version": "0.5.5-pre",
+      "buildVersion": "158",
+      "versionDate": "2026-12-24T15:37:42Z",
+      "versionDescription": "- 新增动态视频与直播视线焦点自动播放，并支持在设置中切换预览播放条件 (#35)\n- 修复平板端推荐与关注卡片字体偏小与热门页分页中断 (#37)\n- 默认清晰度支持 HDR Vivid、杜比视界与 HDR 真彩，不支持时自动降级 (#40)\n- 新增 Android 全屏横屏方式切换，小米机型默认改为系统旋转 (d1617b3)\n- 新增 iOS 双窗无缝横屏模式并保留四种全屏方式 (b774e7c)\n- 修复动态预览在 iOS 端的编译兼容性问题 (e15b92b)",
+      "downloadURL": "https://github.com/Costben/BiliCO/releases/download/v0.5.5-pre/BiliCO-0.5.5-pre-unsigned.ipa",
+      "size": 28369970
     }
   ],
   "news": []
