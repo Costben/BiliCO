@@ -204,10 +204,6 @@ private val SEAMLESS_ROTATION_VENDORS = setOf(
     "oppo",
     "oneplus",
     "realme",
-    "xiaomi",
-    "redmi",
-    "poco",
-    "blackshark",
     "vivo",
     "iqoo",
     "honor",
@@ -280,6 +276,11 @@ actual fun currentWindowLandscapeOrientation(context: PlatformContext): Platform
         Surface.ROTATION_270 -> PlatformOrientation.LandscapeLeft
         else -> null
     }
+}
+
+internal actual fun isPlatformWindowLandscape(context: PlatformContext): Boolean {
+    val decor = AndroidPlatformBridge.currentActivity()?.window?.decorView ?: return false
+    return decor.width > 0 && decor.height > 0 && decor.width > decor.height
 }
 
 internal actual suspend fun awaitWindowLandscapeOrientation(

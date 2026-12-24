@@ -474,6 +474,8 @@ internal expect fun predictUnspecifiedExitBehavior(
 /** 查询当前窗口实际所处的横屏方向（LandscapeRight / LandscapeLeft）；非横屏或无法获取时返回 null。 */
 expect fun currentWindowLandscapeOrientation(context: PlatformContext): PlatformOrientation?
 
+internal expect fun isPlatformWindowLandscape(context: PlatformContext): Boolean
+
 internal expect suspend fun awaitWindowLandscapeOrientation(
     context: PlatformContext,
     target: PlatformOrientation,

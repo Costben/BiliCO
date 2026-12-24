@@ -89,6 +89,7 @@ internal fun rememberSettingsHub(
     val autoRotateDelayMs by container.settings.autoRotateDelayMs.collectAsStateWithLifecycle()
     val autoRotateIgnoreSystemLock by container.settings.autoRotateIgnoreSystemLock.collectAsStateWithLifecycle()
     val iosFullscreenMode by container.settings.iosFullscreenMode.collectAsStateWithLifecycle()
+    val androidFullscreenMode by container.settings.androidFullscreenMode.collectAsStateWithLifecycle()
     val portraitVideoAutoExpand by container.settings.portraitVideoAutoExpand.collectAsStateWithLifecycle()
     val gestureVolBright by container.settings.gestureVolumeBrightness.collectAsStateWithLifecycle()
     val gestureStep by container.settings.gestureStep.collectAsStateWithLifecycle()
@@ -265,6 +266,7 @@ internal fun rememberSettingsHub(
                 autoRotateDelayMs = autoRotateDelayMs,
                 autoRotateIgnoreSystemLock = autoRotateIgnoreSystemLock,
                 iosFullscreenMode = iosFullscreenMode,
+                androidFullscreenMode = androidFullscreenMode,
                 portraitVideoAutoExpand = portraitVideoAutoExpand,
                 longPressSpeed = longPressSpeed,
                 adjustableLongPressSpeed = adjustableLongPressSpeed,
@@ -295,6 +297,7 @@ internal fun rememberSettingsHub(
                 onAutoRotateDelayMsChange = container.settings::setAutoRotateDelayMs,
                 onAutoRotateIgnoreSystemLockChange = container.settings::setAutoRotateIgnoreSystemLock,
                 onIosFullscreenModeChange = container.settings::setIosFullscreenMode,
+                onAndroidFullscreenModeChange = container.settings::setAndroidFullscreenMode,
                 onPortraitVideoAutoExpandChange = container.settings::setPortraitVideoAutoExpand,
                 onLongPressSpeedChange = container.settings::setLongPressSpeed,
                 onAdjustableLongPressSpeedChange = container.settings::setAdjustableLongPressSpeed,

@@ -7,4 +7,4 @@ internal actual object SystemRotationAnimation {
 }
 
 @Composable
-internal actual fun StagePlatformWindowAttributesEffect() = Unit
+internal actual fun StagePlatformWindowAttributesEffect(seamlessRotation: Boolean) = Unit

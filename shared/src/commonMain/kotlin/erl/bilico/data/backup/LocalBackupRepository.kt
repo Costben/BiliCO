@@ -190,6 +190,7 @@ internal class LocalBackupRepository(private val context: PlatformContext) {
             SettingsKeys.KEY_AUTO_ROTATE_IGNORE_SYSTEM_LOCK.name,
             SettingsKeys.KEY_IOS_IN_PLACE_FULLSCREEN.name,
             SettingsKeys.KEY_IOS_FULLSCREEN_MODE.name,
+            SettingsKeys.KEY_ANDROID_FULLSCREEN_MODE.name,
             SettingsKeys.KEY_LONG_PRESS_SPEED.name,
             SettingsKeys.KEY_ADJUSTABLE_LONG_PRESS_SPEED.name,
             SettingsKeys.KEY_SWIPE_DOWN_LOCK_LONG_PRESS_SPEED.name,

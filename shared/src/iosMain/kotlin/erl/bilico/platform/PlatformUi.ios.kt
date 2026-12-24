@@ -271,6 +271,12 @@ actual fun currentWindowLandscapeOrientation(context: PlatformContext): Platform
     }
 }
 
+@OptIn(ExperimentalForeignApi::class)
+internal actual fun isPlatformWindowLandscape(context: PlatformContext): Boolean {
+    val window = findKeyWindow() ?: return false
+    return window.bounds.useContents { size.width > size.height }
+}
+
 internal actual suspend fun awaitWindowLandscapeOrientation(
     context: PlatformContext,
     target: PlatformOrientation,

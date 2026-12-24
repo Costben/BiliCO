@@ -53,6 +53,7 @@ import erl.bilico.platform.LocalScreenConfig
 import erl.bilico.platform.PlatformOrientation
 import erl.bilico.platform.WideScreenMinWidthDp
 import erl.bilico.platform.currentWindowLandscapeOrientation
+import erl.bilico.platform.isPlatformWindowLandscape
 import erl.bilico.platform.notifyPlatformStageOrientationCommitted
 import erl.bilico.platform.platformSupportsInPlaceFullscreenOption
 import io.github.suqi8.coui.kmp.basic.ListDetailViewDefaults
@@ -128,7 +129,7 @@ internal fun VideoFullscreenStage(
     // 原地旋转时窗口一直是竖屏，竖屏视频靠这里判断成竖屏舞台，否则会被当成横屏内容横过来。
     val portraitStage = isPortraitVideoStage(
         videoAspect,
-        (fullscreen && (windowLandscape || rotatesInPlace)) || (!fullscreen && windowLandscape),
+        (fullscreen && (windowLandscape || !nativeRotation)) || (!fullscreen && windowLandscape),
     )
     // 原地旋转的平台上视频层不是 Compose 绘制的（iOS UIKitView），不能当成 SurfaceView 冻结画面。
     val stageSurfaceViewPlayer = surfaceViewPlayer && !rotatesInPlace && !platformSupportsInPlaceFullscreenOption
@@ -189,7 +190,7 @@ internal fun VideoFullscreenStage(
     val allowLandscape = rawAllowLandscape && (!foldableMode || isWideScreen)
     val orientationSensorActive = (settings?.autoRotateMode?.collectAsStateWithLifecycle()?.value ?: 0) > 0
     StageWindowAttributesEffect(context, allowLandscape)
-    StagePlatformWindowAttributesEffect()
+    StagePlatformWindowAttributesEffect(seamlessRotation = !nativeRotation && !rotatesInPlace)
 
     var holdSplitForPortrait by remember { mutableStateOf(fullscreen) }
     val currentHoldSplitForPortrait by rememberUpdatedState(holdSplitForPortrait)
@@ -345,9 +346,10 @@ internal fun VideoFullscreenStage(
     var splitPlayerWidthPx by remember { mutableIntStateOf(0) }
     var splitDetailLeftPx by remember { mutableIntStateOf(0) }
     var splitPlayerHeightPx by remember { mutableIntStateOf(0) }
+    val stageBox = remember { IntArray(2) }
     val liveStageLandscape = remember { BooleanArray(1) }
     var liveStageLandscapeState by remember { mutableStateOf(windowLandscape) }
-    val stageBox = remember { IntArray(2) }
+    val currentLandscapeForLayer by rememberUpdatedState(windowLandscape)
     val isStageLandscapeNow: () -> Boolean = remember(context) {
         if (platformSupportsInPlaceFullscreenOption) {
             {
@@ -355,7 +357,7 @@ internal fun VideoFullscreenStage(
                 liveStageLandscape[0]
             }
         } else {
-            { currentLandscapeForLayer || liveStageLandscape[0] }
+            { currentLandscapeForLayer || liveStageLandscape[0] || isPlatformWindowLandscape(context) }
         }
     }
     LaunchedEffect(liveStageLandscapeState) {
@@ -364,7 +366,6 @@ internal fun VideoFullscreenStage(
             notifyPlatformStageOrientationCommitted(liveStageLandscapeState)
         }
     }
-    val currentLandscapeForLayer by rememberUpdatedState(windowLandscape)
     val currentCanExpand by rememberUpdatedState(canExpand)
 
     val collapseScroll = remember(minSlotPx) {
@@ -683,8 +684,8 @@ internal fun VideoFullscreenStage(
                         }
                     }
                     .graphicsLayer {
-                        val stageLandscape = isStageLandscapeNow()
                         val s = stageScale(size)
+                        val stageLandscape = isStageLandscapeNow()
                         if (s == null) {
                             transformOrigin = TransformOrigin.Center
                             translationX = 0f

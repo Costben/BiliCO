@@ -10,6 +10,6 @@ internal expect object SystemRotationAnimation {
     val appDriven: Boolean
 }
 
-/** 播放舞台生命周期内的平台窗口属性（Android 设 `SEAMLESS` 转屏与刘海区铺满，离开时还原）。 */
+/** 播放舞台生命周期内的平台窗口属性（Android 按设置开关 `SEAMLESS` 转屏与刘海区铺满，离开时还原）。 */
 @Composable
-internal expect fun StagePlatformWindowAttributesEffect()
+internal expect fun StagePlatformWindowAttributesEffect(seamlessRotation: Boolean)

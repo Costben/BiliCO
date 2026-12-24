@@ -34,15 +34,17 @@ actual val platformUsesOffscreenExpandCompositing: Boolean = true
 
 actual val platformSupportsInPlaceFullscreenOption: Boolean = false
 
+actual val platformSupportsAndroidFullscreenOption: Boolean = true
+
 actual val platformSupportsOrientationAngleThreshold: Boolean = true
 
 actual fun syncPlatformIosFullscreenSmoothTransition(enabled: Boolean) = Unit
 
-actual val platformUseRasterizedExitSnapshot: Boolean = true
-
 actual fun syncPlatformIosFullscreenMode(modeId: Int) = Unit
 
 actual fun notifyPlatformStageOrientationCommitted(isLandscape: Boolean) = Unit
+
+actual val platformUseRasterizedExitSnapshot: Boolean = true
 
 actual val platformNeedsBackdropHoleFill: Boolean = false
 

@@ -72,6 +72,7 @@ internal object SettingsKeys {
     val KEY_AUTO_ROTATE_IGNORE_SYSTEM_LOCK = booleanPreferencesKey("auto_rotate_ignore_system_lock")
     val KEY_IOS_IN_PLACE_FULLSCREEN = booleanPreferencesKey("ios_in_place_fullscreen")
     val KEY_IOS_FULLSCREEN_MODE = intPreferencesKey("ios_fullscreen_mode")
+    val KEY_ANDROID_FULLSCREEN_MODE = intPreferencesKey("android_fullscreen_mode")
     val KEY_PORTRAIT_VIDEO_AUTO_EXPAND = booleanPreferencesKey("portrait_video_auto_expand")
     val KEY_LONG_PRESS_SPEED = intPreferencesKey("long_press_speed")
     val KEY_ADJUSTABLE_LONG_PRESS_SPEED = booleanPreferencesKey("adjustable_long_press_speed")

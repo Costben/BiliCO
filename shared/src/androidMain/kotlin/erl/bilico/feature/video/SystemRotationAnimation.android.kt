@@ -12,9 +12,9 @@ internal actual object SystemRotationAnimation {
 }
 
 @Composable
-internal actual fun StagePlatformWindowAttributesEffect() {
+internal actual fun StagePlatformWindowAttributesEffect(seamlessRotation: Boolean) {
     val activity = AndroidPlatformBridge.currentActivity()
-    DisposableEffect(activity) {
+    DisposableEffect(activity, seamlessRotation) {
         val window = activity?.window
         val oldRotation = window?.attributes?.rotationAnimation
         val oldCutout = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
@@ -22,7 +22,7 @@ internal actual fun StagePlatformWindowAttributesEffect() {
         } else {
             null
         }
-        val targetRotation = if (SystemRotationAnimation.appDriven) {
+        val targetRotation = if (seamlessRotation) {
             WindowManager.LayoutParams.ROTATION_ANIMATION_SEAMLESS
         } else {
             oldRotation

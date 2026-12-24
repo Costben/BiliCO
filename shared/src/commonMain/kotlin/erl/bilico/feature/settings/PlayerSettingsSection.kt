@@ -5,6 +5,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import erl.bilico.data.repository.CdnOption
+import erl.bilico.data.settings.AndroidFullscreenMode
 import erl.bilico.data.settings.AutoNextPreferences
 import erl.bilico.data.settings.DefaultQuality
 import erl.bilico.data.settings.GestureSeekMode
@@ -15,6 +16,7 @@ import erl.bilico.data.settings.StatsOverlayPreferences
 import erl.bilico.data.settings.SuperResolutionMode
 import erl.bilico.di.LocalAppContainer
 import erl.bilico.feature.video.rememberDraftIntSliderState
+import erl.bilico.platform.platformSupportsAndroidFullscreenOption
 import erl.bilico.platform.platformSupportsInPlaceFullscreenOption
 import erl.bilico.platform.platformSupportsOrientationAngleThreshold
 import kotlin.math.roundToInt
@@ -34,6 +36,7 @@ internal fun playerSettingsSections(
     autoRotateDelayMs: Int,
     autoRotateIgnoreSystemLock: Boolean,
     iosFullscreenMode: IosFullscreenMode,
+    androidFullscreenMode: AndroidFullscreenMode,
     portraitVideoAutoExpand: Boolean,
     longPressSpeed: Int,
     adjustableLongPressSpeed: Boolean,
@@ -64,6 +67,7 @@ internal fun playerSettingsSections(
     onAutoRotateDelayMsChange: (Int) -> Unit,
     onAutoRotateIgnoreSystemLockChange: (Boolean) -> Unit,
     onIosFullscreenModeChange: (IosFullscreenMode) -> Unit,
+    onAndroidFullscreenModeChange: (AndroidFullscreenMode) -> Unit,
     onPortraitVideoAutoExpandChange: (Boolean) -> Unit,
     onLongPressSpeedChange: (Int) -> Unit,
     onAdjustableLongPressSpeedChange: (Boolean) -> Unit,
@@ -411,6 +415,42 @@ internal fun playerSettingsSections(
                 title = "全屏横屏方式",
                 summary = iosFullscreenMode.label,
                 modifier = Modifier.testTag("settings_ios_fullscreen_mode"),
+                cardListPosition = pos,
+            )
+        },
+        SettingsEntry(
+            id = "android_fullscreen_mode",
+            title = "全屏横屏方式",
+            summary = when (androidFullscreenMode) {
+                AndroidFullscreenMode.SEAMLESS -> "应用内旋转并无缝切横屏"
+                AndroidFullscreenMode.SYSTEM -> "系统直接横屏，避免重复旋转"
+            },
+            keywords = "全屏 横屏 旋转 无缝 系统 多转 动画 fullscreen rotation",
+            visible = platformSupportsAndroidFullscreenOption,
+        ) { pos ->
+            val modeEntry = remember(androidFullscreenMode) {
+                DropdownEntry(
+                    listOf(
+                        DropdownItem(
+                            text = AndroidFullscreenMode.SEAMLESS.label,
+                            summary = "应用内旋转并无缝切横屏",
+                            selected = androidFullscreenMode == AndroidFullscreenMode.SEAMLESS,
+                            onClick = { onAndroidFullscreenModeChange(AndroidFullscreenMode.SEAMLESS) },
+                        ),
+                        DropdownItem(
+                            text = AndroidFullscreenMode.SYSTEM.label,
+                            summary = "系统直接横屏，避免重复旋转",
+                            selected = androidFullscreenMode == AndroidFullscreenMode.SYSTEM,
+                            onClick = { onAndroidFullscreenModeChange(AndroidFullscreenMode.SYSTEM) },
+                        ),
+                    ),
+                )
+            }
+            SettingsDropdownRow(
+                entry = modeEntry,
+                title = "全屏横屏方式",
+                summary = androidFullscreenMode.label,
+                modifier = Modifier.testTag("settings_android_fullscreen_mode"),
                 cardListPosition = pos,
             )
         },

@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import erl.bilico.data.settings.AndroidFullscreenMode
 import erl.bilico.data.settings.IosFullscreenMode
 import erl.bilico.di.LocalAppContainer
 import erl.bilico.platform.PlatformContext
@@ -55,8 +56,8 @@ import erl.bilico.platform.platformRotatesFullscreenInPlace
 import erl.bilico.platform.platformSupportsInPlaceFullscreenOption
 import erl.bilico.platform.predictUnspecifiedExitBehavior
 import erl.bilico.platform.setScreenOrientation
-import erl.bilico.platform.syncPlatformIosFullscreenSmoothTransition
 import erl.bilico.platform.syncPlatformIosFullscreenMode
+import erl.bilico.platform.syncPlatformIosFullscreenSmoothTransition
 import erl.bilico.platform.useEdgeSwipeBackOverlay
 import erl.bilico.platform.useNativeFullscreenRotation
 import erl.bilico.player.BiliPlayer
@@ -185,9 +186,12 @@ internal data class FullscreenRotationPolicy(
 @Composable
 internal fun rememberFullscreenRotationPolicy(): FullscreenRotationPolicy {
     if (!platformSupportsInPlaceFullscreenOption) {
+        val androidMode = LocalAppContainer.current?.settings?.androidFullscreenMode
+            ?.collectAsStateWithLifecycle()?.value
+            ?: if (useNativeFullscreenRotation) AndroidFullscreenMode.SYSTEM else AndroidFullscreenMode.SEAMLESS
         return FullscreenRotationPolicy(
-            rotateInPlace = platformRotatesFullscreenInPlace,
-            nativeRotation = useNativeFullscreenRotation,
+            rotateInPlace = false,
+            nativeRotation = androidMode == AndroidFullscreenMode.SYSTEM,
         )
     }
     val mode = LocalAppContainer.current?.settings?.iosFullscreenMode
@@ -471,7 +475,13 @@ internal fun StageOrientationTransitionEffect(
             }
         } else {
             if (windowLandscape()) {
-                angle.snapTo(if (portraitStage) 0f else angle.value)
+                val exitAngle = when {
+                    portraitStage -> 0f
+                    currentWindowLandscapeOrientation(context) == PlatformOrientation.LandscapeLeft -> -90f
+                    currentWindowLandscapeOrientation(context) == PlatformOrientation.LandscapeRight -> 90f
+                    else -> angle.value
+                }
+                angle.snapTo(exitAngle)
                 val exitBehavior = if (!allowLandscape) {
                     UnspecifiedExitBehavior.RETURN_TO_PORTRAIT
                 } else {
