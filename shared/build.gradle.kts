@@ -20,6 +20,7 @@ kotlin {
         minSdk = 26
         namespace = "erl.bilico.shared"
         androidResources.enable = true
+        withHostTest {}
         compilerOptions {
             jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_21)
         }
@@ -77,6 +78,9 @@ kotlin {
         iosMain.dependencies {
             implementation(libs.ktor.client.darwin)
             implementation(libs.coil.network.ktor3)
+        }
+        commonTest.dependencies {
+            implementation(kotlin("test"))
         }
     }
 }

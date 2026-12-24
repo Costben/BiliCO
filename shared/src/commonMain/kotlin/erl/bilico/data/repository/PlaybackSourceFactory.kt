@@ -22,6 +22,8 @@ internal fun PlayUrlData.toPlaybackSource(
     targetQn: Int,
     cdn: CdnOption = CdnOption.Auto,
     vipAccount: Boolean = false,
+    supportsAv1: Boolean = platformSupportsAv1Dash,
+    supportsDolbyVision: Boolean = platformSupportsDolbyVision,
 ): PlaybackSource {
     val dashVideoIds = dash?.video.orEmpty()
         .filter { it.baseUrl.isNotBlank() }
@@ -52,7 +54,8 @@ internal fun PlayUrlData.toPlaybackSource(
 
     val dashData = dash
     if (dashData != null) {
-        val video = pickDashVideo(dashData.video, targetQn) ?: error("没有可播放的视频流")
+        val video = pickDashVideo(dashData.video, targetQn, supportsAv1, supportsDolbyVision)
+            ?: error("没有可播放的视频流")
         val audio = pickDashAudio(dashData.audio.orEmpty())
         val primaryVideoUrls = PlaybackCdn.candidates(
             listOf(video.baseUrl) + video.backupUrl.orEmpty(),
@@ -65,7 +68,7 @@ internal fun PlayUrlData.toPlaybackSource(
                 track.id == video.id &&
                     track !== video &&
                     track.baseUrl.isNotBlank() &&
-                    isTrackPlayable(track)
+                    isTrackPlayable(track, supportsAv1, supportsDolbyVision)
             }
             .sortedBy(::videoCodecPriority)
             .flatMap { sibling ->
@@ -132,16 +135,25 @@ private fun isDolbyVisionProfile5(codecs: String): Boolean {
         c.startsWith("dvav.05")
 }
 
-private fun isTrackPlayable(track: DashTrack): Boolean =
-    (platformSupportsAv1Dash || !track.codecs.startsWith("av01", ignoreCase = true)) &&
-        (platformSupportsDolbyVision || !isDolbyVisionProfile5(track.codecs))
+private fun isTrackPlayable(
+    track: DashTrack,
+    supportsAv1: Boolean = platformSupportsAv1Dash,
+    supportsDolbyVision: Boolean = platformSupportsDolbyVision,
+): Boolean =
+    (supportsAv1 || !track.codecs.startsWith("av01", ignoreCase = true)) &&
+        (supportsDolbyVision || !isDolbyVisionProfile5(track.codecs))
 
-private fun pickDashVideo(videos: List<DashTrack>, targetQn: Int): DashTrack? {
+private fun pickDashVideo(
+    videos: List<DashTrack>,
+    targetQn: Int,
+    supportsAv1: Boolean = platformSupportsAv1Dash,
+    supportsDolbyVision: Boolean = platformSupportsDolbyVision,
+): DashTrack? {
     val playable = videos.filter { it.baseUrl.isNotBlank() }
     if (playable.isEmpty()) return null
     // Apple AVPlayer 解码 av01 DASH 流会出现 0x0 黑屏；Profile 5 杜比视界无 HEVC 后备，
     // 在无硬件杜比视界解码能力的设备上排除后自动回退到可播档位，Profile 8 仍可走 HDR10 回退。
-    val preferredPool = playable.filter(::isTrackPlayable).ifEmpty { playable }
+    val preferredPool = playable.filter { isTrackPlayable(it, supportsAv1, supportsDolbyVision) }.ifEmpty { playable }
     val within = preferredPool.filter { it.id <= targetQn }
     val comparator = if (within.isNotEmpty()) {
         compareByDescending<DashTrack> { it.id }
