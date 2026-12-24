@@ -6,6 +6,9 @@ enum class DefaultQuality(
     val label: String,
     val needVip: Boolean = false,
 ) {
+    HDR_VIVID(129, "HDR Vivid", needVip = true),
+    DOLBY_VISION(126, "杜比视界", needVip = true),
+    HDR(125, "HDR 真彩", needVip = true),
     P2160(120, "4K 超高清", needVip = true),
     P1080_60(116, "1080P 60帧", needVip = true),
     P1080(80, "1080P 高清"),

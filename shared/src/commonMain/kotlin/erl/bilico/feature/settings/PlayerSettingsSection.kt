@@ -105,7 +105,7 @@ internal fun playerSettingsSections(
             id = "quality",
             title = "默认清晰度",
             summary = qualitySummary,
-            keywords = "画质 4K 1080P 720P 60帧 大会员",
+            keywords = "画质 4K 1080P 720P 60帧 大会员 HDR 杜比视界 Vivid Dolby",
         ) { pos ->
             val qualityEntry = remember(selectedQuality) {
                 DropdownEntry(
