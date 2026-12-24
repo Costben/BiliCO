@@ -10,6 +10,9 @@ enum class IosFullscreenMode(val id: Int, val label: String) {
 
     /** 应用内无缝旋转：不改变系统窗口方向，状态栏仍在侧边。 */
     IN_PLACE(2, "应用内旋转"),
+
+    /** 双窗口切换：动画期间竖屏保持不动，到位后切入横屏窗口。 */
+    DUAL_WINDOW(3, "双窗无缝"),
     ;
 
     companion object {

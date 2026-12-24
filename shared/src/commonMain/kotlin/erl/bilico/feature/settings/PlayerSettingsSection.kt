@@ -371,6 +371,7 @@ internal fun playerSettingsSections(
                 IosFullscreenMode.SMOOTH_SYSTEM -> "缩放旋转进入系统横屏"
                 IosFullscreenMode.DIRECT_SYSTEM -> "系统直接横屏"
                 IosFullscreenMode.IN_PLACE -> "应用内旋转，不转动系统界面"
+                IosFullscreenMode.DUAL_WINDOW -> "竖屏不动，双窗口切入系统横屏"
             },
             keywords = "全屏 横屏 旋转 无缝 状态栏 控制中心 fullscreen rotation",
             visible = platformSupportsInPlaceFullscreenOption,
@@ -395,6 +396,12 @@ internal fun playerSettingsSections(
                             summary = "应用内旋转，不转动系统界面",
                             selected = iosFullscreenMode == IosFullscreenMode.IN_PLACE,
                             onClick = { onIosFullscreenModeChange(IosFullscreenMode.IN_PLACE) },
+                        ),
+                        DropdownItem(
+                            text = IosFullscreenMode.DUAL_WINDOW.label,
+                            summary = "竖屏不动，双窗口切入系统横屏",
+                            selected = iosFullscreenMode == IosFullscreenMode.DUAL_WINDOW,
+                            onClick = { onIosFullscreenModeChange(IosFullscreenMode.DUAL_WINDOW) },
                         ),
                     ),
                 )

@@ -5,6 +5,8 @@ import shared
 
 @main
 final class AppDelegate: UIResponder, UIApplicationDelegate {
+    weak var rootViewController: BiliCoRootViewController?
+
     func application(
         _ application: UIApplication,
         didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
@@ -24,6 +26,16 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         config.delegateClass = SceneDelegate.self
         return config
     }
+
+    func application(
+        _ application: UIApplication,
+        supportedInterfaceOrientationsFor window: UIWindow?
+    ) -> UIInterfaceOrientationMask {
+        guard let rootVC = rootViewController else {
+            return UIDevice.current.userInterfaceIdiom == .pad ? .all : .portrait
+        }
+        return rootVC.supportedOrientations(for: window)
+    }
 }
 
 final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
@@ -36,14 +48,68 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     ) {
         guard let windowScene = scene as? UIWindowScene else { return }
         let window = UIWindow(windowScene: windowScene)
-        window.rootViewController = BiliCoRootViewController()
+        window.backgroundColor = .black
+        let rootVC = BiliCoRootViewController()
+        (UIApplication.shared.delegate as? AppDelegate)?.rootViewController = rootVC
+        window.rootViewController = rootVC
         self.window = window
         window.makeKeyAndVisible()
     }
 }
 
-/// 转场期间承载正在播放的 AVPlayerLayer，保证视频画面尺寸与 UIViewPropertyAnimator 同步插值。
-private final class TransitionPlayerHostView: UIView {
+private final class BiliCoLandscapeWindow: UIWindow {
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        let hit = super.hitTest(point, with: event)
+        return hit === self ? nil : hit
+    }
+}
+
+private final class BiliCoPortraitFixingWindow: UIWindow {}
+
+private final class BiliCoPortraitFixingViewController: UIViewController {
+    override var supportedInterfaceOrientations: UIInterfaceOrientationMask { .portrait }
+    override var shouldAutorotate: Bool { true }
+}
+
+private final class BiliCoLandscapeViewController: UIViewController {
+    var targetMask: UIInterfaceOrientationMask = .landscapeRight
+    var barsHidden: Bool = true
+    var darkStatusBarIcons: Bool? = nil
+    var onLayout: (() -> Void)?
+    var onSafeAreaChanged: (() -> Void)?
+
+    override var supportedInterfaceOrientations: UIInterfaceOrientationMask { targetMask }
+    override var shouldAutorotate: Bool { true }
+    override var prefersStatusBarHidden: Bool { barsHidden }
+    override var prefersHomeIndicatorAutoHidden: Bool { barsHidden }
+
+    override var preferredStatusBarStyle: UIStatusBarStyle {
+        switch darkStatusBarIcons {
+        case true: return .darkContent
+        case false: return .lightContent
+        default: return .lightContent
+        }
+    }
+
+    override var preferredStatusBarUpdateAnimation: UIStatusBarAnimation { .fade }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.backgroundColor = .clear
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        onLayout?()
+    }
+
+    override func viewSafeAreaInsetsDidChange() {
+        super.viewSafeAreaInsetsDidChange()
+        onSafeAreaChanged?()
+    }
+}
+
+private final class LegacyTransitionPlayerHostView: UIView {
     private weak var borrowedLayer: AVPlayerLayer?
 
     init(playerLayer: AVPlayerLayer?) {
@@ -84,8 +150,7 @@ private final class TransitionPlayerHostView: UIView {
     }
 }
 
-/// 横屏全屏独立控制器：通过 modalPresentationStyle = .fullScreen 与自定义转场接管系统真横屏方向。
-private final class BiliCoLandscapeViewController: UIViewController {
+private final class BiliCoModalLandscapeViewController: UIViewController {
     var targetOrientationMask: UIInterfaceOrientationMask
     var preferredOrientation: UIInterfaceOrientation
     var systemBarsVisible: Bool
@@ -114,25 +179,11 @@ private final class BiliCoLandscapeViewController: UIViewController {
         view.backgroundColor = .black
     }
 
-    override var shouldAutorotate: Bool {
-        true
-    }
-
-    override var supportedInterfaceOrientations: UIInterfaceOrientationMask {
-        targetOrientationMask
-    }
-
-    override var preferredInterfaceOrientationForPresentation: UIInterfaceOrientation {
-        preferredOrientation
-    }
-
-    override var prefersStatusBarHidden: Bool {
-        !systemBarsVisible
-    }
-
-    override var prefersHomeIndicatorAutoHidden: Bool {
-        !systemBarsVisible
-    }
+    override var shouldAutorotate: Bool { true }
+    override var supportedInterfaceOrientations: UIInterfaceOrientationMask { targetOrientationMask }
+    override var preferredInterfaceOrientationForPresentation: UIInterfaceOrientation { preferredOrientation }
+    override var prefersStatusBarHidden: Bool { !systemBarsVisible }
+    override var prefersHomeIndicatorAutoHidden: Bool { !systemBarsVisible }
 
     override var preferredStatusBarStyle: UIStatusBarStyle {
         switch statusBarDarkIcons {
@@ -142,15 +193,12 @@ private final class BiliCoLandscapeViewController: UIViewController {
         }
     }
 
-    override var preferredStatusBarUpdateAnimation: UIStatusBarAnimation {
-        .fade
-    }
+    override var preferredStatusBarUpdateAnimation: UIStatusBarAnimation { .fade }
 }
 
-/// 仿 YouTube iOS 的全屏转场协调器：视频容器平滑旋转放大/缩小，下方评论区顺滑外退/回位，落地后即刻生效系统真横屏。
 private final class BiliCoOrientationTransition: NSObject, UIViewControllerTransitioningDelegate, UIViewControllerAnimatedTransitioning {
     weak var rootVC: BiliCoRootViewController?
-    weak var landscapeVC: BiliCoLandscapeViewController?
+    weak var landscapeVC: BiliCoModalLandscapeViewController?
     var fromOrientation: UIInterfaceOrientation = .portrait
     var toOrientation: UIInterfaceOrientation = .landscapeRight
     var portraitPlayerFrameInRoot: CGRect = .zero
@@ -219,8 +267,10 @@ private final class BiliCoOrientationTransition: NSObject, UIViewControllerTrans
         let rotAngle = shouldRotateOnPresent ? rotationAngle(from: fromOrientation, to: toOrientation) : 0
         let rootSize = portraitRootSize.width > 1 && portraitRootSize.height > 1
             ? portraitRootSize
-            : CGSize(width: min(containerView.bounds.width, containerView.bounds.height),
-                     height: max(containerView.bounds.width, containerView.bounds.height))
+            : CGSize(
+                width: min(containerView.bounds.width, containerView.bounds.height),
+                height: max(containerView.bounds.width, containerView.bounds.height)
+            )
 
         let holder = UIView()
         holder.bounds = CGRect(origin: .zero, size: rootSize)
@@ -245,7 +295,7 @@ private final class BiliCoOrientationTransition: NSObject, UIViewControllerTrans
         }
 
         let borrowedLayer = IosFullscreenTransitionBridge.shared.borrowPlayerLayer()
-        let playerHost = TransitionPlayerHostView(playerLayer: borrowedLayer)
+        let playerHost = LegacyTransitionPlayerHostView(playerLayer: borrowedLayer)
         let startRectInHolder = portraitPlayerFrameInRoot.width > 1 && portraitPlayerFrameInRoot.height > 1
             ? portraitPlayerFrameInRoot
             : CGRect(x: 0, y: 0, width: rootSize.width, height: min(rootSize.width * 9.0 / 16.0, rootSize.height * 0.7))
@@ -344,7 +394,7 @@ private final class BiliCoOrientationTransition: NSObject, UIViewControllerTrans
         toView.alpha = 0
 
         let rotAngle = shouldRotateOnDismiss ? rotationAngle(from: fromOrientation, to: toOrientation) : 0
-        let playerHost = TransitionPlayerHostView(playerLayer: borrowedLayer)
+        let playerHost = LegacyTransitionPlayerHostView(playerLayer: borrowedLayer)
         playerHost.bounds = CGRect(origin: .zero, size: fromSizeInLandscape)
         playerHost.center = CGPoint(x: startFrameInContainer.midX, y: startFrameInContainer.midY)
         playerHost.transform = CGAffineTransform(rotationAngle: rotAngle)
@@ -464,6 +514,125 @@ private final class BiliCoOrientationTransition: NSObject, UIViewControllerTrans
     }
 }
 
+private final class TransitionPlayerHostView: UIView {
+    private weak var borrowedLayer: AVPlayerLayer?
+    let danmakuOverlayView: UIView?
+
+    init(playerLayer: AVPlayerLayer?, danmakuOverlayView: UIView?) {
+        self.borrowedLayer = playerLayer
+        self.danmakuOverlayView = danmakuOverlayView
+        super.init(frame: .zero)
+        backgroundColor = .black
+        clipsToBounds = true
+        isUserInteractionEnabled = false
+        if let playerLayer {
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            playerLayer.actions = nil
+            playerLayer.transform = CATransform3DIdentity
+            layer.addSublayer(playerLayer)
+            CATransaction.commit()
+        }
+        if let danmakuOverlayView {
+            addSubview(danmakuOverlayView)
+        }
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    func prepareForRestore() {
+        borrowedLayer?.removeAllAnimations()
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        guard let playerLayer = borrowedLayer else { return }
+        let newBounds = bounds
+        let newPosition = CGPoint(x: bounds.midX, y: bounds.midY)
+        let oldBounds = playerLayer.presentation()?.bounds ?? playerLayer.bounds
+        let oldPosition = playerLayer.presentation()?.position ?? playerLayer.position
+        let rawAnim = layer.animation(forKey: "bounds.size")
+            ?? layer.animation(forKey: "bounds")
+            ?? layer.animation(forKey: "position")
+        if let spring = rawAnim as? CASpringAnimation {
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            playerLayer.bounds = newBounds
+            playerLayer.position = newPosition
+            CATransaction.commit()
+            if oldBounds != newBounds || oldPosition != newPosition {
+                let boundsAnim = CASpringAnimation(keyPath: "bounds")
+                boundsAnim.mass = spring.mass
+                boundsAnim.stiffness = spring.stiffness
+                boundsAnim.damping = spring.damping
+                boundsAnim.initialVelocity = spring.initialVelocity
+                boundsAnim.duration = spring.duration
+                boundsAnim.timingFunction = spring.timingFunction
+                boundsAnim.fromValue = NSValue(cgRect: oldBounds)
+                boundsAnim.toValue = NSValue(cgRect: newBounds)
+                playerLayer.add(boundsAnim, forKey: "bounds")
+
+                let posAnim = CASpringAnimation(keyPath: "position")
+                posAnim.mass = spring.mass
+                posAnim.stiffness = spring.stiffness
+                posAnim.damping = spring.damping
+                posAnim.initialVelocity = spring.initialVelocity
+                posAnim.duration = spring.duration
+                posAnim.timingFunction = spring.timingFunction
+                posAnim.fromValue = NSValue(cgPoint: oldPosition)
+                posAnim.toValue = NSValue(cgPoint: newPosition)
+                playerLayer.add(posAnim, forKey: "position")
+            }
+        } else if let rawAnim {
+            CATransaction.begin()
+            CATransaction.setAnimationDuration(rawAnim.duration)
+            CATransaction.setAnimationTimingFunction(rawAnim.timingFunction)
+            playerLayer.frame = newBounds
+            CATransaction.commit()
+        } else {
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            playerLayer.frame = newBounds
+            CATransaction.commit()
+        }
+    }
+}
+
+private final class ActiveHandoffCover {
+    let expectedIsLandscape: Bool
+    var animationCompleted: Bool = false
+    let backdropView: UIView?
+    let detailView: UIView?
+    let playerHost: TransitionPlayerHostView?
+    let fadeOutDetailOnRelease: Bool
+    let targetLandscapeMask: UIInterfaceOrientationMask?
+    let finalMask: UIInterfaceOrientationMask?
+    var timeoutWorkItem: DispatchWorkItem?
+    var releasing: Bool = false
+    var released: Bool = false
+
+    init(
+        expectedIsLandscape: Bool,
+        backdropView: UIView?,
+        detailView: UIView?,
+        playerHost: TransitionPlayerHostView?,
+        fadeOutDetailOnRelease: Bool,
+        targetLandscapeMask: UIInterfaceOrientationMask? = nil,
+        finalMask: UIInterfaceOrientationMask? = nil
+    ) {
+        self.expectedIsLandscape = expectedIsLandscape
+        self.backdropView = backdropView
+        self.detailView = detailView
+        self.playerHost = playerHost
+        self.fadeOutDetailOnRelease = fadeOutDetailOnRelease
+        self.targetLandscapeMask = targetLandscapeMask
+        self.finalMask = finalMask
+    }
+}
+
 final class BiliCoRootViewController: UIViewController {
     private static func initialOrientationMask() -> UIInterfaceOrientationMask {
         let defaults = UserDefaults.standard
@@ -481,9 +650,24 @@ final class BiliCoRootViewController: UIViewController {
     private var systemBarsVisible: Bool = true
     private var statusBarDarkIcons: Bool? = nil
 
-    private var landscapeVC: BiliCoLandscapeViewController?
+    private var modalLandscapeVC: BiliCoModalLandscapeViewController?
     private var orientationTransition: BiliCoOrientationTransition?
-    private var isTransitioning = false
+
+    private var landscapeWindow: BiliCoLandscapeWindow?
+    private var landscapeVC: BiliCoLandscapeViewController?
+    private var fixingWindow: BiliCoPortraitFixingWindow?
+    private var inDualWindowLandscape: Bool = false
+    private var dualWindowLockedPortrait: Bool = false
+    private var targetLandscapeOrientation: UIInterfaceOrientation = .portrait
+    private var activeAnimator: UIViewPropertyAnimator?
+    private var activeHandoffCover: ActiveHandoffCover?
+    private var savedPortraitRootSize: CGSize = .zero
+    private var savedPortraitPlayerFrame: CGRect = .zero
+    private var savedPortraitDetailSnapshot: UIView?
+    private weak var savedPortraitPlayerItem: AVPlayerItem?
+    private var savedPortraitIsDark: Bool = false
+    private var lastCommittedIsLandscape: Bool?
+    private var isTransitioning: Bool = false
     private var pendingOrientationMask: UIInterfaceOrientationMask?
     private var lastReportedSafeArea: UIEdgeInsets = .zero
     private var lastReportedGeometryKey: String = ""
@@ -493,6 +677,23 @@ final class BiliCoRootViewController: UIViewController {
         view.backgroundColor = .black
         UIDevice.current.beginGeneratingDeviceOrientationNotifications()
         attachCompose(to: self)
+
+        IosFullscreenTransitionBridge.shared.onStageOrientationCommitted = { [weak self] committedLandscape in
+            let isLandscape = committedLandscape.boolValue
+            let work = {
+                guard let self else { return }
+                self.lastCommittedIsLandscape = isLandscape
+                guard let cover = self.activeHandoffCover,
+                      cover.animationCompleted,
+                      cover.expectedIsLandscape == isLandscape else { return }
+                self.tryFinishHandoff(cover)
+            }
+            if Thread.isMainThread {
+                work()
+            } else {
+                DispatchQueue.main.async(execute: work)
+            }
+        }
 
         let nc = NotificationCenter.default
         nc.addObserver(
@@ -527,24 +728,52 @@ final class BiliCoRootViewController: UIViewController {
 
     override func viewSafeAreaInsetsDidChange() {
         super.viewSafeAreaInsetsDidChange()
+        if isTransitioning || inDualWindowLandscape { return }
         notifyDuoGeometryIfChanged(force: true)
     }
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
+        if isTransitioning || inDualWindowLandscape { return }
         notifyDuoGeometryIfChanged(force: false)
     }
 
     override func viewWillTransition(to size: CGSize, with coordinator: UIViewControllerTransitionCoordinator) {
         super.viewWillTransition(to: size, with: coordinator)
         coordinator.animate(alongsideTransition: nil) { [weak self] _ in
-            self?.notifyDuoGeometryIfChanged(force: true)
+            guard let self, !self.isTransitioning, !self.inDualWindowLandscape else { return }
+            self.notifyDuoGeometryIfChanged(force: true)
         }
     }
 
     deinit {
         orientationTransition?.stopObserving()
+        activeAnimator?.stopAnimation(true)
+        if let cover = activeHandoffCover {
+            finalizeReleaseHandoffCover(cover)
+        }
+        landscapeWindow?.isHidden = true
+        landscapeWindow?.rootViewController = nil
+        landscapeWindow = nil
+        landscapeVC = nil
+        fixingWindow?.isHidden = true
+        fixingWindow?.rootViewController = nil
+        fixingWindow = nil
+        IosFullscreenTransitionBridge.shared.onStageOrientationCommitted = nil
         NotificationCenter.default.removeObserver(self)
+    }
+
+    func supportedOrientations(for window: UIWindow?) -> UIInterfaceOrientationMask {
+        if let lw = landscapeWindow, window === lw {
+            return mask(for: targetLandscapeOrientation)
+        }
+        if let fw = fixingWindow, window === fw {
+            return .portrait
+        }
+        if dualWindowLockedPortrait {
+            return .portrait
+        }
+        return UIDevice.current.userInterfaceIdiom == .pad ? .all : .allButUpsideDown
     }
 
     func attachCompose(to hostVC: UIViewController) {
@@ -562,20 +791,18 @@ final class BiliCoRootViewController: UIViewController {
         composeVC.didMove(toParent: hostVC)
     }
 
-    override var shouldAutorotate: Bool {
-        true
-    }
+    override var shouldAutorotate: Bool { true }
 
     override var supportedInterfaceOrientations: UIInterfaceOrientationMask {
-        forcePortraitDuringDismiss ? .portrait : orientationMask
+        (forcePortraitDuringDismiss || dualWindowLockedPortrait) ? .portrait : orientationMask
     }
 
     override var prefersStatusBarHidden: Bool {
-        !systemBarsVisible || landscapeVC != nil
+        !systemBarsVisible || modalLandscapeVC != nil
     }
 
     override var prefersHomeIndicatorAutoHidden: Bool {
-        !systemBarsVisible || landscapeVC != nil
+        !systemBarsVisible || modalLandscapeVC != nil
     }
 
     override var preferredStatusBarStyle: UIStatusBarStyle {
@@ -586,22 +813,65 @@ final class BiliCoRootViewController: UIViewController {
         }
     }
 
-    override var preferredStatusBarUpdateAnimation: UIStatusBarAnimation {
-        .fade
+    override var preferredStatusBarUpdateAnimation: UIStatusBarAnimation { .fade }
+
+    private func ensureLandscapeWindow() -> (BiliCoLandscapeWindow, BiliCoLandscapeViewController)? {
+        if let lw = landscapeWindow, let lvc = landscapeVC {
+            return (lw, lvc)
+        }
+        guard let ws = view.window?.windowScene else { return nil }
+        let lw = BiliCoLandscapeWindow(windowScene: ws)
+        lw.backgroundColor = .clear
+        lw.windowLevel = .statusBar - 1
+        lw.isHidden = true
+        let lvc = BiliCoLandscapeViewController()
+        lvc.barsHidden = !systemBarsVisible
+        lvc.darkStatusBarIcons = statusBarDarkIcons
+        lvc.onLayout = { [weak self] in
+            guard let self else { return }
+            if let cover = self.activeHandoffCover,
+               cover.expectedIsLandscape,
+               cover.animationCompleted {
+                self.tryFinishHandoff(cover)
+            }
+            if self.inDualWindowLandscape && !self.isTransitioning {
+                self.notifyDuoGeometryIfChanged(force: false)
+            }
+        }
+        lvc.onSafeAreaChanged = { [weak self] in
+            guard let self, self.inDualWindowLandscape, !self.isTransitioning else { return }
+            self.notifyDuoGeometryIfChanged(force: true)
+        }
+        lw.rootViewController = lvc
+        landscapeWindow = lw
+        landscapeVC = lvc
+        return (lw, lvc)
     }
 
     private func notifyDuoGeometryIfChanged(force: Bool) {
-        let current = view.window?.safeAreaInsets ?? view.safeAreaInsets
+        let hostView: UIView
+        let activeWindow: UIWindow?
+        let activeTraitCollection: UITraitCollection
+        if inDualWindowLandscape, let lw = landscapeWindow, let lvc = landscapeVC, !lw.isHidden {
+            hostView = lvc.view
+            activeWindow = lw
+            activeTraitCollection = lvc.traitCollection
+        } else {
+            hostView = view
+            activeWindow = view.window
+            activeTraitCollection = traitCollection
+        }
+        let current = activeWindow?.safeAreaInsets ?? hostView.safeAreaInsets
         var edgeCode: Int32 = 0
         var occlusions = ""
         var divisions = ""
         if #available(iOS 27.1, *) {
-            switch traitCollection.verticalBarEdge {
+            switch activeTraitCollection.verticalBarEdge {
             case .leading: edgeCode = 1
             case .trailing: edgeCode = 2
             default: edgeCode = 0
             }
-            let coordinateView: UIView = view.window ?? view
+            let coordinateView: UIView = activeWindow ?? hostView
             occlusions = coordinateView.reservedRegions(kind: .occlusion).map { region in
                 let frame = region.frame
                 return "\(frame.minX),\(frame.minY),\(frame.maxX),\(frame.maxY),\(region.isActive ? 1 : 0)"
@@ -638,13 +908,14 @@ final class BiliCoRootViewController: UIViewController {
             pendingOrientationMask = nextMask
             return
         }
-        if let activeLandscapeVC = landscapeVC {
+
+        if let activeModalVC = modalLandscapeVC {
             if isSingleLandscapeMask(nextMask) {
-                if activeLandscapeVC.targetOrientationMask != nextMask {
-                    activeLandscapeVC.targetOrientationMask = nextMask
-                    activeLandscapeVC.preferredOrientation = preferredInterfaceOrientation(for: nextMask)
-                    activeLandscapeVC.setNeedsUpdateOfSupportedInterfaceOrientations()
-                    if let windowScene = activeLandscapeVC.view.window?.windowScene {
+                if activeModalVC.targetOrientationMask != nextMask {
+                    activeModalVC.targetOrientationMask = nextMask
+                    activeModalVC.preferredOrientation = landscapeOrientation(for: nextMask)
+                    activeModalVC.setNeedsUpdateOfSupportedInterfaceOrientations()
+                    if let windowScene = activeModalVC.view.window?.windowScene {
                         let currentBit = orientationBit(for: windowScene.effectiveGeometry.interfaceOrientation)
                         if !nextMask.contains(currentBit) {
                             windowScene.requestGeometryUpdate(.iOS(interfaceOrientations: nextMask))
@@ -652,21 +923,46 @@ final class BiliCoRootViewController: UIViewController {
                     }
                 }
             } else {
-                exitLandscapeFullscreen(nextNonFullscreenMask: nextMask, activeLandscapeVC: activeLandscapeVC)
+                exitModalLandscapeFullscreen(nextNonFullscreenMask: nextMask, activeLandscapeVC: activeModalVC)
             }
             return
         }
 
         if let windowScene = view.window?.windowScene {
+            if inDualWindowLandscape {
+                if isSingleLandscapeMask(nextMask) {
+                    let nextOrientation = landscapeOrientation(for: nextMask)
+                    if nextOrientation != targetLandscapeOrientation {
+                        flipDualWindowLandscape(to: nextOrientation)
+                    }
+                    return
+                }
+                let shouldExit = nextMask == .portrait || !UIDevice.current.orientation.isLandscape
+                if shouldExit {
+                    exitDualWindowLandscape(finalMask: nextMask, windowScene: windowScene)
+                    return
+                }
+                orientationMask = nextMask
+                return
+            }
+
+            let mode = IosFullscreenTransitionBridge.shared.transitionMode
             let currentOrientation = windowScene.effectiveGeometry.interfaceOrientation
-            let canPresentCustomLandscape = IosFullscreenTransitionBridge.shared.useCustomTransition
-                && UIDevice.current.userInterfaceIdiom != .pad
+            let canCustomPhone = UIDevice.current.userInterfaceIdiom != .pad
+                && IosFullscreenTransitionBridge.shared.activePlayerView() != nil
                 && !currentOrientation.isLandscape
                 && isSingleLandscapeMask(nextMask)
-                && IosFullscreenTransitionBridge.shared.activePlayerView() != nil
-                && presentedViewController == nil
-            if canPresentCustomLandscape {
-                enterLandscapeFullscreen(targetMask: nextMask, fromOrientation: currentOrientation)
+
+            if canCustomPhone && mode == 0 && presentedViewController == nil {
+                enterModalLandscapeFullscreen(targetMask: nextMask, fromOrientation: currentOrientation)
+                return
+            }
+
+            if canCustomPhone && mode == 3 {
+                enterDualWindowLandscape(
+                    targetOrientation: landscapeOrientation(for: nextMask),
+                    windowScene: windowScene
+                )
                 return
             }
 
@@ -679,7 +975,7 @@ final class BiliCoRootViewController: UIViewController {
                 setNeedsUpdateOfSupportedInterfaceOrientations()
                 windowScene.requestGeometryUpdate(.iOS(interfaceOrientations: .portrait))
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
-                    guard let self, self.landscapeVC == nil, !self.isTransitioning,
+                    guard let self, self.modalLandscapeVC == nil, !self.isTransitioning, !self.inDualWindowLandscape,
                           self.orientationMask == .portrait else { return }
                     self.orientationMask = nextMask
                     self.setNeedsUpdateOfSupportedInterfaceOrientations()
@@ -701,7 +997,7 @@ final class BiliCoRootViewController: UIViewController {
         }
     }
 
-    private func enterLandscapeFullscreen(
+    private func enterModalLandscapeFullscreen(
         targetMask: UIInterfaceOrientationMask,
         fromOrientation: UIInterfaceOrientation
     ) {
@@ -709,11 +1005,11 @@ final class BiliCoRootViewController: UIViewController {
               let window = view.window else {
             return
         }
-        let targetOrientation = preferredInterfaceOrientation(for: targetMask)
+        let targetOrientation = landscapeOrientation(for: targetMask)
         let playerFrame = playerView.convert(playerView.bounds, to: window)
         let snapshot = view.snapshotView(afterScreenUpdates: false)
 
-        let nextLandscapeVC = BiliCoLandscapeViewController(
+        let nextLandscapeVC = BiliCoModalLandscapeViewController(
             targetOrientationMask: targetMask,
             preferredOrientation: targetOrientation,
             systemBarsVisible: systemBarsVisible,
@@ -734,16 +1030,16 @@ final class BiliCoRootViewController: UIViewController {
         }
 
         isTransitioning = true
-        landscapeVC = nextLandscapeVC
+        modalLandscapeVC = nextLandscapeVC
         orientationTransition = coordinator
         nextLandscapeVC.modalPresentationStyle = .fullScreen
         nextLandscapeVC.transitioningDelegate = coordinator
         present(nextLandscapeVC, animated: true)
     }
 
-    private func exitLandscapeFullscreen(
+    private func exitModalLandscapeFullscreen(
         nextNonFullscreenMask: UIInterfaceOrientationMask,
-        activeLandscapeVC: BiliCoLandscapeViewController
+        activeLandscapeVC: BiliCoModalLandscapeViewController
     ) {
         let shouldRotateBack = nextNonFullscreenMask == .portrait || !UIDevice.current.orientation.isLandscape
         orientationMask = nextNonFullscreenMask
@@ -762,7 +1058,7 @@ final class BiliCoRootViewController: UIViewController {
         coordinator.onDidExit = { [weak self] in
             guard let self else { return }
             self.forcePortraitDuringDismiss = false
-            self.landscapeVC = nil
+            self.modalLandscapeVC = nil
             self.orientationTransition = nil
             self.isTransitioning = false
             self.setNeedsUpdateOfSupportedInterfaceOrientations()
@@ -787,6 +1083,677 @@ final class BiliCoRootViewController: UIViewController {
         activeLandscapeVC.dismiss(animated: true)
     }
 
+    private func enterDualWindowLandscape(
+        targetOrientation: UIInterfaceOrientation,
+        windowScene: UIWindowScene
+    ) {
+        guard let srcWin = view.window,
+              ensureLandscapeWindow() != nil else { return }
+
+        if let stale = activeHandoffCover {
+            finalizeReleaseHandoffCover(stale)
+        }
+        activeAnimator?.stopAnimation(true)
+        lastCommittedIsLandscape = nil
+        isTransitioning = true
+        dualWindowLockedPortrait = true
+        targetLandscapeOrientation = targetOrientation
+        let targetMask = mask(for: targetOrientation)
+
+        let rootSize = srcWin.bounds.size
+        var portraitPlayerFrame: CGRect = .zero
+        if let playerView = IosFullscreenTransitionBridge.shared.activePlayerView() {
+            let converted = playerView.convert(playerView.bounds, to: srcWin)
+            if converted.width > 1 && converted.height > 1 {
+                portraitPlayerFrame = converted
+            }
+        }
+        if portraitPlayerFrame.width <= 1 || portraitPlayerFrame.height <= 1 {
+            let topInset = max(srcWin.safeAreaInsets.top, 59.0)
+            portraitPlayerFrame = CGRect(
+                x: 0,
+                y: topInset,
+                width: rootSize.width,
+                height: min(rootSize.width * 9.0 / 16.0, rootSize.height * 0.7)
+            )
+        }
+        savedPortraitRootSize = rootSize
+        savedPortraitPlayerFrame = portraitPlayerFrame
+        savedPortraitIsDark = traitCollection.userInterfaceStyle == .dark
+
+        var dmClipView: UIView?
+        if let metalView = findMetalOverlayView(in: composeVC.view),
+           metalView.bounds.size.width > 0,
+           metalView.bounds.size.height > 0,
+           let snapshot = metalView.snapshotView(afterScreenUpdates: false) {
+            snapshot.isOpaque = false
+            snapshot.backgroundColor = .clear
+            snapshot.isUserInteractionEnabled = false
+            let clip = UIView(frame: CGRect(origin: .zero, size: portraitPlayerFrame.size))
+            clip.clipsToBounds = true
+            clip.backgroundColor = .clear
+            clip.isUserInteractionEnabled = false
+            snapshot.frame = CGRect(
+                x: -portraitPlayerFrame.minX,
+                y: -portraitPlayerFrame.minY,
+                width: rootSize.width,
+                height: rootSize.height
+            )
+            clip.addSubview(snapshot)
+            dmClipView = clip
+        }
+
+        let clipTop = max(0, portraitPlayerFrame.maxY)
+        var detailHolder: UIView?
+        if clipTop < rootSize.height,
+           let snapshot = composeVC.view.snapshotView(afterScreenUpdates: false) {
+            savedPortraitDetailSnapshot = snapshot
+            let holder = makePortraitDetailHolder(
+                rootSize: rootSize,
+                clipTop: clipTop,
+                snapshot: snapshot,
+                useSkeleton: false
+            )
+            holder.frame = srcWin.bounds
+            detailHolder = holder
+        } else {
+            savedPortraitDetailSnapshot = nil
+        }
+
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+
+        let scrimView = UIView(frame: srcWin.bounds)
+        scrimView.backgroundColor = .black
+        scrimView.isUserInteractionEnabled = false
+        srcWin.addSubview(scrimView)
+
+        if let detailHolder {
+            srcWin.addSubview(detailHolder)
+        }
+
+        let borrowedLayer = IosFullscreenTransitionBridge.shared.borrowPlayerLayer()
+        savedPortraitPlayerItem = borrowedLayer?.player?.currentItem
+
+        let playerHost = TransitionPlayerHostView(playerLayer: borrowedLayer, danmakuOverlayView: dmClipView)
+        playerHost.bounds = CGRect(origin: .zero, size: portraitPlayerFrame.size)
+        playerHost.center = CGPoint(x: portraitPlayerFrame.midX, y: portraitPlayerFrame.midY)
+        playerHost.transform = .identity
+        srcWin.addSubview(playerHost)
+        playerHost.layoutIfNeeded()
+
+        CATransaction.commit()
+
+        let cover = ActiveHandoffCover(
+            expectedIsLandscape: true,
+            backdropView: scrimView,
+            detailView: detailHolder,
+            playerHost: playerHost,
+            fadeOutDetailOnRelease: false,
+            targetLandscapeMask: targetMask
+        )
+        activeHandoffCover = cover
+
+        let maxSide = max(rootSize.width, rootSize.height)
+        let minSide = min(rootSize.width, rootSize.height)
+        let landCenter = CGPoint(x: minSide * 0.5, y: maxSide * 0.5)
+        let landBounds = CGRect(origin: .zero, size: CGSize(width: maxSide, height: minSide))
+        let rotAngle = angle(for: targetOrientation)
+        let dmScale = min(maxSide / max(portraitPlayerFrame.width, 1), minSide / max(portraitPlayerFrame.height, 1))
+
+        let animator = UIViewPropertyAnimator(duration: 0.34, dampingRatio: 0.92) {
+            playerHost.bounds = landBounds
+            playerHost.center = landCenter
+            playerHost.transform = CGAffineTransform(rotationAngle: rotAngle)
+            playerHost.layoutIfNeeded()
+            if let dmClipView {
+                dmClipView.center = CGPoint(x: maxSide * 0.5, y: minSide * 0.5)
+                dmClipView.transform = CGAffineTransform(scaleX: dmScale, y: dmScale)
+            }
+        }
+        activeAnimator = animator
+
+        if let dmClipView {
+            UIView.animate(
+                withDuration: 0.18,
+                delay: 0.14,
+                options: [.beginFromCurrentState, .curveEaseOut]
+            ) {
+                dmClipView.alpha = 0.0
+            }
+        }
+
+        animator.addCompletion { [weak self] _ in
+            guard let self else { return }
+            self.activeAnimator = nil
+            guard let lw = self.landscapeWindow, let lvc = self.landscapeVC else {
+                self.finalizeReleaseHandoffCover(cover)
+                self.isTransitioning = false
+                self.dualWindowLockedPortrait = false
+                return
+            }
+
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            UIView.performWithoutAnimation {
+                cover.detailView?.removeFromSuperview()
+                lvc.targetMask = targetMask
+                lvc.barsHidden = true
+                lvc.darkStatusBarIcons = false
+                lw.backgroundColor = .black
+                lw.isHidden = false
+                lw.makeKeyAndVisible()
+                self.setNeedsUpdateOfSupportedInterfaceOrientations()
+                lvc.setNeedsUpdateOfSupportedInterfaceOrientations()
+                lw.layoutIfNeeded()
+
+                self.composeVC.view.alpha = 0.0
+                self.attachCompose(to: lvc)
+                self.composeVC.view.frame = lvc.view.bounds
+                self.composeVC.view.layoutIfNeeded()
+
+                playerHost.removeFromSuperview()
+                playerHost.transform = .identity
+                playerHost.frame = lvc.view.bounds
+                playerHost.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+                lvc.view.addSubview(playerHost)
+                playerHost.layoutIfNeeded()
+                lvc.view.layoutIfNeeded()
+            }
+            CATransaction.commit()
+
+            cover.animationCompleted = true
+            self.tryFinishHandoff(cover)
+            let timeout = DispatchWorkItem { [weak self, weak cover] in
+                guard let self, let cover else { return }
+                self.completeEnterDualWindowHandoff(cover)
+            }
+            cover.timeoutWorkItem = timeout
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6, execute: timeout)
+        }
+        animator.startAnimation()
+    }
+
+    private func flipDualWindowLandscape(to nextOrientation: UIInterfaceOrientation) {
+        guard let lvc = landscapeVC else { return }
+        targetLandscapeOrientation = nextOrientation
+        let nextMask = mask(for: nextOrientation)
+        lvc.targetMask = nextMask
+        lvc.setNeedsUpdateOfSupportedInterfaceOrientations()
+        view.window?.windowScene?.requestGeometryUpdate(.iOS(interfaceOrientations: nextMask))
+    }
+
+    private func exitDualWindowLandscape(
+        finalMask: UIInterfaceOrientationMask,
+        windowScene: UIWindowScene
+    ) {
+        guard let srcWin = view.window,
+              let lw = landscapeWindow,
+              let lvc = landscapeVC else { return }
+
+        if let stale = activeHandoffCover {
+            finalizeReleaseHandoffCover(stale)
+        }
+        activeAnimator?.stopAnimation(true)
+        lastCommittedIsLandscape = nil
+        isTransitioning = true
+        dualWindowLockedPortrait = true
+
+        let exitingOrientation = targetLandscapeOrientation
+        let landSize = lw.bounds.size
+        let srcSize = srcWin.bounds.size
+        let maxSide = max(srcSize.width, srcSize.height)
+        let minSide = min(srcSize.width, srcSize.height)
+        let portraitSize = savedPortraitRootSize.width > 1 && savedPortraitRootSize.height > 1
+            ? savedPortraitRootSize
+            : CGSize(width: minSide, height: maxSide)
+        let targetFrame: CGRect
+        if savedPortraitPlayerFrame.width > 1 && savedPortraitPlayerFrame.height > 1 {
+            targetFrame = savedPortraitPlayerFrame
+        } else {
+            let topInset = max(srcWin.safeAreaInsets.top, 59.0)
+            targetFrame = CGRect(
+                x: 0,
+                y: topInset,
+                width: portraitSize.width,
+                height: min(portraitSize.width * 9.0 / 16.0, portraitSize.height * 0.7)
+            )
+        }
+
+        var dmClipView: UIView?
+        if let metalView = findMetalOverlayView(in: composeVC.view),
+           metalView.bounds.size.width > 0,
+           metalView.bounds.size.height > 0,
+           let snapshot = metalView.snapshotView(afterScreenUpdates: false) {
+            snapshot.isOpaque = false
+            snapshot.backgroundColor = .clear
+            snapshot.isUserInteractionEnabled = false
+            let clip = UIView(frame: CGRect(origin: .zero, size: landSize))
+            clip.clipsToBounds = true
+            clip.backgroundColor = .clear
+            clip.isUserInteractionEnabled = false
+            snapshot.frame = CGRect(origin: .zero, size: landSize)
+            clip.addSubview(snapshot)
+            dmClipView = clip
+        }
+
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+
+        let borrowedLayer = IosFullscreenTransitionBridge.shared.borrowPlayerLayer()
+        let currentItem = borrowedLayer?.player?.currentItem
+        let reuseSnapshot = savedPortraitPlayerItem != nil
+            && currentItem != nil
+            && savedPortraitPlayerItem === currentItem
+            && savedPortraitDetailSnapshot != nil
+
+        let scrimView = UIView(frame: srcWin.bounds)
+        scrimView.backgroundColor = .black
+        scrimView.isUserInteractionEnabled = false
+        srcWin.addSubview(scrimView)
+
+        let detailHolder = makePortraitDetailHolder(
+            rootSize: portraitSize,
+            clipTop: max(0, targetFrame.maxY),
+            snapshot: reuseSnapshot ? savedPortraitDetailSnapshot : nil,
+            useSkeleton: !reuseSnapshot
+        )
+        detailHolder.frame = srcWin.bounds
+        detailHolder.alpha = 1.0
+        srcWin.addSubview(detailHolder)
+
+        let playerHost = TransitionPlayerHostView(playerLayer: borrowedLayer, danmakuOverlayView: dmClipView)
+        if srcSize.width > srcSize.height {
+            playerHost.bounds = CGRect(origin: .zero, size: srcSize)
+            playerHost.center = CGPoint(x: srcSize.width * 0.5, y: srcSize.height * 0.5)
+            playerHost.transform = .identity
+        } else {
+            playerHost.bounds = CGRect(origin: .zero, size: CGSize(width: maxSide, height: minSide))
+            playerHost.center = CGPoint(x: minSide * 0.5, y: maxSide * 0.5)
+            playerHost.transform = CGAffineTransform(rotationAngle: angle(for: exitingOrientation))
+        }
+        srcWin.addSubview(playerHost)
+        playerHost.layoutIfNeeded()
+
+        composeVC.view.alpha = 1.0
+        attachCompose(to: self)
+        composeVC.view.frame = view.bounds
+        composeVC.view.layoutIfNeeded()
+
+        targetLandscapeOrientation = .portrait
+        lvc.targetMask = .portrait
+        lw.backgroundColor = .clear
+
+        UIView.performWithoutAnimation {
+            let fw = BiliCoPortraitFixingWindow(windowScene: windowScene)
+            fw.windowLevel = .normal - 1
+            fw.backgroundColor = .clear
+            let fvc = BiliCoPortraitFixingViewController()
+            fw.rootViewController = fvc
+            self.fixingWindow = fw
+            fw.isHidden = false
+            fw.makeKeyAndVisible()
+            fvc.setNeedsUpdateOfSupportedInterfaceOrientations()
+            lw.isHidden = true
+            srcWin.makeKeyAndVisible()
+            fw.isHidden = true
+            fw.rootViewController = nil
+            self.fixingWindow = nil
+        }
+
+        inDualWindowLandscape = false
+        UIView.performWithoutAnimation {
+            setNeedsUpdateOfSupportedInterfaceOrientations()
+            setNeedsStatusBarAppearanceUpdate()
+            setNeedsUpdateOfHomeIndicatorAutoHidden()
+        }
+
+        CATransaction.commit()
+
+        let cover = ActiveHandoffCover(
+            expectedIsLandscape: false,
+            backdropView: scrimView,
+            detailView: detailHolder,
+            playerHost: playerHost,
+            fadeOutDetailOnRelease: !reuseSnapshot,
+            finalMask: finalMask
+        )
+        activeHandoffCover = cover
+
+        let dmScale = min(targetFrame.width / max(landSize.width, 1), targetFrame.height / max(landSize.height, 1))
+        let animator = UIViewPropertyAnimator(duration: 0.34, dampingRatio: 0.92) {
+            playerHost.transform = .identity
+            playerHost.bounds = CGRect(origin: .zero, size: targetFrame.size)
+            playerHost.center = CGPoint(x: targetFrame.midX, y: targetFrame.midY)
+            playerHost.layoutIfNeeded()
+            if let dmClipView {
+                dmClipView.center = CGPoint(x: targetFrame.width * 0.5, y: targetFrame.height * 0.5)
+                dmClipView.transform = CGAffineTransform(scaleX: dmScale, y: dmScale)
+            }
+        }
+        activeAnimator = animator
+
+        if let dmClipView {
+            UIView.animate(
+                withDuration: 0.16,
+                delay: 0.14,
+                options: [.beginFromCurrentState, .curveEaseOut]
+            ) {
+                dmClipView.alpha = 0.0
+            }
+        }
+
+        animator.addCompletion { [weak self] _ in
+            guard let self else { return }
+            self.activeAnimator = nil
+            cover.animationCompleted = true
+            self.tryFinishHandoff(cover)
+            let timeout = DispatchWorkItem { [weak self, weak cover] in
+                guard let self, let cover else { return }
+                self.completeExitDualWindowHandoff(cover)
+            }
+            cover.timeoutWorkItem = timeout
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6, execute: timeout)
+        }
+        animator.startAnimation()
+    }
+
+    private func tryFinishHandoff(_ cover: ActiveHandoffCover) {
+        guard !cover.released, cover.animationCompleted else { return }
+        if cover.expectedIsLandscape {
+            guard let lw = landscapeWindow,
+                  let lvc = landscapeVC,
+                  lvc.view.bounds.width > lvc.view.bounds.height else { return }
+            if let host = cover.playerHost, host.superview !== lvc.view {
+                CATransaction.begin()
+                CATransaction.setDisableActions(true)
+                host.removeFromSuperview()
+                host.transform = .identity
+                host.bounds = lvc.view.bounds
+                host.center = CGPoint(x: lvc.view.bounds.midX, y: lvc.view.bounds.midY)
+                host.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+                lvc.view.addSubview(host)
+                host.layoutIfNeeded()
+                lw.backgroundColor = .black
+                CATransaction.commit()
+            }
+            guard lastCommittedIsLandscape == true else { return }
+            completeEnterDualWindowHandoff(cover)
+        } else {
+            guard lastCommittedIsLandscape == false else { return }
+            completeExitDualWindowHandoff(cover)
+        }
+    }
+
+    private func completeEnterDualWindowHandoff(_ cover: ActiveHandoffCover) {
+        guard !cover.released else { return }
+        cover.released = true
+        cover.timeoutWorkItem?.cancel()
+        cover.timeoutWorkItem = nil
+        if activeHandoffCover === cover {
+            activeHandoffCover = nil
+        }
+
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        if let lw = landscapeWindow {
+            lw.backgroundColor = .black
+        }
+        if let lvc = landscapeVC {
+            lvc.barsHidden = !systemBarsVisible
+            lvc.darkStatusBarIcons = statusBarDarkIcons
+            composeVC.view.frame = lvc.view.bounds
+            composeVC.view.layoutIfNeeded()
+        }
+        composeVC.view.alpha = 1.0
+        cover.playerHost?.prepareForRestore()
+        if cover.playerHost != nil {
+            IosFullscreenTransitionBridge.shared.restorePlayerLayer()
+        }
+        cover.playerHost?.removeFromSuperview()
+        cover.detailView?.removeFromSuperview()
+        cover.backdropView?.removeFromSuperview()
+        CATransaction.commit()
+
+        inDualWindowLandscape = true
+        isTransitioning = false
+        landscapeVC?.setNeedsStatusBarAppearanceUpdate()
+        landscapeVC?.setNeedsUpdateOfHomeIndicatorAutoHidden()
+        notifyDuoGeometryIfChanged(force: true)
+        flushPendingOrientationMask()
+    }
+
+    private func completeExitDualWindowHandoff(_ cover: ActiveHandoffCover) {
+        guard !cover.released, !cover.releasing else { return }
+        cover.timeoutWorkItem?.cancel()
+        cover.timeoutWorkItem = nil
+
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        composeVC.view.alpha = 1.0
+        composeVC.view.frame = view.bounds
+        composeVC.view.layoutIfNeeded()
+        cover.playerHost?.prepareForRestore()
+        if cover.playerHost != nil {
+            IosFullscreenTransitionBridge.shared.restorePlayerLayer()
+        }
+        cover.playerHost?.removeFromSuperview()
+        cover.backdropView?.removeFromSuperview()
+        CATransaction.commit()
+
+        let finishState = { [weak self, weak cover] in
+            guard let self, let cover, !cover.released else { return }
+            cover.released = true
+            cover.releasing = false
+            if self.activeHandoffCover === cover {
+                self.activeHandoffCover = nil
+            }
+            cover.detailView?.removeFromSuperview()
+            self.dualWindowLockedPortrait = false
+            self.isTransitioning = false
+            if let finalMask = cover.finalMask {
+                self.orientationMask = finalMask
+            }
+            self.setNeedsUpdateOfSupportedInterfaceOrientations()
+            self.notifyDuoGeometryIfChanged(force: true)
+            UIView.animate(withDuration: 0.2) {
+                self.setNeedsStatusBarAppearanceUpdate()
+            }
+            self.setNeedsUpdateOfHomeIndicatorAutoHidden()
+            self.flushPendingOrientationMask()
+        }
+
+        if cover.fadeOutDetailOnRelease, let detail = cover.detailView {
+            cover.releasing = true
+            UIView.animate(withDuration: 0.18, delay: 0, options: [.curveEaseOut]) {
+                detail.alpha = 0.0
+            } completion: { _ in
+                finishState()
+            }
+        } else {
+            finishState()
+        }
+    }
+
+    private func finalizeReleaseHandoffCover(_ cover: ActiveHandoffCover) {
+        guard !cover.released else { return }
+        cover.released = true
+        cover.releasing = false
+        cover.timeoutWorkItem?.cancel()
+        cover.timeoutWorkItem = nil
+        if activeHandoffCover === cover {
+            activeHandoffCover = nil
+        }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        composeVC.view.alpha = 1.0
+        cover.playerHost?.prepareForRestore()
+        if cover.playerHost != nil {
+            IosFullscreenTransitionBridge.shared.restorePlayerLayer()
+        }
+        cover.playerHost?.removeFromSuperview()
+        cover.detailView?.removeFromSuperview()
+        cover.backdropView?.removeFromSuperview()
+        CATransaction.commit()
+    }
+
+    private func findMetalOverlayView(in root: UIView) -> UIView? {
+        for subview in root.subviews.reversed() {
+            if subview.layer is CAMetalLayer && !subview.isOpaque && !subview.isHidden && subview.alpha > 0.01 {
+                return subview
+            }
+            if let nested = findMetalOverlayView(in: subview) {
+                return nested
+            }
+        }
+        return nil
+    }
+
+    private func makePortraitDetailHolder(
+        rootSize: CGSize,
+        clipTop: CGFloat,
+        snapshot: UIView?,
+        useSkeleton: Bool
+    ) -> UIView {
+        let holder = UIView(frame: CGRect(origin: .zero, size: rootSize))
+        holder.backgroundColor = .clear
+        holder.isUserInteractionEnabled = false
+
+        let clampedTop = min(max(0, clipTop), rootSize.height)
+        let contentHeight = max(0, rootSize.height - clampedTop)
+        guard contentHeight > 1 else { return holder }
+
+        let detailClip = UIView(frame: CGRect(
+            x: 0,
+            y: clampedTop,
+            width: rootSize.width,
+            height: contentHeight
+        ))
+        detailClip.clipsToBounds = true
+        detailClip.isUserInteractionEnabled = false
+
+        if !useSkeleton, let snapshot {
+            snapshot.removeFromSuperview()
+            snapshot.frame = CGRect(x: 0, y: -clampedTop, width: rootSize.width, height: rootSize.height)
+            snapshot.isUserInteractionEnabled = false
+            detailClip.addSubview(snapshot)
+        } else {
+            detailClip.addSubview(makeCommentSkeletonView(
+                frame: CGRect(origin: .zero, size: CGSize(width: rootSize.width, height: contentHeight)),
+                isDark: savedPortraitIsDark
+            ))
+        }
+
+        holder.addSubview(detailClip)
+        return holder
+    }
+
+    private func makeCommentSkeletonView(frame: CGRect, isDark: Bool) -> UIView {
+        let bgColor = isDark
+            ? UIColor(red: 0.06, green: 0.06, blue: 0.06, alpha: 1.0)
+            : UIColor(red: 0.965, green: 0.969, blue: 0.976, alpha: 1.0)
+        let cardColor = isDark
+            ? UIColor(white: 0.13, alpha: 1.0)
+            : UIColor(white: 1.0, alpha: 1.0)
+        let barColor = isDark
+            ? UIColor(white: 0.22, alpha: 1.0)
+            : UIColor(white: 0.90, alpha: 1.0)
+        let dividerColor = isDark
+            ? UIColor(white: 0.18, alpha: 1.0)
+            : UIColor(white: 0.91, alpha: 1.0)
+
+        let container = UIView(frame: frame)
+        container.backgroundColor = bgColor
+        container.isUserInteractionEnabled = false
+
+        let width = frame.width
+        let tabBar = UIView(frame: CGRect(x: 0, y: 0, width: width, height: 44))
+        tabBar.backgroundColor = cardColor
+        container.addSubview(tabBar)
+
+        let tab1 = UIView(frame: CGRect(x: 16, y: 11, width: 52, height: 22))
+        tab1.backgroundColor = barColor
+        tab1.layer.cornerRadius = 11
+        tabBar.addSubview(tab1)
+
+        let tab2 = UIView(frame: CGRect(x: 78, y: 11, width: 72, height: 22))
+        tab2.backgroundColor = barColor
+        tab2.layer.cornerRadius = 11
+        tabBar.addSubview(tab2)
+
+        let inputPill = UIView(frame: CGRect(x: 164, y: 8, width: max(60, width - 224), height: 28))
+        inputPill.backgroundColor = bgColor
+        inputPill.layer.cornerRadius = 14
+        tabBar.addSubview(inputPill)
+
+        let sep = UIView(frame: CGRect(x: 0, y: 44, width: width, height: 0.5))
+        sep.backgroundColor = dividerColor
+        container.addSubview(sep)
+
+        let headerTitle = UIView(frame: CGRect(x: 16, y: 58, width: 68, height: 14))
+        headerTitle.backgroundColor = barColor
+        headerTitle.layer.cornerRadius = 4
+        container.addSubview(headerTitle)
+
+        let sortPill = UIView(frame: CGRect(x: max(100, width - 104), y: 53, width: 88, height: 24))
+        sortPill.backgroundColor = barColor
+        sortPill.layer.cornerRadius = 12
+        container.addSubview(sortPill)
+
+        var y: CGFloat = 88
+        var index = 0
+        while y < frame.height && index < 6 {
+            let cardHeight: CGFloat = index % 2 == 0 ? 128 : 104
+            let card = UIView(frame: CGRect(x: 12, y: y, width: max(0, width - 24), height: cardHeight))
+            card.backgroundColor = cardColor
+            card.layer.cornerRadius = 14
+            container.addSubview(card)
+
+            let avatar = UIView(frame: CGRect(x: 12, y: 12, width: 34, height: 34))
+            avatar.backgroundColor = barColor
+            avatar.layer.cornerRadius = 17
+            card.addSubview(avatar)
+
+            let name = UIView(frame: CGRect(x: 56, y: 15, width: 92, height: 12))
+            name.backgroundColor = barColor
+            name.layer.cornerRadius = 4
+            card.addSubview(name)
+
+            let time = UIView(frame: CGRect(x: 56, y: 33, width: 48, height: 9))
+            time.backgroundColor = barColor
+            time.layer.cornerRadius = 4
+            card.addSubview(time)
+
+            let line1 = UIView(frame: CGRect(x: 56, y: 54, width: max(40, card.bounds.width - 72), height: 12))
+            line1.backgroundColor = barColor
+            line1.layer.cornerRadius = 4
+            card.addSubview(line1)
+
+            if cardHeight > 110 {
+                let line2 = UIView(frame: CGRect(x: 56, y: 74, width: max(40, (card.bounds.width - 72) * 0.68), height: 12))
+                line2.backgroundColor = barColor
+                line2.layer.cornerRadius = 4
+                card.addSubview(line2)
+            }
+
+            let metaY = cardHeight - 28
+            let reply = UIView(frame: CGRect(x: 56, y: metaY, width: 44, height: 11))
+            reply.backgroundColor = barColor
+            reply.layer.cornerRadius = 4
+            card.addSubview(reply)
+
+            let like = UIView(frame: CGRect(x: max(112, card.bounds.width - 68), y: metaY, width: 48, height: 11))
+            like.backgroundColor = barColor
+            like.layer.cornerRadius = 4
+            card.addSubview(like)
+
+            y += cardHeight + 10
+            index += 1
+        }
+
+        return container
+    }
+
     private func flushPendingOrientationMask() {
         guard let pending = pendingOrientationMask else { return }
         pendingOrientationMask = nil
@@ -797,10 +1764,27 @@ final class BiliCoRootViewController: UIViewController {
         mask == .landscapeRight || mask == .landscapeLeft || mask == .landscape
     }
 
-    private func preferredInterfaceOrientation(for mask: UIInterfaceOrientationMask) -> UIInterfaceOrientation {
-        if mask == .landscapeLeft { return .landscapeLeft }
-        if mask == .landscapeRight { return .landscapeRight }
+    private func mask(for orientation: UIInterfaceOrientation) -> UIInterfaceOrientationMask {
+        switch orientation {
+        case .landscapeLeft: return .landscapeLeft
+        case .landscapeRight: return .landscapeRight
+        default: return .portrait
+        }
+    }
+
+    private func landscapeOrientation(for mask: UIInterfaceOrientationMask) -> UIInterfaceOrientation {
+        if mask == .landscapeLeft {
+            return .landscapeLeft
+        }
         return .landscapeRight
+    }
+
+    private func angle(for orientation: UIInterfaceOrientation) -> CGFloat {
+        switch orientation {
+        case .landscapeRight: return .pi * 0.5
+        case .landscapeLeft: return -.pi * 0.5
+        default: return 0
+        }
     }
 
     private func orientationBit(for orientation: UIInterfaceOrientation) -> UIInterfaceOrientationMask {
@@ -815,19 +1799,31 @@ final class BiliCoRootViewController: UIViewController {
 
     @objc private func handleSystemBarsChanged(_ note: Notification) {
         guard let visible = (note.userInfo?["visible"] as? NSNumber)?.boolValue else { return }
-        if let activeLandscapeVC = landscapeVC, activeLandscapeVC.systemBarsVisible != visible {
-            activeLandscapeVC.systemBarsVisible = visible
+        if let activeModalVC = modalLandscapeVC, activeModalVC.systemBarsVisible != visible {
+            activeModalVC.systemBarsVisible = visible
             UIView.animate(withDuration: 0.2) {
-                activeLandscapeVC.setNeedsStatusBarAppearanceUpdate()
+                activeModalVC.setNeedsStatusBarAppearanceUpdate()
             }
-            activeLandscapeVC.setNeedsUpdateOfHomeIndicatorAutoHidden()
+            activeModalVC.setNeedsUpdateOfHomeIndicatorAutoHidden()
         }
         if systemBarsVisible != visible {
             systemBarsVisible = visible
-            UIView.animate(withDuration: 0.2) {
-                self.setNeedsStatusBarAppearanceUpdate()
+            if let lvc = landscapeVC {
+                lvc.barsHidden = !visible
             }
-            setNeedsUpdateOfHomeIndicatorAutoHidden()
+            if !isTransitioning {
+                if inDualWindowLandscape, let lvc = landscapeVC {
+                    UIView.animate(withDuration: 0.2) {
+                        lvc.setNeedsStatusBarAppearanceUpdate()
+                    }
+                    lvc.setNeedsUpdateOfHomeIndicatorAutoHidden()
+                } else {
+                    UIView.animate(withDuration: 0.2) {
+                        self.setNeedsStatusBarAppearanceUpdate()
+                    }
+                    setNeedsUpdateOfHomeIndicatorAutoHidden()
+                }
+            }
         }
     }
 
@@ -840,11 +1836,20 @@ final class BiliCoRootViewController: UIViewController {
         }
         if statusBarDarkIcons != next {
             statusBarDarkIcons = next
-            setNeedsStatusBarAppearanceUpdate()
+            if let lvc = landscapeVC {
+                lvc.darkStatusBarIcons = next
+            }
+            if !isTransitioning {
+                if inDualWindowLandscape, let lvc = landscapeVC {
+                    lvc.setNeedsStatusBarAppearanceUpdate()
+                } else {
+                    setNeedsStatusBarAppearanceUpdate()
+                }
+            }
         }
-        if let activeLandscapeVC = landscapeVC, activeLandscapeVC.statusBarDarkIcons != next {
-            activeLandscapeVC.statusBarDarkIcons = next
-            activeLandscapeVC.setNeedsStatusBarAppearanceUpdate()
+        if let activeModalVC = modalLandscapeVC, activeModalVC.statusBarDarkIcons != next {
+            activeModalVC.statusBarDarkIcons = next
+            activeModalVC.setNeedsStatusBarAppearanceUpdate()
         }
     }
 }

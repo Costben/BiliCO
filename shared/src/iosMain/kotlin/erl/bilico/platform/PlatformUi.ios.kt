@@ -13,7 +13,9 @@ import io.github.suqi8.coui.kmp.utils.CouiSystemBarsApplier
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlinx.cinterop.*
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
 import org.jetbrains.skia.Image
 import org.jetbrains.skia.RuntimeEffect
 import org.jetbrains.skia.RuntimeShaderBuilder
@@ -44,6 +46,14 @@ actual fun openExternalUrl(context: PlatformContext, url: String) {
 }
 
 internal fun findKeyWindow(): UIWindow? {
+    val scenes = UIApplication.sharedApplication.connectedScenes.filterIsInstance<UIWindowScene>()
+    val sceneWindows = scenes
+        .firstOrNull { it.activationState == UISceneActivationStateForegroundActive }
+        ?.windows
+        ?: scenes.firstOrNull()?.windows
+    val fromScene = sceneWindows?.firstOrNull { (it as? UIWindow)?.isKeyWindow() == true } as? UIWindow
+        ?: sceneWindows?.firstOrNull() as? UIWindow
+    if (fromScene != null) return fromScene
     val windows = UIApplication.sharedApplication.windows
     return windows.firstOrNull { (it as? UIWindow)?.isKeyWindow() == true } as? UIWindow
         ?: UIApplication.sharedApplication.keyWindow
@@ -267,8 +277,17 @@ internal actual suspend fun awaitWindowLandscapeOrientation(
     timeoutMs: Long,
     onSettledImmediately: () -> Unit,
 ): Boolean {
-    onSettledImmediately()
-    return true
+    if (currentWindowLandscapeOrientation(context) == target) {
+        onSettledImmediately()
+        return true
+    }
+    return withTimeoutOrNull(timeoutMs) {
+        while (currentWindowLandscapeOrientation(context) != target) {
+            delay(16L)
+        }
+        onSettledImmediately()
+        true
+    } ?: false
 }
 
 @OptIn(ExperimentalForeignApi::class)

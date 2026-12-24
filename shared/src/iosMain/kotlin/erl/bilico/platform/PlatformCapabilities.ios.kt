@@ -34,6 +34,15 @@ actual fun syncPlatformIosFullscreenSmoothTransition(enabled: Boolean) {
 
 actual val platformUseRasterizedExitSnapshot: Boolean = false
 
+actual fun syncPlatformIosFullscreenMode(modeId: Int) {
+    IosFullscreenTransitionBridge.transitionMode = modeId
+    IosFullscreenTransitionBridge.useCustomTransition = (modeId == 0 || modeId == 3)
+}
+
+actual fun notifyPlatformStageOrientationCommitted(isLandscape: Boolean) {
+    IosFullscreenTransitionBridge.notifyStageOrientationCommitted(isLandscape)
+}
+
 actual val platformNeedsBackdropHoleFill: Boolean = true
 
 actual val platformUseCompactNavBarInset: Boolean = true

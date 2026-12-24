@@ -40,6 +40,10 @@ actual fun syncPlatformIosFullscreenSmoothTransition(enabled: Boolean) = Unit
 
 actual val platformUseRasterizedExitSnapshot: Boolean = true
 
+actual fun syncPlatformIosFullscreenMode(modeId: Int) = Unit
+
+actual fun notifyPlatformStageOrientationCommitted(isLandscape: Boolean) = Unit
+
 actual val platformNeedsBackdropHoleFill: Boolean = false
 
 actual val platformUseCompactNavBarInset: Boolean = false

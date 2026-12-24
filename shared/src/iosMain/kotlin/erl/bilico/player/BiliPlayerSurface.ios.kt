@@ -92,6 +92,8 @@ import platform.UIKit.UIView
 object IosFullscreenTransitionBridge {
     private var activeContainer: PlayerContainerView? = null
     var useCustomTransition: Boolean = true
+    var transitionMode: Int = 0
+    var onStageOrientationCommitted: ((Boolean) -> Unit)? = null
 
     internal fun register(view: PlayerContainerView) {
         activeContainer = view
@@ -110,6 +112,10 @@ object IosFullscreenTransitionBridge {
 
     fun restorePlayerLayer() {
         activeContainer?.restorePlayerLayerAfterTransition()
+    }
+
+    fun notifyStageOrientationCommitted(isLandscape: Boolean) {
+        onStageOrientationCommitted?.invoke(isLandscape)
     }
 }
 

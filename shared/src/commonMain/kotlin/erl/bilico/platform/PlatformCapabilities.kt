@@ -26,6 +26,10 @@ expect fun syncPlatformIosFullscreenSmoothTransition(enabled: Boolean)
 
 expect val platformUseRasterizedExitSnapshot: Boolean
 
+
+expect fun syncPlatformIosFullscreenMode(modeId: Int)
+
+expect fun notifyPlatformStageOrientationCommitted(isLandscape: Boolean)
 /** iOS UIKitView 留下的 BlendMode.Clear 透明洞需要根 Backdrop 两趟补底；Android 单趟录制即可。 */
 expect val platformNeedsBackdropHoleFill: Boolean
 

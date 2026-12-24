@@ -56,6 +56,7 @@ import erl.bilico.platform.platformSupportsInPlaceFullscreenOption
 import erl.bilico.platform.predictUnspecifiedExitBehavior
 import erl.bilico.platform.setScreenOrientation
 import erl.bilico.platform.syncPlatformIosFullscreenSmoothTransition
+import erl.bilico.platform.syncPlatformIosFullscreenMode
 import erl.bilico.platform.useEdgeSwipeBackOverlay
 import erl.bilico.platform.useNativeFullscreenRotation
 import erl.bilico.player.BiliPlayer
@@ -192,7 +193,7 @@ internal fun rememberFullscreenRotationPolicy(): FullscreenRotationPolicy {
     val mode = LocalAppContainer.current?.settings?.iosFullscreenMode
         ?.collectAsStateWithLifecycle()?.value ?: IosFullscreenMode.SMOOTH_SYSTEM
     LaunchedEffect(mode) {
-        syncPlatformIosFullscreenSmoothTransition(mode == IosFullscreenMode.SMOOTH_SYSTEM)
+        syncPlatformIosFullscreenMode(mode.id)
     }
     return when (mode) {
         IosFullscreenMode.IN_PLACE -> FullscreenRotationPolicy(
@@ -201,6 +202,7 @@ internal fun rememberFullscreenRotationPolicy(): FullscreenRotationPolicy {
         )
         IosFullscreenMode.SMOOTH_SYSTEM,
         IosFullscreenMode.DIRECT_SYSTEM,
+        IosFullscreenMode.DUAL_WINDOW,
         -> FullscreenRotationPolicy(
             rotateInPlace = false,
             nativeRotation = true,

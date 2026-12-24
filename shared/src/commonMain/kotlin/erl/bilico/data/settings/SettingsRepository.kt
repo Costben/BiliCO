@@ -28,6 +28,7 @@ import erl.bilico.data.settings.SettingsKeys.KEY_AUTO_ROTATE_MODE
 import erl.bilico.data.settings.SettingsKeys.KEY_IOS_FULLSCREEN_MODE
 import erl.bilico.data.settings.SettingsKeys.KEY_IOS_IN_PLACE_FULLSCREEN
 import erl.bilico.data.settings.SettingsKeys.KEY_PORTRAIT_VIDEO_AUTO_EXPAND
+import erl.bilico.platform.syncPlatformIosFullscreenMode
 import erl.bilico.platform.syncPlatformIosFullscreenSmoothTransition
 import erl.bilico.data.settings.SettingsKeys.KEY_BACKGROUND_PLAY
 import erl.bilico.data.settings.SettingsKeys.KEY_BLUR_EFFECTS_ENABLED
@@ -661,7 +662,7 @@ class SettingsRepository(
             ?: if (legacyInPlace) IosFullscreenMode.IN_PLACE else IosFullscreenMode.SMOOTH_SYSTEM
         _iosFullscreenMode.value = iosMode
         _iosInPlaceFullscreen.value = iosMode == IosFullscreenMode.IN_PLACE
-        syncPlatformIosFullscreenSmoothTransition(iosMode == IosFullscreenMode.SMOOTH_SYSTEM)
+        syncPlatformIosFullscreenMode(iosMode.id)
         _portraitVideoAutoExpand.value = prefs[KEY_PORTRAIT_VIDEO_AUTO_EXPAND] ?: false
         _gestureVolumeBrightness.value = prefs[KEY_GESTURE_VOL_BRIGHT] ?: true
         _gestureStep.value = GestureStepSettings(
@@ -788,7 +789,7 @@ class SettingsRepository(
     fun setIosFullscreenMode(mode: IosFullscreenMode) {
         _iosFullscreenMode.value = mode
         _iosInPlaceFullscreen.value = mode == IosFullscreenMode.IN_PLACE
-        syncPlatformIosFullscreenSmoothTransition(mode == IosFullscreenMode.SMOOTH_SYSTEM)
+        syncPlatformIosFullscreenMode(mode.id)
         scope.launch {
             context.biliDataStore.edit {
                 it[KEY_IOS_FULLSCREEN_MODE] = mode.id
