@@ -50,7 +50,7 @@ internal class DynamicPreviewResolver(
     )
 
     private val mutex = Mutex()
-    private val cache = LinkedHashMap<String, CacheEntry>(CAPACITY, 0.75f, true)
+    private val cache = LinkedHashMap<String, CacheEntry>(CAPACITY)
     private val inFlight = HashMap<String, Deferred<DynamicPreviewMedia?>>()
 
     suspend fun resolve(target: DynamicPreviewTarget, cdn: CdnOption = CdnOption.Auto): DynamicPreviewMedia? {
@@ -63,6 +63,8 @@ internal class DynamicPreviewResolver(
         mutex.withLock {
             val cached = cache[key]
             if (cached != null && now < cached.expiresAtMs) {
+                cache.remove(key)
+                cache[key] = cached
                 return cached.media
             }
             if (cached != null) cache.remove(key)

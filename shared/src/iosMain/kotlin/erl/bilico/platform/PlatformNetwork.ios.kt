@@ -7,7 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import platform.Network.nw_interface_type_wifi
-import platform.Network.nw_interface_type_wiredEthernet
+import platform.Network.nw_interface_type_wired
 import platform.Network.nw_path_get_status
 import platform.Network.nw_path_monitor_cancel
 import platform.Network.nw_path_monitor_create
@@ -30,7 +30,7 @@ actual fun rememberIsWifiConnected(): Boolean {
             val satisfied = nw_path_get_status(path) == nw_path_status_satisfied
             val wifiOrEthernet = satisfied && (
                 nw_path_uses_interface_type(path, nw_interface_type_wifi) ||
-                    nw_path_uses_interface_type(path, nw_interface_type_wiredEthernet)
+                    nw_path_uses_interface_type(path, nw_interface_type_wired)
                 )
             dispatch_async(dispatch_get_main_queue()) {
                 isWifi = wifiOrEthernet
