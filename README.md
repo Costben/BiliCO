@@ -12,6 +12,7 @@ Kotlin · Jetpack Compose · COUI
 ![Android](https://img.shields.io/badge/Android-8.0%2B%20(API%2026)-3DDC84?style=flat-square&logo=android&logoColor=white)
 ![Kotlin](https://img.shields.io/badge/Kotlin-2.4.0-7F52FF?style=flat-square&logo=kotlin&logoColor=white)
 ![UI](https://img.shields.io/badge/UI-COUI%2017-111111?style=flat-square)
+[![License](https://img.shields.io/badge/License-GPL--3.0-blue?style=flat-square)](LICENSE)
 [![Telegram](https://img.shields.io/badge/Telegram-Group-26A5E4?style=flat-square&logo=telegram&logoColor=white)](https://t.me/coui_unofficial)
 
 [功能一览](#-功能一览) · [下载体验](#-下载体验) · [交流与反馈](#-交流与反馈) · [本地构建](#-本地构建) · [致谢](#-致谢)
@@ -92,6 +93,8 @@ BiliCO/
 - **功能与协议参考**：[PiliPlus](https://github.com/bggRGjQaUbCoE/PiliPlus) · [BiliPai](https://github.com/jay3-yy/BiliPai)
 - **核心开源依赖**：[AndroidX Media3](https://github.com/androidx/media) · [Coil 3](https://github.com/coil-kt/coil) · [OkHttp](https://github.com/square/okhttp) · Retrofit · [ZXing](https://github.com/zxing/zxing) · Brotli
 
-## 📄 声明
+## 📄 开源协议与声明
+
+本项目基于 [GNU General Public License v3.0](LICENSE) 开源；内置的第三方开源组件与资源（如 MIT 协议的 Anime4K 着色器、GPL-3.0 协议的 PiliPlus 图标字体等）保留其原有开源协议与版权声明。
 
 > 本项目为第三方哔哩哔哩客户端，与哔哩哔哩官方无关，仅供个人学习与研究交流。所有内容、商标与版权归原平台及对应开源项目作者所有。
