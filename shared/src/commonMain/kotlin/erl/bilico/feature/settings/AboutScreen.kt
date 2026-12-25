@@ -84,13 +84,13 @@ private val FEATURE_REFERENCES = listOf(
     UpstreamRef(
         title = "PiliPlus",
         summary = "bggRGjQaUbCoE/PiliPlus · 播放器、弹幕、功能逻辑与图标字体参考",
-        status = "GitHub",
+        status = "GPL-3.0",
         url = "https://github.com/bggRGjQaUbCoE/PiliPlus",
     ),
     UpstreamRef(
         title = "BiliPai",
         summary = "jay3-yy/BiliPai · 原生 Compose 客户端功能实现与接口协议参考",
-        status = "GitHub",
+        status = "GPL-3.0",
         url = "https://github.com/jay3-yy/BiliPai",
     ),
 )
@@ -117,8 +117,14 @@ private val CORE_LIBRARIES = listOf(
     UpstreamRef(
         title = "ZXing & Brotli",
         summary = "扫码登录二维码生成与 Brotli 弹幕二进制解压",
-        status = "Apache-2.0",
+        status = "Apache-2.0 / MIT",
         url = "https://github.com/zxing/zxing",
+    ),
+    UpstreamRef(
+        title = "Anime4K",
+        summary = "bloc97/Anime4K · 实时动漫超分与画面增强着色器",
+        status = "MIT",
+        url = "https://github.com/bloc97/Anime4K",
     ),
 )
 
@@ -201,6 +207,15 @@ fun AboutScreen(
                     modifier = Modifier.testTag("about_repo"),
                     cardListPosition = CardListPosition.Head,
                     onClick = { openExternalUrl(context, "https://github.com/Costben/BiliCO") },
+                )
+                PreferenceDivider()
+                ArrowPreference(
+                    title = "开源协议",
+                    summary = "GNU General Public License v3.0",
+                    statusText = "GPL-3.0",
+                    modifier = Modifier.testTag("about_license"),
+                    cardListPosition = CardListPosition.Middle,
+                    onClick = { openExternalUrl(context, "https://github.com/Costben/BiliCO/blob/main/LICENSE") },
                 )
                 PreferenceDivider()
                 ArrowPreference(
