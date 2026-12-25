@@ -90,6 +90,7 @@ internal fun LazyGridScope.searchResultItems(
     coverAspect: CoverAspect = CoverAspect.WIDE,
     coverWidthPx: Int = 480,
     coverHeightPx: Int = 270,
+    onSelectVideoOrder: (VideoOrderOption) -> Unit,
     onToggleGrid: (() -> Unit)? = null,
     onRetry: () -> Unit,
 ) {
@@ -182,7 +183,8 @@ internal fun LazyGridScope.searchResultItems(
                     contentType = "search-layout-toggle",
                 ) {
                     SearchLayoutToggleRow(
-                        orderLabel = state.videoOrder.label,
+                        selectedOrder = state.videoOrder,
+                        onSelectOrder = onSelectVideoOrder,
                         gridMode = gridMode,
                         onToggleGrid = onToggleGrid,
                     )
@@ -218,7 +220,8 @@ internal fun LazyGridScope.searchResultItems(
                     contentType = "search-layout-toggle",
                 ) {
                     SearchLayoutToggleRow(
-                        orderLabel = state.videoOrder.label,
+                        selectedOrder = state.videoOrder,
+                        onSelectOrder = onSelectVideoOrder,
                         gridMode = gridMode,
                         onToggleGrid = onToggleGrid,
                     )
