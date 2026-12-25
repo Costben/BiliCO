@@ -53,7 +53,6 @@ import erl.bilico.platform.LocalScreenConfig
 import erl.bilico.platform.PlatformOrientation
 import erl.bilico.platform.WideScreenMinWidthDp
 import erl.bilico.platform.currentWindowLandscapeOrientation
-import erl.bilico.platform.isPlatformWindowLandscape
 import erl.bilico.platform.notifyPlatformStageOrientationCommitted
 import erl.bilico.platform.platformSupportsInPlaceFullscreenOption
 import io.github.suqi8.coui.kmp.basic.ListDetailViewDefaults
@@ -350,14 +349,17 @@ internal fun VideoFullscreenStage(
     val liveStageLandscape = remember { BooleanArray(1) }
     var liveStageLandscapeState by remember { mutableStateOf(windowLandscape) }
     val currentLandscapeForLayer by rememberUpdatedState(windowLandscape)
-    val isStageLandscapeNow: () -> Boolean = remember(context) {
+    val isStageLandscapeNow: () -> Boolean = remember {
         if (platformSupportsInPlaceFullscreenOption) {
             {
                 liveStageLandscapeState
                 liveStageLandscape[0]
             }
         } else {
-            { currentLandscapeForLayer || liveStageLandscape[0] || isPlatformWindowLandscape(context) }
+            {
+                liveStageLandscapeState
+                currentLandscapeForLayer || liveStageLandscape[0]
+            }
         }
     }
     LaunchedEffect(liveStageLandscapeState) {
