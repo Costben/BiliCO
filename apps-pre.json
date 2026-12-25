@@ -14,6 +14,15 @@
       "screenshotURLs": [],
       "versions": [
         {
+          "version": "0.5.7-pre",
+          "buildVersion": "160",
+          "date": "2026-12-25T09:20:45Z",
+          "localizedDescription": "- 搜索结果页排序栏左侧新增排序方式快捷切换，点击可直接弹出排序菜单 (#45)\n- 优化平板端横屏自动全屏与退出过渡体验，消除旋转横屏时的先分栏再全屏卡顿 (#48)\n- 播放器设置新增「竖屏全屏」开关并修复竖屏全屏画面偏上问题 (#48)\n- 播放页更多菜单新增画面比例调节（自动 / 裁剪 / 拉伸），切换视频自动恢复为自动 (#48)\n- 显示设置新增 UP 主空间「定位上次播放」悬浮入口开关，支持在进度胶囊与悬浮圆钮两种样式间切换 (#48)",
+          "downloadURL": "https://github.com/Costben/BiliCO/releases/download/v0.5.7-pre/BiliCO-0.5.7-pre-unsigned.ipa",
+          "size": 28464184,
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "0.5.6-pre",
           "buildVersion": "159",
           "date": "2026-12-25T02:52:05Z",
@@ -176,12 +185,12 @@
           "minOSVersion": "17.0"
         }
       ],
-      "version": "0.5.6-pre",
-      "buildVersion": "159",
-      "versionDate": "2026-12-25T02:52:05Z",
-      "versionDescription": "- 修复系统旋转模式下退出全屏后画面上移顶进状态栏并露出黑带 (bde2a12)\n- 新增普通视频与番剧「黑听」功能，开启后仅加载音频不加载视频画面 (a9623be)",
-      "downloadURL": "https://github.com/Costben/BiliCO/releases/download/v0.5.6-pre/BiliCO-0.5.6-pre-unsigned.ipa",
-      "size": 28377461
+      "version": "0.5.7-pre",
+      "buildVersion": "160",
+      "versionDate": "2026-12-25T09:20:45Z",
+      "versionDescription": "- 搜索结果页排序栏左侧新增排序方式快捷切换，点击可直接弹出排序菜单 (#45)\n- 优化平板端横屏自动全屏与退出过渡体验，消除旋转横屏时的先分栏再全屏卡顿 (#48)\n- 播放器设置新增「竖屏全屏」开关并修复竖屏全屏画面偏上问题 (#48)\n- 播放页更多菜单新增画面比例调节（自动 / 裁剪 / 拉伸），切换视频自动恢复为自动 (#48)\n- 显示设置新增 UP 主空间「定位上次播放」悬浮入口开关，支持在进度胶囊与悬浮圆钮两种样式间切换 (#48)",
+      "downloadURL": "https://github.com/Costben/BiliCO/releases/download/v0.5.7-pre/BiliCO-0.5.7-pre-unsigned.ipa",
+      "size": 28464184
     }
   ],
   "news": []
