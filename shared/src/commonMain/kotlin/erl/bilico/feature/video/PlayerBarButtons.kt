@@ -42,12 +42,14 @@ import erl.bilico.data.model.SubtitleTrack
 import erl.bilico.data.repository.CdnOption
 import erl.bilico.feature.live.PlayerSuperChatButton
 import erl.bilico.platform.LocalScreenConfig
+import erl.bilico.player.VideoResizeMode
 import erl.bilico.ui.BlurEffectsEnabled
 import erl.bilico.ui.components.CouiMenuItem
 import erl.bilico.ui.components.CouiPopupMenu
 import erl.bilico.ui.components.CouiStagePopupMenu
 import erl.bilico.ui.components.FullscreenExitIcon
 import erl.bilico.ui.components.FullscreenIcon
+import erl.bilico.ui.components.MenuAspectRatioIcon
 import erl.bilico.ui.components.MenuAudioOnlyIcon
 import erl.bilico.ui.components.MenuCastIcon
 import erl.bilico.ui.components.MenuCdnIcon
@@ -123,6 +125,8 @@ internal fun rememberPlayerMoreMenuItems(
     onOpenSleepTimer: (() -> Unit)? = null,
     detailAutoPlay: Boolean = true,
     onToggleDetailAutoPlay: (() -> Unit)? = null,
+    resizeMode: VideoResizeMode = VideoResizeMode.FIT,
+    onSelectResizeMode: ((VideoResizeMode) -> Unit)? = null,
 ): List<CouiMenuItem> {
     val selectModeState by rememberUpdatedState(onSelectPlaybackEndMode)
     val shareState by rememberUpdatedState(onShare)
@@ -137,6 +141,7 @@ internal fun rememberPlayerMoreMenuItems(
     val topBarSettingsState by rememberUpdatedState(onOpenTopBarSettings)
     val sleepTimerState by rememberUpdatedState(onOpenSleepTimer)
     val toggleAutoPlayState by rememberUpdatedState(onToggleDetailAutoPlay)
+    val selectResizeModeState by rememberUpdatedState(onSelectResizeMode)
     val hasPlaybackEnd = onSelectPlaybackEndMode != null
     val hasShare = onShare != null
     val hasCast = onCast != null
@@ -150,10 +155,12 @@ internal fun rememberPlayerMoreMenuItems(
     val hasTopBarSettings = onOpenTopBarSettings != null
     val hasSleepTimer = onOpenSleepTimer != null
     val hasDetailAutoPlay = onToggleDetailAutoPlay != null
+    val hasResizeMode = onSelectResizeMode != null
     return remember(
         playbackEndMode, hasPlaybackEnd, hasShare, hasCast, hasDownload,
         hasSelectLine, activeCdnId, hasSelectCdn, audioOnly, hasToggleAudio, hasReportVideo, hasSubmitSponsor, hasStats,
         hasTopBarSettings, sleepTimerSummary, hasSleepTimer, detailAutoPlay, hasDetailAutoPlay,
+        resizeMode, hasResizeMode,
     ) {
         buildList {
             if (hasSelectLine) {
@@ -241,6 +248,24 @@ internal fun rememberPlayerMoreMenuItems(
                         selected = detailAutoPlay,
                         onClick = { toggleAutoPlayState?.invoke() },
                         group = 0,
+                    ),
+                )
+            }
+            if (hasResizeMode) {
+                add(
+                    CouiMenuItem(
+                        label = "画面比例",
+                        icon = menuIcon(MenuAspectRatioIcon, selected = resizeMode != VideoResizeMode.FIT),
+                        summary = resizeMode.label,
+                        onClick = {},
+                        group = 0,
+                        children = VideoResizeMode.entries.map { mode ->
+                            CouiMenuItem(
+                                label = mode.label,
+                                selected = mode == resizeMode,
+                                onClick = { selectResizeModeState?.invoke(mode) },
+                            )
+                        },
                     ),
                 )
             }
@@ -338,12 +363,15 @@ internal fun PlayerMoreMenu(
     onOpenSleepTimer: (() -> Unit)? = null,
     detailAutoPlay: Boolean = true,
     onToggleDetailAutoPlay: (() -> Unit)? = null,
+    resizeMode: VideoResizeMode = VideoResizeMode.FIT,
+    onSelectResizeMode: ((VideoResizeMode) -> Unit)? = null,
 ) {
     var expanded by remember { mutableStateOf(false) }
     val items = rememberPlayerMoreMenuItems(
         playbackEndMode, onSelectPlaybackEndMode, onShare, onCast, onDownload,
         onSelectLine, activeCdnId, onSelectCdn, audioOnly, onToggleAudioOnly, onReportVideo, onSubmitSponsor, onShowStats,
         onOpenTopBarSettings, sleepTimerSummary, onOpenSleepTimer, detailAutoPlay, onToggleDetailAutoPlay,
+        resizeMode, onSelectResizeMode,
     )
     Box {
         PlayerTopBarIconButton(TopBarMoreIcon, "更多", onClick = { expanded = true })
@@ -697,6 +725,8 @@ internal fun PlayerStagePopupMenus(
     onOpenSleepTimer: (() -> Unit)? = null,
     detailAutoPlay: Boolean = true,
     onToggleDetailAutoPlay: (() -> Unit)? = null,
+    resizeMode: VideoResizeMode = VideoResizeMode.FIT,
+    onSelectResizeMode: ((VideoResizeMode) -> Unit)? = null,
     episodesMenuItems: List<CouiMenuItem>,
     speedMenuItems: List<CouiMenuItem>,
     qualityMenuItems: List<CouiMenuItem>,
@@ -729,6 +759,8 @@ internal fun PlayerStagePopupMenus(
             onOpenSleepTimer = onOpenSleepTimer?.let { open -> { onHideControls(); open() } },
             detailAutoPlay = detailAutoPlay,
             onToggleDetailAutoPlay = onToggleDetailAutoPlay,
+            resizeMode = resizeMode,
+            onSelectResizeMode = onSelectResizeMode,
         )
         val screenHeight = LocalScreenConfig.current.screenHeightDp.dp
         val moreTopMargin = if (portraitFullscreen) portraitTopPad + 54.dp else 54.dp

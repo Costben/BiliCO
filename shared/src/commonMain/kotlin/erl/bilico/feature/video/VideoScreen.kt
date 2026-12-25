@@ -157,7 +157,7 @@ fun VideoScreen(
         VideoViewModel(
             container.video, container.downloads, container.heartbeat,
             container.interactions, container.session, container.settings,
-            bvid, startPositionMs, initialCid, offline,
+            bvid, startPositionMs, initialCid, offline, container.spaceLastPlayed,
         )
     }
     val stateFlow = remember(viewModel, stageReady, isMinimized) {

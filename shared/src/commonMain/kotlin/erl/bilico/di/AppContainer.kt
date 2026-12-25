@@ -23,6 +23,7 @@ import erl.bilico.data.repository.RankingRepository
 import erl.bilico.data.repository.RelationRepository
 import erl.bilico.data.repository.ReportRepository
 import erl.bilico.data.repository.SearchRepository
+import erl.bilico.data.repository.SpaceLastPlayedStore
 import erl.bilico.data.repository.SpaceRepository
 import erl.bilico.data.repository.SponsorBlockRepository
 import erl.bilico.data.repository.SubtitleRepository
@@ -85,6 +86,8 @@ class AppContainer(context: PlatformContext) {
     val search = SearchRepository(client.api, client.wbi, client.buvid)
 
     val space = SpaceRepository(client.api, client.wbi, client.buvid)
+
+    val spaceLastPlayed = SpaceLastPlayedStore(appContext)
 
     val memberProfile = MemberProfileRepository(client.api, client.buvid, session)
 

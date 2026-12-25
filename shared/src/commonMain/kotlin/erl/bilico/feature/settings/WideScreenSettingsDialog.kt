@@ -158,8 +158,8 @@ internal fun WideScreenSettingsScreen(
                 SettingsSwitchRow(
                     checked = landscapeAutoFullscreen,
                     onCheckedChange = container.settings::setLandscapeAutoFullscreen,
-                    title = "横屏打开自动全屏",
-                    summary = "开启后横屏打开视频直接进入全屏；关闭则直接展示左右分栏",
+                    title = "横屏自动全屏",
+                    summary = "开启后横屏打开或旋转至横屏时直接全屏；关闭则展示左右分栏",
                     modifier = Modifier.testTag("settings_landscape_auto_fullscreen"),
                     cardListPosition = CardListPosition.Middle,
                 )

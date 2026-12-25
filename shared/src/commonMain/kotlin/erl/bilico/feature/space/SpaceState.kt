@@ -5,6 +5,7 @@ import erl.bilico.data.model.LibraryVideo
 import erl.bilico.data.model.SpaceCollection
 import erl.bilico.data.model.SpaceOpusUi
 import erl.bilico.data.model.SpaceProfile
+import erl.bilico.data.repository.SpaceLastPlayedVideo
 
 enum class SpaceTab(val title: String) {
     VIDEOS("投稿"),
@@ -67,6 +68,12 @@ data class SpaceUiState(
     // 搜索
     val isSearchActive: Boolean = false,
     val searchKeyword: String = "",
+    // 上次播放视频一键定位
+    val lastPlayedVideo: SpaceLastPlayedVideo? = null,
+    val isLocatingLastPlayed: Boolean = false,
+    val locatingPage: Int = 0,
+    val highlightedVideoBvid: String? = null,
+    val lastPlayedLocateFallback: SpaceLastPlayedVideo? = null,
     val error: String? = null,
 ) {
     val visibleTabs: List<SpaceTab>
@@ -131,4 +138,28 @@ private fun parseStatCount(text: String): Long {
         clean.endsWith("亿") -> ((clean.dropLast(1).toDoubleOrNull() ?: 0.0) * 100_000_000).toLong()
         else -> clean.toLongOrNull() ?: 0L
     }
+}
+
+/** 空间页右下角「上次看到」悬浮胶囊的可见性判定（开关关闭或目标已在可视区内时自动隐藏）。 */
+internal fun shouldShowSpaceLastPlayedCapsule(
+    enabled: Boolean,
+    selectedTab: SpaceTab,
+    searchKeyword: String,
+    hasLastPlayed: Boolean,
+    dismissed: Boolean,
+    isInitialVideosLoading: Boolean,
+    isLocating: Boolean,
+    targetVideoIndex: Int,
+    visibleItemIndices: Set<Int>,
+    headerItemCount: Int = 1,
+): Boolean {
+    if (!enabled) return false
+    if (selectedTab != SpaceTab.VIDEOS) return false
+    if (searchKeyword.isNotBlank()) return false
+    if (!hasLastPlayed || dismissed) return false
+    if (isInitialVideosLoading) return false
+    if (isLocating) return true
+    if (targetVideoIndex < 0) return true
+    val targetListIndex = targetVideoIndex + headerItemCount
+    return targetListIndex !in visibleItemIndices
 }

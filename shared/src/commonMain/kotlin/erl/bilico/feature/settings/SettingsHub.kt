@@ -90,6 +90,7 @@ internal fun rememberSettingsHub(
     val autoRotateIgnoreSystemLock by container.settings.autoRotateIgnoreSystemLock.collectAsStateWithLifecycle()
     val iosFullscreenMode by container.settings.iosFullscreenMode.collectAsStateWithLifecycle()
     val androidFullscreenMode by container.settings.androidFullscreenMode.collectAsStateWithLifecycle()
+    val portraitFullscreen by container.settings.portraitFullscreen.collectAsStateWithLifecycle()
     val portraitVideoAutoExpand by container.settings.portraitVideoAutoExpand.collectAsStateWithLifecycle()
     val gestureVolBright by container.settings.gestureVolumeBrightness.collectAsStateWithLifecycle()
     val gestureStep by container.settings.gestureStep.collectAsStateWithLifecycle()
@@ -107,6 +108,8 @@ internal fun rememberSettingsHub(
     val detailChapterThumbnails by container.settings.detailChapterThumbnails.collectAsStateWithLifecycle()
     val detailPartsLayout by container.settings.detailPartsLayout.collectAsStateWithLifecycle()
     val detailPartsDefaultExpanded by container.settings.detailPartsDefaultExpanded.collectAsStateWithLifecycle()
+    val spaceLastPlayedLocateEnabled by container.settings.spaceLastPlayedLocateEnabled.collectAsStateWithLifecycle()
+    val spaceLastPlayedCapsuleStyle by container.settings.spaceLastPlayedCapsuleStyle.collectAsStateWithLifecycle()
     val autoNextRecommendPopup by container.settings.autoNext.recommendPopup.collectAsStateWithLifecycle()
     val autoNextPopupIncludesSelections by container.settings.autoNext.popupIncludesSelections.collectAsStateWithLifecycle()
     val autoNextCountdownSec by container.settings.autoNext.countdownSeconds.collectAsStateWithLifecycle()
@@ -213,6 +216,8 @@ internal fun rememberSettingsHub(
                 detailChapterThumbnails = detailChapterThumbnails,
                 detailPartsLayout = detailPartsLayout,
                 detailPartsDefaultExpanded = detailPartsDefaultExpanded,
+                spaceLastPlayedLocateEnabled = spaceLastPlayedLocateEnabled,
+                spaceLastPlayedCapsuleStyle = spaceLastPlayedCapsuleStyle,
                 returnBounce = returnBounce,
                 predictiveBackFollow = predictiveBackFollow,
                 predictiveBackBackdropStyle = predictiveBackBackdropStyle,
@@ -248,6 +253,8 @@ internal fun rememberSettingsHub(
                 onDetailChapterThumbnailsChange = container.settings::setDetailChapterThumbnails,
                 onDetailPartsLayoutChange = container.settings::setDetailPartsLayout,
                 onDetailPartsDefaultExpandedChange = container.settings::setDetailPartsDefaultExpanded,
+                onSpaceLastPlayedLocateEnabledChange = container.settings::setSpaceLastPlayedLocateEnabled,
+                onSpaceLastPlayedCapsuleStyleChange = container.settings::setSpaceLastPlayedCapsuleStyle,
                 onReturnBounceChange = container.settings::setReturnBounce,
                 onPredictiveBackFollowChange = container.settings::setPredictiveBackFollow,
                 onPredictiveBackBackdropStyleChange = container.settings::setPredictiveBackBackdropStyle,
@@ -267,6 +274,7 @@ internal fun rememberSettingsHub(
                 autoRotateIgnoreSystemLock = autoRotateIgnoreSystemLock,
                 iosFullscreenMode = iosFullscreenMode,
                 androidFullscreenMode = androidFullscreenMode,
+                portraitFullscreen = portraitFullscreen,
                 portraitVideoAutoExpand = portraitVideoAutoExpand,
                 longPressSpeed = longPressSpeed,
                 adjustableLongPressSpeed = adjustableLongPressSpeed,
@@ -298,6 +306,7 @@ internal fun rememberSettingsHub(
                 onAutoRotateIgnoreSystemLockChange = container.settings::setAutoRotateIgnoreSystemLock,
                 onIosFullscreenModeChange = container.settings::setIosFullscreenMode,
                 onAndroidFullscreenModeChange = container.settings::setAndroidFullscreenMode,
+                onPortraitFullscreenChange = container.settings::setPortraitFullscreen,
                 onPortraitVideoAutoExpandChange = container.settings::setPortraitVideoAutoExpand,
                 onLongPressSpeedChange = container.settings::setLongPressSpeed,
                 onAdjustableLongPressSpeedChange = container.settings::setAdjustableLongPressSpeed,

@@ -22,6 +22,7 @@ import erl.bilico.data.settings.MessageBadgeMode
 import erl.bilico.data.settings.MessageUnreadCategory
 import erl.bilico.data.settings.PredictiveBackBackdropStyle
 import erl.bilico.data.settings.RankingSectionStyle
+import erl.bilico.data.settings.SpaceLastPlayedCapsuleStyle
 import erl.bilico.feature.video.rememberDraftIntSliderState
 import erl.bilico.ui.accentColorSummary
 import io.github.suqi8.coui.kmp.theme.COUITheme
@@ -63,6 +64,8 @@ internal fun displaySettingsSections(
     detailChapterThumbnails: Boolean,
     detailPartsLayout: DetailPartsLayout,
     detailPartsDefaultExpanded: Boolean,
+    spaceLastPlayedLocateEnabled: Boolean,
+    spaceLastPlayedCapsuleStyle: SpaceLastPlayedCapsuleStyle,
     returnBounce: Boolean,
     predictiveBackFollow: Boolean,
     predictiveBackBackdropStyle: PredictiveBackBackdropStyle,
@@ -98,6 +101,8 @@ internal fun displaySettingsSections(
     onDetailChapterThumbnailsChange: (Boolean) -> Unit,
     onDetailPartsLayoutChange: (DetailPartsLayout) -> Unit,
     onDetailPartsDefaultExpandedChange: (Boolean) -> Unit,
+    onSpaceLastPlayedLocateEnabledChange: (Boolean) -> Unit,
+    onSpaceLastPlayedCapsuleStyleChange: (SpaceLastPlayedCapsuleStyle) -> Unit,
     onReturnBounceChange: (Boolean) -> Unit,
     onPredictiveBackFollowChange: (Boolean) -> Unit,
     onPredictiveBackBackdropStyleChange: (PredictiveBackBackdropStyle) -> Unit,
@@ -753,6 +758,43 @@ internal fun displaySettingsSections(
             )
         },
     )
+    val spaceEntries = listOf(
+        SettingsEntry(
+            id = "space_last_played_locate",
+            title = "定位上次播放",
+            summary = "在 UP 主投稿页右下角显示定位上次播放的悬浮入口",
+            keywords = "UP 主 个人空间 上次播放 定位 胶囊 圆钮 历史 space last played",
+        ) { pos ->
+            SettingsSwitchRow(
+                checked = spaceLastPlayedLocateEnabled,
+                onCheckedChange = onSpaceLastPlayedLocateEnabledChange,
+                title = "定位上次播放",
+                summary = "在 UP 主投稿页右下角显示定位上次播放的悬浮入口",
+                modifier = Modifier.testTag("settings_space_last_played_locate"),
+                cardListPosition = pos,
+            )
+        },
+        SettingsEntry(
+            id = "space_last_played_capsule_style",
+            title = "悬浮入口样式",
+            summary = spaceLastPlayedCapsuleStyle.summary,
+            keywords = "双行进度胶囊 悬浮圆钮 样式 胶囊 圆钮 个人空间 定位上次播放",
+            visible = spaceLastPlayedLocateEnabled,
+        ) { pos ->
+            SettingsDropdownRow(
+                items = SPACE_LAST_PLAYED_CAPSULE_STYLE_OPTIONS,
+                selectedIndex = spaceLastPlayedCapsuleStyle.code
+                    .coerceIn(0, SPACE_LAST_PLAYED_CAPSULE_STYLE_OPTIONS.lastIndex),
+                title = "悬浮入口样式",
+                summary = spaceLastPlayedCapsuleStyle.summary,
+                modifier = Modifier.testTag("settings_space_last_played_capsule_style"),
+                cardListPosition = pos,
+                onSelectedIndexChange = { index ->
+                    onSpaceLastPlayedCapsuleStyleChange(SpaceLastPlayedCapsuleStyle.fromCode(index))
+                },
+            )
+        },
+    )
     return listOf(
         SettingsGroupSection(
             key = "display_appearance",
@@ -783,6 +825,13 @@ internal fun displaySettingsSections(
             group = SettingsGroup.Display,
         ),
         SettingsGroupSection(
+            key = "display_space",
+            title = "个人空间",
+            entries = spaceEntries,
+            headerGroupKey = "display",
+            group = SettingsGroup.Display,
+        ),
+        SettingsGroupSection(
             key = "display_motion",
             title = "返回与动效",
             entries = motionEntries,
@@ -803,5 +852,6 @@ private val TRIPLE_LIKE_STYLE_OPTIONS = TripleLikeStyle.entries.map { it.label }
 private val COVER_ASPECT_OPTIONS = CoverAspect.entries.map { it.label }
 private val DYNAMIC_AUTO_PLAY_OPTIONS = DynamicAutoPlayMode.entries.map { it.label }
 private val MESSAGE_BADGE_MODE_OPTIONS = MessageBadgeMode.entries.map { it.label }
+private val SPACE_LAST_PLAYED_CAPSULE_STYLE_OPTIONS = SpaceLastPlayedCapsuleStyle.entries.map { it.label }
 private const val FEED_TEXT_SCALE_STEP_PERCENT = 5
 private const val FEED_REFRESH_COUNT_STEP = 2

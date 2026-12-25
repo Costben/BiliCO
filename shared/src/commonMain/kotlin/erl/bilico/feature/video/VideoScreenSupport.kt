@@ -46,6 +46,7 @@ import erl.bilico.platform.DeviceSensorOrientation
 import erl.bilico.platform.LocalScreenConfig
 import erl.bilico.platform.PlatformContext
 import erl.bilico.platform.PlatformOrientation
+import erl.bilico.platform.WideScreenMinWidthDp
 import erl.bilico.platform.currentWindowLandscapeOrientation
 import erl.bilico.platform.platformSupportsOrientationAngleThreshold
 import erl.bilico.platform.rememberDeviceOrientationReading
@@ -119,10 +120,19 @@ internal fun rememberPlayerFullscreenController(
     inPipMode: Boolean,
     orientationEnabled: Boolean = true,
 ): PlayerFullscreenController {
-    val windowLandscape = LocalScreenConfig.current.isLandscape
+    val screenConfig = LocalScreenConfig.current
+    val windowLandscape = screenConfig.isLandscape
+    val isWideScreen = screenConfig.maxScreenWidthDp >= WideScreenMinWidthDp
     val settings = LocalAppContainer.current?.settings
-    val allowLandscape = settings?.allowLandscape?.collectAsStateWithLifecycle()?.value ?: true
+    val rawAllowLandscape = settings?.allowLandscape?.collectAsStateWithLifecycle()?.value ?: false
+    val foldableMode = settings?.foldableMode?.collectAsStateWithLifecycle()?.value ?: false
+    val allowLandscape = resolveEffectiveAllowLandscape(
+        rawAllowLandscape = rawAllowLandscape,
+        foldableMode = foldableMode,
+        isWideScreen = isWideScreen,
+    )
     val landscapeAutoFullscreen = settings?.landscapeAutoFullscreen?.collectAsStateWithLifecycle()?.value ?: false
+    val portraitFullscreenOnly = settings?.portraitFullscreen?.collectAsStateWithLifecycle()?.value ?: false
     val angleDegrees = settings?.autoRotateAngleDegrees?.collectAsStateWithLifecycle()?.value ?: 30
     val delayMs = settings?.autoRotateDelayMs?.collectAsStateWithLifecycle()?.value ?: 500
     val ignoreSystemLock = settings?.autoRotateIgnoreSystemLock?.collectAsStateWithLifecycle()?.value ?: false
@@ -130,10 +140,6 @@ internal fun rememberPlayerFullscreenController(
         mutableStateOf(windowLandscape && allowLandscape && landscapeAutoFullscreen)
     }
     val rotatesInPlace = rememberFullscreenRotationPolicy().rotateInPlace
-    val portraitStage = isPortraitVideoStage(
-        videoAspect,
-        fullscreen && (windowLandscape || rotatesInPlace),
-    )
     val allowAutoLandscape = videoAspect >= 1f
     val autoFullscreenOnSensor = landscapeAutoFullscreen || !allowLandscape
     val sensorEnabled = orientationEnabled && autoRotateMode > 0
@@ -146,6 +152,47 @@ internal fun rememberPlayerFullscreenController(
     var deviceSide by remember { mutableIntStateOf(0) }
     var isManualFS by rememberSaveable { mutableStateOf(false) }
     var lastHandledSequence by remember { mutableLongStateOf(0L) }
+    var prevWindowLandscape by remember { mutableStateOf(windowLandscape) }
+
+    if (
+        shouldAutoEnterFullscreenOnWindowLandscape(
+            wasWindowLandscape = prevWindowLandscape,
+            nowWindowLandscape = windowLandscape,
+            fullscreen = fullscreen,
+            effectiveAllowLandscape = allowLandscape,
+            landscapeAutoFullscreen = landscapeAutoFullscreen,
+            allowAutoLandscape = allowAutoLandscape,
+            inPipMode = inPipMode,
+            orientationEnabled = orientationEnabled,
+        )
+    ) {
+        isManualFS = false
+        fullscreen = true
+    } else if (
+        shouldAutoExitFullscreenOnWindowPortrait(
+            wasWindowLandscape = prevWindowLandscape,
+            nowWindowLandscape = windowLandscape,
+            fullscreen = fullscreen,
+            isManualFS = isManualFS,
+            effectiveAllowLandscape = allowLandscape,
+            landscapeAutoFullscreen = landscapeAutoFullscreen,
+            allowAutoLandscape = allowAutoLandscape,
+            inPipMode = inPipMode,
+            orientationEnabled = orientationEnabled,
+        )
+    ) {
+        fullscreen = false
+    }
+    if (prevWindowLandscape != windowLandscape) {
+        prevWindowLandscape = windowLandscape
+    }
+
+    val portraitStage = resolvePortraitStage(
+        videoAspect = videoAspect,
+        inLandscapeFullscreen = fullscreen && (windowLandscape || rotatesInPlace),
+        portraitFullscreenOnly = portraitFullscreenOnly,
+        windowLandscape = windowLandscape,
+    )
     val applyFullscreen: (Boolean) -> Unit = { value ->
         isManualFS = true
         fullscreen = value
@@ -157,6 +204,8 @@ internal fun rememberPlayerFullscreenController(
         checkIsAutoRotate,
         allowAutoLandscape,
         autoFullscreenOnSensor,
+        isWideScreen,
+        windowLandscape,
         inPipMode,
     ) {
         if (!sensorEnabled) {
@@ -199,7 +248,11 @@ internal fun rememberPlayerFullscreenController(
             DeviceSensorOrientation.LandscapeLeft,
             DeviceSensorOrientation.LandscapeRight,
             -> {
-                if (autoFullscreenOnSensor && allowAutoLandscape && !fullscreen) {
+                if (autoFullscreenOnSensor &&
+                    allowAutoLandscape &&
+                    !fullscreen &&
+                    !(isWideScreen && windowLandscape && isManualFS)
+                ) {
                     isManualFS = false
                     fullscreen = true
                 }

@@ -61,6 +61,7 @@ import erl.bilico.platform.syncPlatformIosFullscreenSmoothTransition
 import erl.bilico.platform.useEdgeSwipeBackOverlay
 import erl.bilico.platform.useNativeFullscreenRotation
 import erl.bilico.player.BiliPlayer
+import erl.bilico.player.VideoResizeMode
 import erl.bilico.ui.BlurEffectsEnabled
 import erl.bilico.ui.NavEntry
 import erl.bilico.ui.rememberAppBarVeiledBackdrop
@@ -167,6 +168,8 @@ internal val LocalDetailBottomShiftPx = staticCompositionLocalOf<() -> Float> { 
 internal val LocalDetailTopRowVisible = staticCompositionLocalOf { false }
 
 internal val LocalStageSplitLandscape = staticCompositionLocalOf { false }
+
+internal val LocalStagePortraitFullscreen = staticCompositionLocalOf { false }
 
 internal val LocalStageSplitHasBelowContent = staticCompositionLocalOf { false }
 
@@ -379,6 +382,7 @@ internal fun StageOrientationTransitionEffect(
     sideDegrees: () -> Float,
     surfaceViewPlayer: () -> Boolean,
     onHoldSplitForPortraitChange: (Boolean) -> Unit,
+    onPortraitFallbackChange: (Boolean) -> Unit = {},
     onSystemBarsVisible: (Boolean) -> Unit,
     onSyncStatusBar: () -> Unit,
 ) {
@@ -403,19 +407,35 @@ internal fun StageOrientationTransitionEffect(
         val animatePortraitExit = !fullscreen && portraitStage && !windowLandscape() && progress.value > 0.001f
         if (nativeRotation && !animatePortraitExit && (!fullscreen || !stagePortrait)) {
             if (fullscreen) {
+                val alreadyLandscape = windowLandscape()
                 val targetOrientation = currentWindowLandscapeOrientation(context)
-                    ?.takeIf { windowLandscape() }
+                    ?.takeIf { alreadyLandscape }
                     ?: degreesToLandscapeOrientation(sideDegrees())
                 angle.snapTo(if (targetOrientation == PlatformOrientation.LandscapeLeft) -90f else 90f)
                 progress.snapTo(0f)
                 onSystemBarsVisible(false)
                 setScreenOrientation(context, targetOrientation)
+                if (!alreadyLandscape) {
+                    val settledLandscape = withTimeoutOrNull(PORTRAIT_FALLBACK_SETTLE_TIMEOUT_MS) {
+                        snapshotFlow { windowLandscape() }.first { it }
+                        true
+                    } ?: false
+                    if (!settledLandscape) {
+                        angle.snapTo(0f)
+                        progress.snapTo(1f)
+                        onPortraitFallbackChange(true)
+                    }
+                } else {
+                    onPortraitFallbackChange(false)
+                }
             } else {
                 angle.snapTo(0f)
                 progress.snapTo(0f)
+                onPortraitFallbackChange(false)
                 setScreenOrientation(context, nonFullscreenOrientation)
                 if (!allowLandscape && windowLandscape()) {
-                    withTimeoutOrNull(ORIENTATION_SETTLE_TIMEOUT_MS) {
+                    val waitMs = if (isWideScreen) LANDSCAPE_EXIT_SETTLE_CHECK_MS else ORIENTATION_SETTLE_TIMEOUT_MS
+                    withTimeoutOrNull(waitMs) {
                         snapshotFlow { windowLandscape() }.first { !it }
                     }
                 }
@@ -443,7 +463,7 @@ internal fun StageOrientationTransitionEffect(
                             snapshotFlow { windowLandscape() }.first { !it }
                         }
                         repeat(2) { withFrameNanos { } }
-                    } else {
+                    } else if (progress.value < 0.999f) {
                         if (progress.value <= 0.001f) {
                             repeat(2) { withFrameNanos { } }
                         }
@@ -465,12 +485,21 @@ internal fun StageOrientationTransitionEffect(
                 )
                 if (!rotatesInPlace) {
                     setScreenOrientation(context, degreesToLandscapeOrientation(angle.value))
+                    val settledLandscape = withTimeoutOrNull(PORTRAIT_FALLBACK_SETTLE_TIMEOUT_MS) {
+                        snapshotFlow { windowLandscape() }.first { it }
+                        true
+                    } ?: false
+                    if (!settledLandscape) {
+                        angle.snapTo(0f)
+                        onPortraitFallbackChange(true)
+                    }
                 }
             } else {
                 val activeOrientation = currentWindowLandscapeOrientation(context)
                     ?: degreesToLandscapeOrientation(angle.value)
                 angle.snapTo(if (activeOrientation == PlatformOrientation.LandscapeLeft) -90f else 90f)
                 progress.snapTo(1f)
+                onPortraitFallbackChange(false)
                 setScreenOrientation(context, activeOrientation)
             }
         } else {
@@ -495,7 +524,7 @@ internal fun StageOrientationTransitionEffect(
                     // C1, C4: 允许非视频横屏时，退出全屏若会切回竖屏，必须等窗口落定竖屏后再从 1f 播回半屏。
                     progress.snapTo(1f)
                     setScreenOrientation(context, nonFullscreenOrientation)
-                    val waitMs = if (exitBehavior == UnspecifiedExitBehavior.RETURN_TO_PORTRAIT) {
+                    val waitMs = if (exitBehavior == UnspecifiedExitBehavior.RETURN_TO_PORTRAIT && !isWideScreen) {
                         ORIENTATION_SETTLE_TIMEOUT_MS
                     } else {
                         LANDSCAPE_EXIT_SETTLE_CHECK_MS
@@ -524,6 +553,7 @@ internal fun StageOrientationTransitionEffect(
                     onSystemBarsVisible(true)
                 }
             }
+            onPortraitFallbackChange(false)
             if (!barsShown) onSystemBarsVisible(true)
             onSyncStatusBar()
         }
@@ -744,6 +774,10 @@ internal fun RoutePreviewCrossfadePauseEffect(
 
 internal fun fitContentWidth(aspect: Float, containerW: Float, containerH: Float): Float =
     min(containerW, containerH * aspect)
+
+/** 仅在「自动 (FIT)」模式下锁定视频原生比例；「裁剪 (ZOOM)」与「拉伸 (FILL)」需放开为铺满父容器。 */
+internal fun shouldUseFitVideoSurfaceAspect(resizeMode: VideoResizeMode): Boolean =
+    resizeMode == VideoResizeMode.FIT
 
 /** 将视频渲染视图严格约束在视频自身内容比例内，避免 iOS UIKitView 把上下黑边挖洞带入退出全屏动画。 */
 internal fun Modifier.fitVideoSurfaceAspect(aspect: Float): Modifier = layout { measurable, constraints ->

@@ -37,6 +37,7 @@ internal fun playerSettingsSections(
     autoRotateIgnoreSystemLock: Boolean,
     iosFullscreenMode: IosFullscreenMode,
     androidFullscreenMode: AndroidFullscreenMode,
+    portraitFullscreen: Boolean,
     portraitVideoAutoExpand: Boolean,
     longPressSpeed: Int,
     adjustableLongPressSpeed: Boolean,
@@ -68,6 +69,7 @@ internal fun playerSettingsSections(
     onAutoRotateIgnoreSystemLockChange: (Boolean) -> Unit,
     onIosFullscreenModeChange: (IosFullscreenMode) -> Unit,
     onAndroidFullscreenModeChange: (AndroidFullscreenMode) -> Unit,
+    onPortraitFullscreenChange: (Boolean) -> Unit,
     onPortraitVideoAutoExpandChange: (Boolean) -> Unit,
     onLongPressSpeedChange: (Int) -> Unit,
     onAdjustableLongPressSpeedChange: (Boolean) -> Unit,
@@ -451,6 +453,21 @@ internal fun playerSettingsSections(
                 title = "全屏横屏方式",
                 summary = androidFullscreenMode.label,
                 modifier = Modifier.testTag("settings_android_fullscreen_mode"),
+                cardListPosition = pos,
+            )
+        },
+        SettingsEntry(
+            id = "portrait_fullscreen",
+            title = "竖屏全屏",
+            summary = "开启后全屏保持竖屏显示所有内容；关闭则按视频方向自适应",
+            keywords = "竖屏 全屏 不横屏 居中 方向 portrait fullscreen",
+        ) { pos ->
+            SettingsSwitchRow(
+                checked = portraitFullscreen,
+                onCheckedChange = onPortraitFullscreenChange,
+                title = "竖屏全屏",
+                summary = "开启后全屏保持竖屏显示所有内容；关闭则按视频方向自适应",
+                modifier = Modifier.testTag("settings_portrait_fullscreen"),
                 cardListPosition = pos,
             )
         },

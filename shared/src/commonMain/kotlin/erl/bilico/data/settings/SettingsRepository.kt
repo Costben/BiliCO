@@ -28,6 +28,7 @@ import erl.bilico.data.settings.SettingsKeys.KEY_AUTO_ROTATE_MODE
 import erl.bilico.data.settings.SettingsKeys.KEY_IOS_FULLSCREEN_MODE
 import erl.bilico.data.settings.SettingsKeys.KEY_IOS_IN_PLACE_FULLSCREEN
 import erl.bilico.data.settings.SettingsKeys.KEY_ANDROID_FULLSCREEN_MODE
+import erl.bilico.data.settings.SettingsKeys.KEY_PORTRAIT_FULLSCREEN
 import erl.bilico.data.settings.SettingsKeys.KEY_PORTRAIT_VIDEO_AUTO_EXPAND
 import erl.bilico.platform.syncPlatformIosFullscreenMode
 import erl.bilico.platform.syncPlatformIosFullscreenSmoothTransition
@@ -44,6 +45,8 @@ import erl.bilico.data.settings.SettingsKeys.KEY_DARK_MODE
 import erl.bilico.data.settings.SettingsKeys.KEY_DETAIL_AUTO_PLAY
 import erl.bilico.data.settings.SettingsKeys.KEY_DETAIL_CHAPTER_THUMBNAILS
 import erl.bilico.data.settings.SettingsKeys.KEY_DETAIL_PARTS_DEFAULT_EXPANDED
+import erl.bilico.data.settings.SettingsKeys.KEY_SPACE_LAST_PLAYED_CAPSULE_STYLE
+import erl.bilico.data.settings.SettingsKeys.KEY_SPACE_LAST_PLAYED_LOCATE_ENABLED
 import erl.bilico.data.settings.SettingsKeys.KEY_DYNAMIC_AUTO_PLAY
 import erl.bilico.data.settings.SettingsKeys.KEY_DETAIL_PARTS_LAYOUT
 import erl.bilico.data.settings.SettingsKeys.KEY_DETAIL_SHOW_CHAPTERS
@@ -474,6 +477,19 @@ class SettingsRepository(
     private val _androidFullscreenMode = MutableStateFlow(defaultAndroidFullscreenMode)
     val androidFullscreenMode: StateFlow<AndroidFullscreenMode> = _androidFullscreenMode.asStateFlow()
 
+    /** 全屏时是否强制保持竖屏显示所有内容（关闭时按视频方向自适应）。 */
+    private val _portraitFullscreen = MutableStateFlow(false)
+    val portraitFullscreen: StateFlow<Boolean> = _portraitFullscreen.asStateFlow()
+
+    /** UP 主空间投稿页右下角是否显示「定位上次播放」悬浮入口（默认关闭）。 */
+    private val _spaceLastPlayedLocateEnabled = MutableStateFlow(false)
+    val spaceLastPlayedLocateEnabled: StateFlow<Boolean> = _spaceLastPlayedLocateEnabled.asStateFlow()
+
+    /** UP 主空间「定位上次播放」悬浮入口样式（双行进度胶囊 / 悬浮圆钮）。 */
+    private val _spaceLastPlayedCapsuleStyle = MutableStateFlow(SpaceLastPlayedCapsuleStyle.FLUID_CAPSULE)
+    val spaceLastPlayedCapsuleStyle: StateFlow<SpaceLastPlayedCapsuleStyle> =
+        _spaceLastPlayedCapsuleStyle.asStateFlow()
+
     /** 进入竖屏视频时是否默认直接展开为竖屏高度（关闭时先保持 16:9 横屏框、下拉再展开）。 */
     private val _portraitVideoAutoExpand = MutableStateFlow(false)
     val portraitVideoAutoExpand: StateFlow<Boolean> = _portraitVideoAutoExpand.asStateFlow()
@@ -674,6 +690,11 @@ class SettingsRepository(
         _androidFullscreenMode.value = prefs[KEY_ANDROID_FULLSCREEN_MODE]
             ?.let(AndroidFullscreenMode::fromId)
             ?: defaultAndroidFullscreenMode
+        _portraitFullscreen.value = prefs[KEY_PORTRAIT_FULLSCREEN] ?: false
+        _spaceLastPlayedLocateEnabled.value = prefs[KEY_SPACE_LAST_PLAYED_LOCATE_ENABLED] ?: false
+        _spaceLastPlayedCapsuleStyle.value = SpaceLastPlayedCapsuleStyle.fromCode(
+            prefs[KEY_SPACE_LAST_PLAYED_CAPSULE_STYLE] ?: SpaceLastPlayedCapsuleStyle.FLUID_CAPSULE.code,
+        )
         _portraitVideoAutoExpand.value = prefs[KEY_PORTRAIT_VIDEO_AUTO_EXPAND] ?: false
         _gestureVolumeBrightness.value = prefs[KEY_GESTURE_VOL_BRIGHT] ?: true
         _gestureStep.value = GestureStepSettings(
@@ -818,6 +839,21 @@ class SettingsRepository(
         scope.launch {
             context.biliDataStore.edit { it[KEY_ANDROID_FULLSCREEN_MODE] = mode.id }
         }
+    }
+
+    fun setPortraitFullscreen(enabled: Boolean) {
+        _portraitFullscreen.value = enabled
+        scope.launch { context.biliDataStore.edit { it[KEY_PORTRAIT_FULLSCREEN] = enabled } }
+    }
+
+    fun setSpaceLastPlayedLocateEnabled(enabled: Boolean) {
+        _spaceLastPlayedLocateEnabled.value = enabled
+        scope.launch { context.biliDataStore.edit { it[KEY_SPACE_LAST_PLAYED_LOCATE_ENABLED] = enabled } }
+    }
+
+    fun setSpaceLastPlayedCapsuleStyle(style: SpaceLastPlayedCapsuleStyle) {
+        _spaceLastPlayedCapsuleStyle.value = style
+        scope.launch { context.biliDataStore.edit { it[KEY_SPACE_LAST_PLAYED_CAPSULE_STYLE] = style.code } }
     }
 
     fun setPortraitVideoAutoExpand(enabled: Boolean) {

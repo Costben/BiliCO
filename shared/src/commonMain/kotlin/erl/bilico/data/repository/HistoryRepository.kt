@@ -91,6 +91,67 @@ class HistoryRepository(
         }
     }
 
+    /** 按 UP 主 mid 从云端历史中兜底查找最近一次观看的投稿视频（优先按 UP 名检索，再扫描最近一页历史）。 */
+    suspend fun findLatestArchiveForUp(
+        mid: Long,
+        upName: String = "",
+    ): SpaceLastPlayedVideo? = withContext(ioDispatcher) {
+        if (mid <= 0L || !session.isLoggedIn()) return@withContext null
+        runCatching {
+            buvid.ensure()
+            val candidates = mutableListOf<HistoryData>()
+            val cleanName = upName.trim()
+            if (cleanName.isNotEmpty()) {
+                val searchResp = runCatching {
+                    api.historySearch(
+                        mapOf(
+                            "pn" to "1",
+                            "ps" to "30",
+                            "keyword" to cleanName,
+                            "business" to "archive",
+                        ),
+                    )
+                }.getOrNull()
+                if (searchResp?.code == 0) {
+                    candidates += searchResp.data?.list.orEmpty()
+                }
+            }
+            val matchedFromSearch = candidates.pickLatestArchiveForMid(mid)
+            if (matchedFromSearch != null) return@runCatching matchedFromSearch
+
+            val pageResp = api.history(mapOf("ps" to "30", "type" to "archive"))
+            if (pageResp.code == 0) {
+                pageResp.data?.list.orEmpty().pickLatestArchiveForMid(mid)
+            } else {
+                null
+            }
+        }.getOrNull()
+    }
+
+    private fun List<HistoryData>.pickLatestArchiveForMid(mid: Long): SpaceLastPlayedVideo? =
+        asSequence()
+            .filter { item ->
+                item.authorMid == mid &&
+                    item.history?.business.equals("archive", ignoreCase = true) &&
+                    !item.history?.bvid.isNullOrBlank()
+            }
+            .maxByOrNull { it.viewAt }
+            ?.let { item ->
+                val bvid = item.history?.bvid.orEmpty()
+                val progressSec = if (item.progress == -1) {
+                    item.duration.coerceAtLeast(0)
+                } else {
+                    item.progress.coerceAtLeast(0)
+                }
+                SpaceLastPlayedVideo(
+                    mid = mid,
+                    bvid = bvid,
+                    title = Formatters.decodeHtmlEntities(item.title),
+                    progressSec = progressSec,
+                    playedAtMs = item.viewAt * 1000L,
+                )
+            }
+
     suspend fun clearAll(): Result<Unit> = withContext(ioDispatcher) {
         runCatching {
             val csrf = session.csrf()

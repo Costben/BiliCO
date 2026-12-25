@@ -782,6 +782,8 @@ actual fun BiliPlayerSurface(
             factory = { ctx ->
                 val container = FrameLayout(ctx).apply {
                     setBackgroundColor(AndroidColor.TRANSPARENT)
+                    clipChildren = true
+                    clipToPadding = true
                 }
                 val aspectLayout = AspectRatioFrameLayout(ctx).apply {
                     layoutParams = FrameLayout.LayoutParams(

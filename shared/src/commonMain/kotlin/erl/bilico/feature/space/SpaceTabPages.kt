@@ -136,6 +136,7 @@ internal fun SpaceTabPage(
                             onClick = { nav.push(Route.Video(video.bvid, initialAspect = video.aspect)) },
                             menuItemsProvider = { rememberSpaceVideoMenuItems(video, profile, container) },
                             modifier = Modifier
+                                .spaceLocatedHighlight(video.bvid == state.highlightedVideoBvid)
                                 .pinchReflowItemScale(index, itemKey = "v-${video.bvid}")
                                 .animateItem(
                                     fadeInSpec = null,
@@ -183,6 +184,7 @@ internal fun SpaceTabPage(
                         LibraryVideoRow(
                             video = video,
                             onClick = { nav.push(Route.Video(video.bvid, initialAspect = video.aspect)) },
+                            modifier = Modifier.spaceLocatedHighlight(video.bvid == state.highlightedVideoBvid),
                             longPressItemsProvider = { rememberSpaceVideoMenuItems(video, profile, container) },
                         )
                     }
