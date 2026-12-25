@@ -222,6 +222,7 @@ internal class LocalBackupRepository(private val context: PlatformContext) {
             SettingsKeys.KEY_MESSAGE_BADGE_MODE.name,
             SettingsKeys.KEY_MESSAGE_UNREAD_TYPES.name,
             SettingsKeys.KEY_TRIPLE_LIKE_STYLE.name,
+            SettingsKeys.KEY_PORTRAIT_FULLSCREEN.name,
             SettingsKeys.KEY_PORTRAIT_VIDEO_AUTO_EXPAND.name,
             SettingsKeys.KEY_RELATED_VIDEO_CARD_FRAME.name,
             SettingsKeys.KEY_DETAIL_SHOW_CHAPTERS.name,

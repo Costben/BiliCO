@@ -28,6 +28,7 @@ import erl.bilico.data.settings.SettingsKeys.KEY_AUTO_ROTATE_MODE
 import erl.bilico.data.settings.SettingsKeys.KEY_IOS_FULLSCREEN_MODE
 import erl.bilico.data.settings.SettingsKeys.KEY_IOS_IN_PLACE_FULLSCREEN
 import erl.bilico.data.settings.SettingsKeys.KEY_ANDROID_FULLSCREEN_MODE
+import erl.bilico.data.settings.SettingsKeys.KEY_PORTRAIT_FULLSCREEN
 import erl.bilico.data.settings.SettingsKeys.KEY_PORTRAIT_VIDEO_AUTO_EXPAND
 import erl.bilico.platform.syncPlatformIosFullscreenMode
 import erl.bilico.platform.syncPlatformIosFullscreenSmoothTransition
@@ -474,6 +475,10 @@ class SettingsRepository(
     private val _androidFullscreenMode = MutableStateFlow(defaultAndroidFullscreenMode)
     val androidFullscreenMode: StateFlow<AndroidFullscreenMode> = _androidFullscreenMode.asStateFlow()
 
+    /** 全屏时是否强制保持竖屏显示所有内容（关闭时按视频方向自适应）。 */
+    private val _portraitFullscreen = MutableStateFlow(false)
+    val portraitFullscreen: StateFlow<Boolean> = _portraitFullscreen.asStateFlow()
+
     /** 进入竖屏视频时是否默认直接展开为竖屏高度（关闭时先保持 16:9 横屏框、下拉再展开）。 */
     private val _portraitVideoAutoExpand = MutableStateFlow(false)
     val portraitVideoAutoExpand: StateFlow<Boolean> = _portraitVideoAutoExpand.asStateFlow()
@@ -674,6 +679,7 @@ class SettingsRepository(
         _androidFullscreenMode.value = prefs[KEY_ANDROID_FULLSCREEN_MODE]
             ?.let(AndroidFullscreenMode::fromId)
             ?: defaultAndroidFullscreenMode
+        _portraitFullscreen.value = prefs[KEY_PORTRAIT_FULLSCREEN] ?: false
         _portraitVideoAutoExpand.value = prefs[KEY_PORTRAIT_VIDEO_AUTO_EXPAND] ?: false
         _gestureVolumeBrightness.value = prefs[KEY_GESTURE_VOL_BRIGHT] ?: true
         _gestureStep.value = GestureStepSettings(
@@ -818,6 +824,11 @@ class SettingsRepository(
         scope.launch {
             context.biliDataStore.edit { it[KEY_ANDROID_FULLSCREEN_MODE] = mode.id }
         }
+    }
+
+    fun setPortraitFullscreen(enabled: Boolean) {
+        _portraitFullscreen.value = enabled
+        scope.launch { context.biliDataStore.edit { it[KEY_PORTRAIT_FULLSCREEN] = enabled } }
     }
 
     fun setPortraitVideoAutoExpand(enabled: Boolean) {

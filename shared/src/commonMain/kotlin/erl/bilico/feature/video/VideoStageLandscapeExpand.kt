@@ -71,11 +71,76 @@ internal const val ORIENTATION_SETTLE_TIMEOUT_MS = 1500L
 
 internal const val LANDSCAPE_EXIT_SETTLE_CHECK_MS = 280L
 
+/** 请求强转横屏后等待系统落定的超时；平板拦截强制横屏时超时自动回落为竖屏居中全屏。 */
+internal const val PORTRAIT_FALLBACK_SETTLE_TIMEOUT_MS = 450L
+
 /** 横屏分栏与全屏之间左右扩展 / 收回的动画时长。 */
 private const val LANDSCAPE_FULLSCREEN_TRANSITION_MS = 320
 
+internal fun resolveEffectiveAllowLandscape(
+    rawAllowLandscape: Boolean,
+    foldableMode: Boolean,
+    isWideScreen: Boolean,
+): Boolean = rawAllowLandscape && (!foldableMode || isWideScreen)
+
 internal fun isPortraitVideoStage(videoAspect: Float, inLandscapeFullscreen: Boolean): Boolean =
     (videoAspect > 0f && videoAspect < 1f) || (videoAspect <= 0f && !inLandscapeFullscreen)
+
+internal fun resolvePortraitStage(
+    videoAspect: Float,
+    inLandscapeFullscreen: Boolean,
+    portraitFullscreenOnly: Boolean,
+    windowLandscape: Boolean,
+): Boolean =
+    if (portraitFullscreenOnly && !windowLandscape) {
+        true
+    } else {
+        isPortraitVideoStage(videoAspect, inLandscapeFullscreen)
+    }
+
+/**
+ * 窗口从竖屏切入横屏时是否应 0ms 同步直进全屏：
+ * 1. 未开启「非视频页面横屏」时（例如平板系统仍强制横转窗口），直接同步进全屏，不再先闪 500ms 分栏再跳全屏；
+ * 2. 开启「非视频页面横屏」且开启「横屏自动全屏」时，同样 0ms 同步直进全屏，避免二次重排卡顿。
+ */
+internal fun shouldAutoEnterFullscreenOnWindowLandscape(
+    wasWindowLandscape: Boolean,
+    nowWindowLandscape: Boolean,
+    fullscreen: Boolean,
+    effectiveAllowLandscape: Boolean,
+    landscapeAutoFullscreen: Boolean,
+    allowAutoLandscape: Boolean,
+    inPipMode: Boolean,
+    orientationEnabled: Boolean,
+): Boolean =
+    orientationEnabled &&
+        !inPipMode &&
+        !wasWindowLandscape &&
+        nowWindowLandscape &&
+        !fullscreen &&
+        allowAutoLandscape &&
+        (!effectiveAllowLandscape || landscapeAutoFullscreen)
+
+/** 窗口从横屏切回竖屏时，自动进入的全屏同步退出，避免滞留半秒黑屏过渡。 */
+internal fun shouldAutoExitFullscreenOnWindowPortrait(
+    wasWindowLandscape: Boolean,
+    nowWindowLandscape: Boolean,
+    fullscreen: Boolean,
+    isManualFS: Boolean,
+    effectiveAllowLandscape: Boolean,
+    landscapeAutoFullscreen: Boolean,
+    allowAutoLandscape: Boolean,
+    inPipMode: Boolean,
+    orientationEnabled: Boolean,
+): Boolean =
+    orientationEnabled &&
+        !inPipMode &&
+        wasWindowLandscape &&
+        !nowWindowLandscape &&
+        fullscreen &&
+        !isManualFS &&
+        allowAutoLandscape &&
+        (!effectiveAllowLandscape || landscapeAutoFullscreen)
 
 /**
  * 横屏分栏 ↔ 全屏的横向扩展进度：0 表示停在左侧分栏宽度，1 表示铺满全屏。
@@ -92,16 +157,21 @@ internal fun rememberLandscapeExpand(
         Animatable(if (allowLandscape && windowLandscape && fullscreen) 1f else 0f)
     }
     var prevFullscreen by remember { mutableStateOf(fullscreen) }
+    var prevWindowLandscape by remember { mutableStateOf(windowLandscape) }
     // 只有退出全屏且正在等待窗口切回竖屏时才暂缓收缩，避免进入全屏时因 holdSplitForPortrait 翻为 true 而打断动画。
     val waitPortraitReturn = !fullscreen && windowLandscape && holdSplitForPortrait
     LaunchedEffect(fullscreen, windowLandscape, allowLandscape, waitPortraitReturn) {
         if (waitPortraitReturn) {
             expand.snapTo(1f)
+            prevFullscreen = fullscreen
+            prevWindowLandscape = windowLandscape
             return@LaunchedEffect
         }
         val target = if (fullscreen) 1f else 0f
-        val animate = allowLandscape && windowLandscape && fullscreen != prevFullscreen
+        val sameLandscapeWindow = windowLandscape && prevWindowLandscape
+        val animate = allowLandscape && sameLandscapeWindow && fullscreen != prevFullscreen
         prevFullscreen = fullscreen
+        prevWindowLandscape = windowLandscape
         if (animate) {
             expand.animateTo(
                 target,

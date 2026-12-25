@@ -317,6 +317,19 @@ internal val MenuDetailAutoPlayOffIcon: ImageVector by lazy {
     )
 }
 
+/** 画面比例：圆角画框 + 对角缩放角标。 */
+internal val MenuAspectRatioIcon: ImageVector by lazy {
+    cos17MenuIcon(
+        name = "MenuAspectRatio",
+        strokePaths = listOf(
+            "M6.4,5.0H17.6C19.8,5.0 20.8,6.0 20.8,8.2V15.8C20.8,18.0 19.8,19.0 17.6,19.0" +
+                "H6.4C4.2,19.0 3.2,18.0 3.2,15.8V8.2C3.2,6.0 4.2,5.0 6.4,5.0Z",
+            "M7.0,11.2V8.6H9.6",
+            "M17.0,12.8V15.4H14.4",
+        ),
+    )
+}
+
 /** 自动连播：跑道形双向循环箭。 */
 internal val MenuLoopPlayIcon: ImageVector by lazy {
     cos17MenuIcon(
