@@ -303,6 +303,7 @@ fun VideoScreen(
     var reportVideoVisible by remember { mutableStateOf(false) }
     var coinDialogVisible by remember { mutableStateOf(false) }
     var favoriteFolders by remember { mutableStateOf<List<FavoriteFolder>?>(null) }
+    var audioOnly by rememberSaveable { mutableStateOf(false) }
     var speed by rememberSaveable {
         mutableFloatStateOf(if (speedLocked) lockedSpeed else 1f)
     }
@@ -486,6 +487,7 @@ fun VideoScreen(
                 VideoAspectCache.record(bvid, it)
             },
             onPromptAutoNextRecommend = promptAutoNext, onCancelAutoNext = autoNextController::cancel,
+            audioOnly = audioOnly,
         )
     }
 
@@ -557,7 +559,7 @@ fun VideoScreen(
     }
 
     val barBackdrops = rememberVideoBarBackdrops(pageContainerColor())
-    val hdrSurface = state.source?.isHdr == true
+    val hdrSurface = state.source?.isHdr == true && !audioOnly
 
     val detailAid = state.detail?.aid ?: 0L
     val openSponsor = if (state.selectedCid > 0L) ({ sponsorSubmitVisible = true }) else null
@@ -799,6 +801,13 @@ fun VideoScreen(
                     autoNextController = autoNextController,
                     showAutoNextInPlayer = fullscreen || playbackEntry?.collapsedBarVisible != true,
                     coverUrl = resolvedCoverUrl,
+                    audioOnly = audioOnly,
+                    onToggleAudioOnly = {
+                        val next = !audioOnly
+                        audioOnly = next
+                        viewModel.showMessage(if (next) "已开启黑听（仅加载音频）" else "已退出黑听，恢复画面")
+                    },
+                    onExitAudioOnly = { audioOnly = false },
                 )
             }
             if (fullscreen && lineSwitchVisible && !inPipMode) {

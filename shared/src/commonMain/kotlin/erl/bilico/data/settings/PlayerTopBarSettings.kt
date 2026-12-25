@@ -73,7 +73,7 @@ enum class PlayerTopBarItem(
     AUDIO_ONLY(
         id = "audioOnly",
         label = "黑听",
-        summary = "只保留声音，隐藏画面",
+        summary = "只加载音频，不加载视频画面",
         modes = BOTH_MODES,
     ),
     PIP(

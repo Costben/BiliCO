@@ -68,6 +68,7 @@ actual class BiliPlayer actual constructor(context: PlatformContext) {
     private var failedReportedGeneration = -1
     private var failedReportedForAudioGeneration = -1
     private var isLiveMedia = false
+    private var isAudioOnlyMedia = false
     private var mediaSetAtMs = 0L
     private var readyAtMs = 0L
     private var lastReportedState = PlayerStates.STATE_IDLE
@@ -171,11 +172,13 @@ actual class BiliPlayer actual constructor(context: PlatformContext) {
         playWhenReady: Boolean,
         isLive: Boolean,
         isHdr: Boolean,
+        audioOnly: Boolean,
     ) {
         desiredPlayWhenReady = playWhenReady
         pendingSeekMs = if (startPositionMs > 0L && !isLive) startPositionMs else 0L
         mediaGeneration++
         isLiveMedia = isLive
+        isAudioOnlyMedia = audioOnly
         mediaSetAtMs = currentTimeMillis()
         readyAtMs = 0L
         audioReadyReportedGeneration = -1
@@ -294,9 +297,13 @@ actual class BiliPlayer actual constructor(context: PlatformContext) {
         playWhenReady: Boolean,
         controlAudioPlayer: Boolean,
     ) {
-        val output = createBiliPlayerVideoOutput()
-        item.addOutput(output)
-        videoOutput = output
+        if (isAudioOnlyMedia) {
+            videoOutput = null
+        } else {
+            val output = createBiliPlayerVideoOutput()
+            item.addOutput(output)
+            videoOutput = output
+        }
         applyVolume(avPlayer)
         avPlayer.replaceCurrentItemWithPlayerItem(item)
         installedGeneration = generation
@@ -364,7 +371,7 @@ actual class BiliPlayer actual constructor(context: PlatformContext) {
             installPrimaryItem(localDirect.videoItem, generation, playWhenReady, controlAudioPlayer = localDirect.audioItem != null)
             return
         }
-        val item = buildDirectPlayerItem(videoUrl, isAudio = false, headers = headers) ?: run {
+        val item = buildDirectPlayerItem(videoUrl, isAudio = isAudioOnlyMedia, headers = headers) ?: run {
             notifyError("无效的视频地址")
             return
         }
@@ -387,6 +394,7 @@ actual class BiliPlayer actual constructor(context: PlatformContext) {
     actual fun prepareForPoolReuse() {
         stop()
         clearMediaItems()
+        isAudioOnlyMedia = false
         desiredPlayWhenReady = false
         desiredSpeed = 1f
         desiredVolume = 1f
@@ -557,7 +565,9 @@ actual class BiliPlayer actual constructor(context: PlatformContext) {
                 val session = AVAudioSession.sharedInstance()
                 val trackDesc = item.tracks.joinToString(",") { raw ->
                     val tr = raw as? AVPlayerItemTrack ?: return@joinToString "?"
-                    if (!tr.enabled) tr.enabled = true
+                    val isVideoTrack = tr.assetTrack?.mediaType == AVMediaTypeVideo
+                    val shouldEnable = !(isAudioOnlyMedia && isVideoTrack)
+                    if (tr.enabled != shouldEnable) tr.enabled = shouldEnable
                     "${tr.assetTrack?.mediaType ?: "?"}:${tr.enabled}"
                 }
                 val outputs = session.currentRoute.outputs.joinToString(",") { raw ->
@@ -592,7 +602,7 @@ actual class BiliPlayer actual constructor(context: PlatformContext) {
                 if (!desiredPlayWhenReady) desiredPlayWhenReady = true
             }
             // 黑屏看门狗：ReadyToPlay 后超过 3s 仍无有效视频分辨率（如 AV1 不可解码），自动换线/换编码。
-            if (!isLiveMedia && readyAtMs > 0L && nowMs - readyAtMs > 3_000L &&
+            if (!isLiveMedia && !isAudioOnlyMedia && readyAtMs > 0L && nowMs - readyAtMs > 3_000L &&
                 videoSize.width <= 0 && failedReportedGeneration != mediaGeneration
             ) {
                 failedReportedGeneration = mediaGeneration
