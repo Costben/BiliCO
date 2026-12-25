@@ -111,6 +111,8 @@ internal object SettingsKeys {
     val KEY_DETAIL_CHAPTER_THUMBNAILS = booleanPreferencesKey("detail_chapter_thumbnails")
     val KEY_DETAIL_PARTS_LAYOUT = intPreferencesKey("detail_parts_layout")
     val KEY_DETAIL_PARTS_DEFAULT_EXPANDED = booleanPreferencesKey("detail_parts_default_expanded")
+    val KEY_SPACE_LAST_PLAYED_LOCATE_ENABLED = booleanPreferencesKey("space_last_played_locate_enabled")
+    val KEY_SPACE_LAST_PLAYED_CAPSULE_STYLE = intPreferencesKey("space_last_played_capsule_style")
     val KEY_DYNAMIC_AUTO_PLAY = intPreferencesKey("dynamic_auto_play")
     val KEY_BACKUP_UNLOCKED = booleanPreferencesKey("local_backup_unlocked")
 }

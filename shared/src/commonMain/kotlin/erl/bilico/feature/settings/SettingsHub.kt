@@ -108,6 +108,8 @@ internal fun rememberSettingsHub(
     val detailChapterThumbnails by container.settings.detailChapterThumbnails.collectAsStateWithLifecycle()
     val detailPartsLayout by container.settings.detailPartsLayout.collectAsStateWithLifecycle()
     val detailPartsDefaultExpanded by container.settings.detailPartsDefaultExpanded.collectAsStateWithLifecycle()
+    val spaceLastPlayedLocateEnabled by container.settings.spaceLastPlayedLocateEnabled.collectAsStateWithLifecycle()
+    val spaceLastPlayedCapsuleStyle by container.settings.spaceLastPlayedCapsuleStyle.collectAsStateWithLifecycle()
     val autoNextRecommendPopup by container.settings.autoNext.recommendPopup.collectAsStateWithLifecycle()
     val autoNextPopupIncludesSelections by container.settings.autoNext.popupIncludesSelections.collectAsStateWithLifecycle()
     val autoNextCountdownSec by container.settings.autoNext.countdownSeconds.collectAsStateWithLifecycle()
@@ -214,6 +216,8 @@ internal fun rememberSettingsHub(
                 detailChapterThumbnails = detailChapterThumbnails,
                 detailPartsLayout = detailPartsLayout,
                 detailPartsDefaultExpanded = detailPartsDefaultExpanded,
+                spaceLastPlayedLocateEnabled = spaceLastPlayedLocateEnabled,
+                spaceLastPlayedCapsuleStyle = spaceLastPlayedCapsuleStyle,
                 returnBounce = returnBounce,
                 predictiveBackFollow = predictiveBackFollow,
                 predictiveBackBackdropStyle = predictiveBackBackdropStyle,
@@ -249,6 +253,8 @@ internal fun rememberSettingsHub(
                 onDetailChapterThumbnailsChange = container.settings::setDetailChapterThumbnails,
                 onDetailPartsLayoutChange = container.settings::setDetailPartsLayout,
                 onDetailPartsDefaultExpandedChange = container.settings::setDetailPartsDefaultExpanded,
+                onSpaceLastPlayedLocateEnabledChange = container.settings::setSpaceLastPlayedLocateEnabled,
+                onSpaceLastPlayedCapsuleStyleChange = container.settings::setSpaceLastPlayedCapsuleStyle,
                 onReturnBounceChange = container.settings::setReturnBounce,
                 onPredictiveBackFollowChange = container.settings::setPredictiveBackFollow,
                 onPredictiveBackBackdropStyleChange = container.settings::setPredictiveBackBackdropStyle,

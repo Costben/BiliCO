@@ -140,8 +140,9 @@ private fun parseStatCount(text: String): Long {
     }
 }
 
-/** 空间页右下角「上次看到」悬浮胶囊的可见性判定（目标已在可视区内时自动隐藏）。 */
+/** 空间页右下角「上次看到」悬浮胶囊的可见性判定（开关关闭或目标已在可视区内时自动隐藏）。 */
 internal fun shouldShowSpaceLastPlayedCapsule(
+    enabled: Boolean,
     selectedTab: SpaceTab,
     searchKeyword: String,
     hasLastPlayed: Boolean,
@@ -152,6 +153,7 @@ internal fun shouldShowSpaceLastPlayedCapsule(
     visibleItemIndices: Set<Int>,
     headerItemCount: Int = 1,
 ): Boolean {
+    if (!enabled) return false
     if (selectedTab != SpaceTab.VIDEOS) return false
     if (searchKeyword.isNotBlank()) return false
     if (!hasLastPlayed || dismissed) return false

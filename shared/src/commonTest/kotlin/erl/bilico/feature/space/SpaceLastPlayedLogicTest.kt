@@ -2,12 +2,20 @@ package erl.bilico.feature.space
 
 import erl.bilico.data.repository.SpaceLastPlayedVideo
 import erl.bilico.data.repository.upsertSpaceLastPlayed
+import erl.bilico.data.settings.SpaceLastPlayedCapsuleStyle
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class SpaceLastPlayedLogicTest {
+
+    @Test
+    fun capsuleStyleFromCodeResolvesStyle2AndStyle3WithSafeFallback() {
+        assertEquals(SpaceLastPlayedCapsuleStyle.FLUID_CAPSULE, SpaceLastPlayedCapsuleStyle.fromCode(0))
+        assertEquals(SpaceLastPlayedCapsuleStyle.CIRCULAR_FAB, SpaceLastPlayedCapsuleStyle.fromCode(1))
+        assertEquals(SpaceLastPlayedCapsuleStyle.FLUID_CAPSULE, SpaceLastPlayedCapsuleStyle.fromCode(99))
+    }
 
     @Test
     fun upsertSpaceLastPlayedDeduplicatesOrdersAndCapsLru() {
@@ -40,9 +48,23 @@ class SpaceLastPlayedLogicTest {
     }
 
     @Test
-    fun capsuleVisibilityAutoHidesWhenTargetIsOnScreenAndReappearsWhenScrolledAway() {
+    fun capsuleVisibilityAutoHidesWhenDisabledOrTargetOnScreen() {
+        assertFalse(
+            shouldShowSpaceLastPlayedCapsule(
+                enabled = false,
+                selectedTab = SpaceTab.VIDEOS,
+                searchKeyword = "",
+                hasLastPlayed = true,
+                dismissed = false,
+                isInitialVideosLoading = false,
+                isLocating = false,
+                targetVideoIndex = -1,
+                visibleItemIndices = setOf(0, 1, 2, 3),
+            ),
+        )
         assertTrue(
             shouldShowSpaceLastPlayedCapsule(
+                enabled = true,
                 selectedTab = SpaceTab.VIDEOS,
                 searchKeyword = "",
                 hasLastPlayed = true,
@@ -56,6 +78,7 @@ class SpaceLastPlayedLogicTest {
         // Video index 7 corresponds to list item index 8 (header spacer at 0).
         assertTrue(
             shouldShowSpaceLastPlayedCapsule(
+                enabled = true,
                 selectedTab = SpaceTab.VIDEOS,
                 searchKeyword = "",
                 hasLastPlayed = true,
@@ -68,6 +91,7 @@ class SpaceLastPlayedLogicTest {
         )
         assertFalse(
             shouldShowSpaceLastPlayedCapsule(
+                enabled = true,
                 selectedTab = SpaceTab.VIDEOS,
                 searchKeyword = "",
                 hasLastPlayed = true,
@@ -84,6 +108,7 @@ class SpaceLastPlayedLogicTest {
     fun capsuleHidesOnOtherTabsSearchDismissOrInitialLoading() {
         assertFalse(
             shouldShowSpaceLastPlayedCapsule(
+                enabled = true,
                 selectedTab = SpaceTab.DYNAMICS,
                 searchKeyword = "",
                 hasLastPlayed = true,
@@ -96,6 +121,7 @@ class SpaceLastPlayedLogicTest {
         )
         assertFalse(
             shouldShowSpaceLastPlayedCapsule(
+                enabled = true,
                 selectedTab = SpaceTab.VIDEOS,
                 searchKeyword = "4K",
                 hasLastPlayed = true,
@@ -108,6 +134,7 @@ class SpaceLastPlayedLogicTest {
         )
         assertFalse(
             shouldShowSpaceLastPlayedCapsule(
+                enabled = true,
                 selectedTab = SpaceTab.VIDEOS,
                 searchKeyword = "",
                 hasLastPlayed = true,
@@ -120,6 +147,7 @@ class SpaceLastPlayedLogicTest {
         )
         assertFalse(
             shouldShowSpaceLastPlayedCapsule(
+                enabled = true,
                 selectedTab = SpaceTab.VIDEOS,
                 searchKeyword = "",
                 hasLastPlayed = true,

@@ -229,6 +229,8 @@ internal class LocalBackupRepository(private val context: PlatformContext) {
             SettingsKeys.KEY_DETAIL_CHAPTER_THUMBNAILS.name,
             SettingsKeys.KEY_DETAIL_PARTS_LAYOUT.name,
             SettingsKeys.KEY_DETAIL_PARTS_DEFAULT_EXPANDED.name,
+            SettingsKeys.KEY_SPACE_LAST_PLAYED_LOCATE_ENABLED.name,
+            SettingsKeys.KEY_SPACE_LAST_PLAYED_CAPSULE_STYLE.name,
             SettingsKeys.KEY_BACKUP_UNLOCKED.name,
             "feed_cover_aspect",
             "feed_columns",

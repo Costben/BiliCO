@@ -144,6 +144,8 @@ fun SpaceScreen(
     val isLandscape = screenConfig.isLandscape
     val preferredOpusColumns by container.settings.feed.columns.collectAsStateWithLifecycle()
     val landscapeSpaceColumns by container.settings.feed.landscapeSpaceColumns.collectAsStateWithLifecycle()
+    val spaceLastPlayedLocateEnabled by container.settings.spaceLastPlayedLocateEnabled.collectAsStateWithLifecycle()
+    val spaceLastPlayedCapsuleStyle by container.settings.spaceLastPlayedCapsuleStyle.collectAsStateWithLifecycle()
     val spaceColumns = resolveLandscapeEffectiveColumns(
         savedLandscapeColumns = landscapeSpaceColumns,
         screenConfig = screenConfig,
@@ -730,6 +732,7 @@ fun SpaceScreen(
             state.videos.indexOfFirst { it.bvid == bvid }
         }
         val showLastPlayedCapsule by remember(
+            spaceLastPlayedLocateEnabled,
             activeTab,
             state.selectedTab,
             state.searchKeyword,
@@ -748,6 +751,7 @@ fun SpaceScreen(
                     videosListState.layoutInfo.visibleItemsInfo.asSequence().map { it.index }.toSet()
                 }
                 shouldShowSpaceLastPlayedCapsule(
+                    enabled = spaceLastPlayedLocateEnabled,
                     selectedTab = activeTab ?: state.selectedTab,
                     searchKeyword = state.searchKeyword,
                     hasLastPlayed = state.lastPlayedVideo != null,
@@ -761,6 +765,7 @@ fun SpaceScreen(
         }
         SpaceLastPlayedCapsule(
             visible = showLastPlayedCapsule,
+            style = spaceLastPlayedCapsuleStyle,
             record = state.lastPlayedVideo,
             isLocating = state.isLocatingLastPlayed,
             locatingPage = state.locatingPage,
