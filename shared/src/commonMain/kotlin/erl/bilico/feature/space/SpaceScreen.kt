@@ -40,6 +40,7 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -62,12 +63,14 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import erl.bilico.data.util.Formatters
 import erl.bilico.di.AppContainer
 import erl.bilico.ui.BlurEffectsEnabled
 import erl.bilico.ui.NavState
 import erl.bilico.ui.PinnedBarDensity
 import erl.bilico.ui.Route
 import erl.bilico.ui.components.BackIconButton
+import erl.bilico.ui.components.ConfirmDialog
 import erl.bilico.ui.components.CouiMenuItem
 import erl.bilico.ui.components.CouiPopupMenu
 import erl.bilico.ui.components.ErrorState
@@ -125,7 +128,15 @@ fun SpaceScreen(
     mid: Long,
 ) {
     val viewModel: SpaceViewModel = viewModel(key = "space-$mid") {
-        SpaceViewModel(container.space, container.dynamic, container.interactions, container.session, mid)
+        SpaceViewModel(
+            spaceRepository = container.space,
+            dynamicRepository = container.dynamic,
+            interactions = container.interactions,
+            session = container.session,
+            mid = mid,
+            spaceLastPlayed = container.spaceLastPlayed,
+            historyRepository = container.history,
+        )
     }
     val state by viewModel.state.collectAsStateWithLifecycle()
     val account by container.session.account.collectAsStateWithLifecycle()
@@ -147,6 +158,7 @@ fun SpaceScreen(
     val scope = rememberCoroutineScope()
     var sortMenuVisible by remember { mutableStateOf(false) }
     var columnsMenuVisible by remember { mutableStateOf(false) }
+    var lastPlayedDismissed by remember(mid, state.lastPlayedVideo?.bvid) { mutableStateOf(false) }
 
     val pageColor = pageContainerColor()
     val backdrop = rememberLayerBackdrop()
@@ -711,6 +723,92 @@ fun SpaceScreen(
                     }
                 }
             }
+        }
+
+        val targetLastPlayedIndex = remember(state.videos, state.lastPlayedVideo?.bvid) {
+            val bvid = state.lastPlayedVideo?.bvid ?: return@remember -1
+            state.videos.indexOfFirst { it.bvid == bvid }
+        }
+        val showLastPlayedCapsule by remember(
+            activeTab,
+            state.selectedTab,
+            state.searchKeyword,
+            state.lastPlayedVideo,
+            lastPlayedDismissed,
+            state.isVideosLoading,
+            state.videos.isEmpty(),
+            state.isLocatingLastPlayed,
+            targetLastPlayedIndex,
+            isLandscape,
+        ) {
+            derivedStateOf {
+                val visibleIndices = if (isLandscape) {
+                    videosGridState.layoutInfo.visibleItemsInfo.asSequence().map { it.index }.toSet()
+                } else {
+                    videosListState.layoutInfo.visibleItemsInfo.asSequence().map { it.index }.toSet()
+                }
+                shouldShowSpaceLastPlayedCapsule(
+                    selectedTab = activeTab ?: state.selectedTab,
+                    searchKeyword = state.searchKeyword,
+                    hasLastPlayed = state.lastPlayedVideo != null,
+                    dismissed = lastPlayedDismissed,
+                    isInitialVideosLoading = state.isVideosLoading && state.videos.isEmpty(),
+                    isLocating = state.isLocatingLastPlayed,
+                    targetVideoIndex = targetLastPlayedIndex,
+                    visibleItemIndices = visibleIndices,
+                )
+            }
+        }
+        SpaceLastPlayedCapsule(
+            visible = showLastPlayedCapsule,
+            record = state.lastPlayedVideo,
+            isLocating = state.isLocatingLastPlayed,
+            locatingPage = state.locatingPage,
+            backdrop = if (barBlurEnabled) backdrop else null,
+            onLocate = {
+                viewModel.locateLastPlayedVideo { videoIndex ->
+                    scope.launch {
+                        val targetListIndex = videoIndex + 1
+                        if (isLandscape) {
+                            videosGridState.animateScrollToItem(targetListIndex)
+                        } else {
+                            videosListState.animateScrollToItem(targetListIndex)
+                        }
+                    }
+                }
+            },
+            onDismiss = { lastPlayedDismissed = true },
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .windowInsetsPadding(WindowInsets.navigationBars)
+                .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.End))
+                .padding(end = 16.dp, bottom = 18.dp),
+        )
+
+        state.lastPlayedLocateFallback?.let { fallback ->
+            val progressText = fallback.progressSec.takeIf { it > 0 }?.let {
+                Formatters.formatDuration(it.toLong())
+            }
+            val titleText = fallback.title.ifBlank { fallback.bvid }
+            val summary = buildString {
+                append("上次观看：")
+                append(titleText)
+                if (progressText != null) {
+                    append("\n已看到 ")
+                    append(progressText)
+                }
+                append("\n该视频发布较早，未在近期投稿中找到，是否直接继续播放？")
+            }
+            ConfirmDialog(
+                title = "定位上次播放视频",
+                message = summary,
+                confirmText = "继续播放",
+                onDismiss = viewModel::dismissLastPlayedFallback,
+                onConfirm = {
+                    viewModel.dismissLastPlayedFallback()
+                    nav.push(Route.Video(bvid = fallback.bvid, startSec = fallback.progressSec.toLong()))
+                },
+            )
         }
     }
 }

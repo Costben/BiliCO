@@ -4,10 +4,14 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import erl.bilico.data.model.DynamicItemUi
 import erl.bilico.data.repository.DynamicRepository
+import erl.bilico.data.repository.HistoryRepository
 import erl.bilico.data.repository.InteractionRepository
+import erl.bilico.data.repository.SpaceLastPlayedStore
 import erl.bilico.data.repository.SpaceRepository
 import erl.bilico.data.session.SessionRepository
 import erl.bilico.feature.dynamic.DynamicEnricher
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -20,15 +24,22 @@ class SpaceViewModel(
     private val interactions: InteractionRepository,
     private val session: SessionRepository,
     private val mid: Long,
+    private val spaceLastPlayed: SpaceLastPlayedStore? = null,
+    private val historyRepository: HistoryRepository? = null,
 ) : ViewModel() {
 
-    private val _state = MutableStateFlow(SpaceUiState())
+    private val _state = MutableStateFlow(
+        SpaceUiState(lastPlayedVideo = spaceLastPlayed?.get(mid)),
+    )
     val state: StateFlow<SpaceUiState> = _state.asStateFlow()
 
     private var nextVideoPage = 1
     private var inFlightVideos = false
     private var videoRequestId = 0
     private var loadedVideoSort: SpaceSort? = null
+    private var locateJob: Job? = null
+    private var highlightJob: Job? = null
+    private var cloudHistoryChecked = false
 
     private var nextCollectionPage = 1
     private var inFlightCollections = false
@@ -47,6 +58,16 @@ class SpaceViewModel(
                 _state.update { s ->
                     val next = s.dynamics.filterNot { it.dynamicId == deletedId }
                     if (next.size == s.dynamics.size) s else s.copy(dynamics = next)
+                }
+            }
+        }
+        if (spaceLastPlayed != null) {
+            viewModelScope.launch {
+                spaceLastPlayed.records.collect { map ->
+                    val localRecord = map[mid]
+                    if (localRecord != null) {
+                        _state.update { it.copy(lastPlayedVideo = localRecord) }
+                    }
                 }
             }
         }
@@ -187,10 +208,130 @@ class SpaceViewModel(
     private fun loadProfile() {
         viewModelScope.launch {
             spaceRepository.profile(mid)
-                .onSuccess { p -> _state.update { it.copy(profile = p, error = null) } }
+                .onSuccess { p ->
+                    _state.update { it.copy(profile = p, error = null) }
+                    loadCloudLastPlayedFallback(p.name)
+                }
                 .onFailure { e ->
                     _state.update { if (it.videos.isEmpty() && it.dynamics.isEmpty()) it.copy(error = e.message ?: "空间加载失败") else it }
                 }
+        }
+    }
+
+    private fun loadCloudLastPlayedFallback(upName: String) {
+        if (cloudHistoryChecked || _state.value.lastPlayedVideo != null) return
+        val repo = historyRepository ?: return
+        if (!session.isLoggedIn() || mid <= 0L) return
+        cloudHistoryChecked = true
+        viewModelScope.launch {
+            val remote = repo.findLatestArchiveForUp(mid = mid, upName = upName) ?: return@launch
+            if (_state.value.lastPlayedVideo == null) {
+                spaceLastPlayed?.record(
+                    mid = remote.mid,
+                    bvid = remote.bvid,
+                    title = remote.title,
+                    progressSec = remote.progressSec,
+                    playedAtMs = remote.playedAtMs,
+                )
+                _state.update { if (it.lastPlayedVideo == null) it.copy(lastPlayedVideo = remote) else it }
+            }
+        }
+    }
+
+    fun dismissLastPlayedFallback() {
+        _state.update { it.copy(lastPlayedLocateFallback = null) }
+    }
+
+    /**
+     * 一键定位到「上次播放视频」：
+     * - 已在当前列表内时直接回调目标下标并高亮；
+     * - 未加载时自动连续翻页（最多额外翻 [MAX_AUTO_LOCATE_PAGES] 页）查找；
+     * - 到达末尾或超出翻页上限时触发兜底续播确认框。
+     */
+    fun locateLastPlayedVideo(onFound: (videoIndex: Int) -> Unit) {
+        val target = _state.value.lastPlayedVideo ?: return
+        if (_state.value.isLocatingLastPlayed) return
+        val existingIdx = _state.value.videos.indexOfFirst { it.bvid == target.bvid }
+        if (existingIdx >= 0) {
+            triggerVideoHighlight(target.bvid)
+            onFound(existingIdx)
+            return
+        }
+        locateJob?.cancel()
+        locateJob = viewModelScope.launch {
+            _state.update {
+                it.copy(
+                    isLocatingLastPlayed = true,
+                    locatingPage = nextVideoPage.coerceAtLeast(1),
+                    lastPlayedLocateFallback = null,
+                )
+            }
+            // 若首屏投稿仍在拉取，稍等其落定后再判断是否需要继续翻页。
+            var waitLoops = 0
+            while (inFlightVideos && waitLoops < 40) {
+                delay(100L)
+                waitLoops++
+            }
+            val afterWaitIdx = _state.value.videos.indexOfFirst { it.bvid == target.bvid }
+            if (afterWaitIdx >= 0) {
+                _state.update { it.copy(isLocatingLastPlayed = false, locatingPage = 0) }
+                triggerVideoHighlight(target.bvid)
+                onFound(afterWaitIdx)
+                return@launch
+            }
+
+            val sort = _state.value.sortOrder
+            val requestId = videoRequestId
+            var extraPages = 0
+            var foundIdx = -1
+            while (extraPages < MAX_AUTO_LOCATE_PAGES && !_state.value.isVideosEnd) {
+                if (requestId != videoRequestId || _state.value.searchKeyword.isNotBlank()) {
+                    _state.update { it.copy(isLocatingLastPlayed = false, locatingPage = 0) }
+                    return@launch
+                }
+                val pageToFetch = nextVideoPage.coerceAtLeast(1)
+                _state.update { it.copy(locatingPage = pageToFetch) }
+                inFlightVideos = true
+                val res = spaceRepository.videos(mid, pageToFetch, "", sort.apiOrder)
+                inFlightVideos = false
+                if (requestId != videoRequestId) {
+                    _state.update { it.copy(isLocatingLastPlayed = false, locatingPage = 0) }
+                    return@launch
+                }
+                val pair = res.getOrNull() ?: break
+                val (list, hasMore) = pair
+                nextVideoPage = pageToFetch + 1
+                extraPages++
+                var updatedList = _state.value.videos
+                _state.update { cur ->
+                    val existingBvids = cur.videos.asSequence().map { it.bvid }.toHashSet()
+                    val appended = cur.videos + list.filterNot { it.bvid in existingBvids }
+                    updatedList = appended
+                    cur.copy(
+                        videos = appended,
+                        isVideosEnd = !hasMore || list.isEmpty(),
+                    )
+                }
+                foundIdx = updatedList.indexOfFirst { it.bvid == target.bvid }
+                if (foundIdx >= 0) break
+            }
+
+            _state.update { it.copy(isLocatingLastPlayed = false, locatingPage = 0) }
+            if (foundIdx >= 0) {
+                triggerVideoHighlight(target.bvid)
+                onFound(foundIdx)
+            } else {
+                _state.update { it.copy(lastPlayedLocateFallback = target) }
+            }
+        }
+    }
+
+    private fun triggerVideoHighlight(bvid: String) {
+        highlightJob?.cancel()
+        _state.update { it.copy(highlightedVideoBvid = bvid) }
+        highlightJob = viewModelScope.launch {
+            delay(HIGHLIGHT_DURATION_MS)
+            _state.update { if (it.highlightedVideoBvid == bvid) it.copy(highlightedVideoBvid = null) else it }
         }
     }
 
@@ -373,5 +514,10 @@ class SpaceViewModel(
                 }
             inFlightLikes = false
         }
+    }
+
+    private companion object {
+        const val MAX_AUTO_LOCATE_PAGES = 10
+        const val HIGHLIGHT_DURATION_MS = 3_200L
     }
 }
