@@ -350,6 +350,7 @@ internal fun SearchPanelBody(
                         coverAspect = coverAspect,
                         coverWidthPx = coverWidthPx,
                         coverHeightPx = coverHeightPx,
+                        onSelectVideoOrder = viewModel::setVideoOrder,
                         onToggleGrid = { container.settings.setSearchResultGrid(!searchResultGrid) },
                         onRetry = viewModel::retry,
                     )

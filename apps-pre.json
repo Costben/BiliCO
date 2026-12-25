@@ -14,6 +14,15 @@
       "screenshotURLs": [],
       "versions": [
         {
+          "version": "0.5.6-pre",
+          "buildVersion": "159",
+          "date": "2026-12-25T02:52:05Z",
+          "localizedDescription": "- 修复系统旋转模式下退出全屏后画面上移顶进状态栏并露出黑带 (bde2a12)\n- 新增普通视频与番剧「黑听」功能，开启后仅加载音频不加载视频画面 (a9623be)",
+          "downloadURL": "https://github.com/Costben/BiliCO/releases/download/v0.5.6-pre/BiliCO-0.5.6-pre-unsigned.ipa",
+          "size": 28377461,
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "0.5.5-pre",
           "buildVersion": "158",
           "date": "2026-12-24T15:37:42Z",
@@ -167,12 +176,12 @@
           "minOSVersion": "17.0"
         }
       ],
-      "version": "0.5.5-pre",
-      "buildVersion": "158",
-      "versionDate": "2026-12-24T15:37:42Z",
-      "versionDescription": "- 新增动态视频与直播视线焦点自动播放，并支持在设置中切换预览播放条件 (#35)\n- 修复平板端推荐与关注卡片字体偏小与热门页分页中断 (#37)\n- 默认清晰度支持 HDR Vivid、杜比视界与 HDR 真彩，不支持时自动降级 (#40)\n- 新增 Android 全屏横屏方式切换，小米机型默认改为系统旋转 (d1617b3)\n- 新增 iOS 双窗无缝横屏模式并保留四种全屏方式 (b774e7c)\n- 修复动态预览在 iOS 端的编译兼容性问题 (e15b92b)",
-      "downloadURL": "https://github.com/Costben/BiliCO/releases/download/v0.5.5-pre/BiliCO-0.5.5-pre-unsigned.ipa",
-      "size": 28369970
+      "version": "0.5.6-pre",
+      "buildVersion": "159",
+      "versionDate": "2026-12-25T02:52:05Z",
+      "versionDescription": "- 修复系统旋转模式下退出全屏后画面上移顶进状态栏并露出黑带 (bde2a12)\n- 新增普通视频与番剧「黑听」功能，开启后仅加载音频不加载视频画面 (a9623be)",
+      "downloadURL": "https://github.com/Costben/BiliCO/releases/download/v0.5.6-pre/BiliCO-0.5.6-pre-unsigned.ipa",
+      "size": 28377461
     }
   ],
   "news": []

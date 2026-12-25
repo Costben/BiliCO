@@ -30,7 +30,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -49,17 +52,25 @@ import erl.bilico.ui.TopBarBounds
 import erl.bilico.ui.attachToRow
 import erl.bilico.ui.components.CouiPopupMenu
 import erl.bilico.ui.components.CoverImage
+import erl.bilico.ui.components.rememberRailAwarePopupPositionProvider
 import erl.bilico.ui.expandOrigin
 import erl.bilico.ui.rememberExpandOrigin
 import io.github.suqi8.coui.kmp.basic.Card
+import io.github.suqi8.coui.kmp.basic.DropdownImpl
+import io.github.suqi8.coui.kmp.basic.DropdownItem
 import io.github.suqi8.coui.kmp.basic.Icon
+import io.github.suqi8.coui.kmp.basic.ListPopupColumn
+import io.github.suqi8.coui.kmp.basic.ListPopupDefaults
+import io.github.suqi8.coui.kmp.basic.PopupPositionProvider
 import io.github.suqi8.coui.kmp.basic.Text
 import io.github.suqi8.coui.kmp.basic.preciseClickAnchor
 import io.github.suqi8.coui.kmp.basic.rememberPreciseClickState
 import io.github.suqi8.coui.kmp.icon.COUIIcons
+import io.github.suqi8.coui.kmp.icon.extended.ExpandMore
 import io.github.suqi8.coui.kmp.icon.extended.More
 import io.github.suqi8.coui.kmp.icon.line.SearchGridLayout
 import io.github.suqi8.coui.kmp.icon.line.SearchListLayout
+import io.github.suqi8.coui.kmp.overlay.OverlayListPopup
 import io.github.suqi8.coui.kmp.theme.COUITheme
 
 private val SearchGridCoverShape = RoundedCornerShape(8.dp)
@@ -106,27 +117,93 @@ internal fun HotKeywordGridCell(
     }
 }
 
-/** 搜索视频结果顶部的轻量排版切换条：单列列表 / 双列网格。 */
+/** 搜索视频结果顶部的轻量控制条：左侧排序下拉胶囊 / 右侧单列与双列网格切换胶囊。 */
 @Composable
 internal fun SearchLayoutToggleRow(
-    orderLabel: String,
+    selectedOrder: VideoOrderOption,
+    onSelectOrder: (VideoOrderOption) -> Unit,
     gridMode: Boolean,
     onToggleGrid: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val scheme = COUITheme.colorScheme
+    val haptic = LocalHapticFeedback.current
+    val preciseClickState = rememberPreciseClickState()
+    val dropdownPositionProvider = remember {
+        ListPopupDefaults.dropdownPositionProvider(horizontalMargin = SearchSortMenuMargin)
+    }
+    val popupPositionProvider = rememberRailAwarePopupPositionProvider(dropdownPositionProvider)
+    var orderMenuExpanded by remember { mutableStateOf(false) }
+
     Row(
-        modifier = modifier
-            .fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Text(
-            text = orderLabel,
-            fontSize = 12.sp,
-            color = scheme.onSurfaceSecondary,
-            maxLines = 1,
-        )
+        Box(
+            modifier = Modifier.weight(1f),
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            Box {
+                Row(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(scheme.surfaceContainerHigh)
+                        .preciseClickAnchor(preciseClickState)
+                        .clickable(
+                            role = Role.DropdownList,
+                            onClick = { orderMenuExpanded = true },
+                        )
+                        .padding(horizontal = 10.dp, vertical = 5.dp)
+                        .testTag("search_order_toggle"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(
+                        text = selectedOrder.label,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = scheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    Icon(
+                        imageVector = COUIIcons.ExpandMore,
+                        contentDescription = "切换排序方式",
+                        modifier = Modifier.size(13.dp),
+                        tint = scheme.onSurface,
+                    )
+                }
+                OverlayListPopup(
+                    show = orderMenuExpanded,
+                    alignment = PopupPositionProvider.Align.Start,
+                    onDismissRequest = { orderMenuExpanded = false },
+                    popupPositionProvider = popupPositionProvider,
+                    preciseClickState = preciseClickState,
+                ) {
+                    val options = VideoOrderOption.entries
+                    ListPopupColumn {
+                        options.forEachIndexed { index, option ->
+                            DropdownImpl(
+                                item = DropdownItem(text = option.label),
+                                optionSize = options.size,
+                                isSelected = option == selectedOrder,
+                                index = index,
+                                isFirst = index == 0,
+                                isLast = index == options.lastIndex,
+                                groupKey = "search_video_order",
+                                onSelectedIndexChange = { picked ->
+                                    haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                                    orderMenuExpanded = false
+                                    onSelectOrder(options[picked])
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+        }
         Row(
             modifier = Modifier
                 .clip(CircleShape)
