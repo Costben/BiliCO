@@ -434,6 +434,7 @@ private fun RouteContent(route: Route, nav: NavState, container: AppContainer) {
             commentTargetId = route.commentTargetId,
             commentMatchAuthor = route.commentMatchAuthor,
             commentMatchText = route.commentMatchText,
+            commentMatchMid = route.commentMatchMid,
             offline = route.offline,
             promoted = route.promoted,
             cover = route.cover,
@@ -483,6 +484,7 @@ private fun RouteContent(route: Route, nav: NavState, container: AppContainer) {
             commentTargetId = route.commentTargetId,
             commentMatchAuthor = route.commentMatchAuthor,
             commentMatchText = route.commentMatchText,
+            commentMatchMid = route.commentMatchMid,
         )
         is Route.Opus -> DynamicDetailScreen(
             container = container,
@@ -492,6 +494,7 @@ private fun RouteContent(route: Route, nav: NavState, container: AppContainer) {
             commentTargetId = route.commentTargetId,
             commentMatchAuthor = route.commentMatchAuthor,
             commentMatchText = route.commentMatchText,
+            commentMatchMid = route.commentMatchMid,
         )
         is Route.Chat -> ChatScreen(container, nav, route.talkerId, route.talkerName, route.talkerFace)
         is Route.Search -> SearchScreen(container, nav, route.query)
