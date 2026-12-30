@@ -4,6 +4,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -96,6 +97,7 @@ internal actual fun DanmakuOverlay(
     settings: DanmakuSettings,
     modifier: Modifier,
     timeline: DanmakuTimeline?,
+    fullscreen: Boolean,
 ) {
     val isTop = LocalRouteIsTop.current
     val keepSurface = LocalRouteKeepSurface.current
@@ -124,7 +126,11 @@ internal actual fun DanmakuOverlay(
     val maxWindowMs = max(scrollDurationMs, fixedDurationMs).toDouble()
     val alphaBase = settings.opacity.coerceIn(10, 100) / 100f
     val fontWeight = FontWeight(settings.fontWeight.coerceIn(1, 9) * 100)
-    val fontScale = settings.fontScale.coerceIn(50, 200) / 100f
+    val stageComp = LocalStageDanmakuCompensation.current
+    val effectiveFullscreen by remember(stageComp, fullscreen) {
+        derivedStateOf { stageComp?.effectiveFullscreen(fullscreen) ?: fullscreen }
+    }
+    val fontScale = settings.effectiveFontScale(effectiveFullscreen) / 100f
     val baseFontPx = with(density) { (BASE_FONT_DP * fontScale).dp.toPx() }
     val bottomInsetPx = with(density) { BOTTOM_INSET_DP.dp.toPx() }
     val slopXPx = with(density) { 8.dp.toPx() }

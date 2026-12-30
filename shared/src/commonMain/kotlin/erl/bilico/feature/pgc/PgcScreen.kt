@@ -530,6 +530,7 @@ fun PgcScreen(
                         isPlaying = isPlaying,
                         settings = danmakuSettings,
                         modifier = Modifier.fillMaxSize(),
+                        fullscreen = fullscreen,
                     )
                 },
                 danmakuActions = rememberDanmakuActions(

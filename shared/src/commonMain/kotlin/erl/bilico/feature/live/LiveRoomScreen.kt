@@ -508,6 +508,7 @@ fun LiveRoomScreen(
                         settings = danmakuSettings,
                         modifier = Modifier.fillMaxSize(),
                         timeline = overlayTimeline,
+                        fullscreen = fullscreen,
                     )
                 },
                 danmakuActions = DanmakuActionCallbacks(

@@ -289,6 +289,7 @@ internal fun BoxScope.VideoPlayerSlot(
                 isPlaying = isPlaying,
                 settings = danmakuSettings,
                 modifier = Modifier.fillMaxSize(),
+                fullscreen = fullscreen,
             )
         },
         danmakuActions = rememberDanmakuActions(
