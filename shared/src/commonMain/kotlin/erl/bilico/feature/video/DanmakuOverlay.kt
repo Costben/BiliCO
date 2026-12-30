@@ -21,4 +21,5 @@ internal expect fun DanmakuOverlay(
     settings: DanmakuSettings,
     modifier: Modifier = Modifier.fillMaxSize(),
     timeline: DanmakuTimeline? = null,
+    fullscreen: Boolean = false,
 )

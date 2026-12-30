@@ -2,6 +2,9 @@ package erl.bilico.feature.video
 
 import android.view.View
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
 import erl.bilico.data.model.DanmakuItem
@@ -22,12 +25,17 @@ internal actual fun DanmakuOverlay(
     settings: DanmakuSettings,
     modifier: Modifier,
     timeline: DanmakuTimeline?,
+    fullscreen: Boolean,
 ) {
     val isTop = LocalRouteIsTop.current
     val minimized = LocalRouteMinimized.current
     val active = isTop && !minimized
     val interaction = LocalDanmakuInteraction.current
     val exoPlayer = if (isTop) player?.exoPlayer else null
+    val stageComp = LocalStageDanmakuCompensation.current
+    val effectiveFullscreen by remember(stageComp, fullscreen) {
+        derivedStateOf { stageComp?.effectiveFullscreen(fullscreen) ?: fullscreen }
+    }
 
     AndroidView(
         factory = { context ->
@@ -35,7 +43,7 @@ internal actual fun DanmakuOverlay(
                 this.player = exoPlayer
                 this.timeline = timeline
                 this.items = items
-                applySettings(settings)
+                applySettings(settings, effectiveFullscreen)
                 selectedHit = interaction?.selectedHit
                 playing = isPlaying && active
                 visibility = if (active) View.VISIBLE else View.INVISIBLE
@@ -46,7 +54,7 @@ internal actual fun DanmakuOverlay(
             view.player = exoPlayer
             view.timeline = timeline
             view.items = items
-            view.applySettings(settings)
+            view.applySettings(settings, effectiveFullscreen)
             view.selectedHit = interaction?.selectedHit
             view.playing = isPlaying && active
             view.visibility = if (active) View.VISIBLE else View.INVISIBLE
