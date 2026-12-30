@@ -98,6 +98,8 @@ import erl.bilico.data.settings.SettingsKeys.KEY_SUPER_RESOLUTION_ENABLED
 import erl.bilico.data.settings.SettingsKeys.KEY_SUPER_RESOLUTION_MODE
 import erl.bilico.data.settings.SettingsKeys.KEY_RETURN_BOUNCE
 import erl.bilico.data.settings.SettingsKeys.KEY_RELATED_VIDEO_CARD_FRAME
+import erl.bilico.data.settings.SettingsKeys.KEY_SEARCH_HIDE_HOT
+import erl.bilico.data.settings.SettingsKeys.KEY_SEARCH_HIDE_SUGGEST
 import erl.bilico.data.settings.SettingsKeys.KEY_SEARCH_HISTORY
 import erl.bilico.data.settings.SettingsKeys.KEY_SEARCH_HOT_GRID
 import erl.bilico.data.settings.SettingsKeys.KEY_SEARCH_RESULT_GRID
@@ -339,6 +341,19 @@ class SettingsRepository(
     /** 搜索视频结果是否使用双列网格排版。 */
     private val _searchResultGrid = MutableStateFlow(false)
     val searchResultGrid: StateFlow<Boolean> = _searchResultGrid.asStateFlow()
+
+    /** 搜索页是否隐藏热搜榜并跳过热搜请求。 */
+    // 同步读出：首页启动创建搜索 ViewModel 时就按它决定是否请求热搜，避免异步恢复前发出无谓请求。
+    private val _searchHideHot = MutableStateFlow(
+        KeyValueStore(context, "bilico").getBoolean(KEY_SEARCH_HIDE_HOT.name, false),
+    )
+    val searchHideHot: StateFlow<Boolean> = _searchHideHot.asStateFlow()
+
+    /** 搜索输入期间是否隐藏联想建议列表并跳过建议请求。 */
+    private val _searchHideSuggest = MutableStateFlow(
+        KeyValueStore(context, "bilico").getBoolean(KEY_SEARCH_HIDE_SUGGEST.name, false),
+    )
+    val searchHideSuggest: StateFlow<Boolean> = _searchHideSuggest.asStateFlow()
 
     private val _danmakuSettings = MutableStateFlow(DanmakuSettings())
     val danmakuSettings: StateFlow<DanmakuSettings> = _danmakuSettings.asStateFlow()
@@ -648,6 +663,8 @@ class SettingsRepository(
             .orEmpty()
         _searchHotGrid.value = prefs[KEY_SEARCH_HOT_GRID] ?: true
         _searchResultGrid.value = prefs[KEY_SEARCH_RESULT_GRID] ?: false
+        _searchHideHot.value = prefs[KEY_SEARCH_HIDE_HOT] ?: false
+        _searchHideSuggest.value = prefs[KEY_SEARCH_HIDE_SUGGEST] ?: false
         val (baseFontScale, fullscreenFontScale) = resolveDanmakuFontScales(
             storedFontScale = prefs[KEY_DANMAKU_FONT],
             storedFontScaleFullscreen = prefs[KEY_DANMAKU_FONT_FS],
@@ -1497,6 +1514,16 @@ class SettingsRepository(
     fun setSearchResultGrid(grid: Boolean) {
         _searchResultGrid.value = grid
         scope.launch { context.biliDataStore.edit { it[KEY_SEARCH_RESULT_GRID] = grid } }
+    }
+
+    fun setSearchHideHot(hide: Boolean) {
+        _searchHideHot.value = hide
+        scope.launch { context.biliDataStore.edit { it[KEY_SEARCH_HIDE_HOT] = hide } }
+    }
+
+    fun setSearchHideSuggest(hide: Boolean) {
+        _searchHideSuggest.value = hide
+        scope.launch { context.biliDataStore.edit { it[KEY_SEARCH_HIDE_SUGGEST] = hide } }
     }
 
     fun addSearchHistory(keyword: String) {
