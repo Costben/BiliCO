@@ -14,6 +14,15 @@
       "screenshotURLs": [],
       "versions": [
         {
+          "version": "0.6.0",
+          "buildVersion": "161",
+          "date": "2026-12-31T09:53:31Z",
+          "localizedDescription": "- 主题色新增「跟随壁纸」（Material You）配色模式，Android 12 及以上可自动匹配系统壁纸配色 (855f18b)\n- 动态超长图改为按视口切片分块解码，修复开启或关闭原图均模糊、下采样锯齿及展开与退出时的首帧闪跳和位置偏移 (f1d080b)\n- 播放器支持双击左右区域快进与快退（可自定义秒数），并支持全屏与半屏独立设置弹幕字号 (#53, #52)\n- 搜索设置支持独立隐藏热搜与搜索建议，搜索结果栏支持快捷切换排序方式 (#55, #45)\n- 优化全屏横屏转场（支持双窗无缝与系统旋转）、新增 HDR Vivid / 杜比视界清晰度与纯音频黑听 (#48, #40, b774e7c, a9623be)\n- 修复点击动态热门评论与楼中楼预览无法定位高亮、个人空间切页顶栏闪烁及系统旋转退出全屏偏移等问题 (e931452, f77acf5, bde2a12)",
+          "downloadURL": "https://github.com/Costben/BiliCO/releases/download/v0.6.0/BiliCO-0.6.0-unsigned.ipa",
+          "size": 28648652,
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "0.5.7-pre",
           "buildVersion": "160",
           "date": "2026-12-25T09:20:45Z",
@@ -185,12 +194,12 @@
           "minOSVersion": "17.0"
         }
       ],
-      "version": "0.5.7-pre",
-      "buildVersion": "160",
-      "versionDate": "2026-12-25T09:20:45Z",
-      "versionDescription": "- 搜索结果页排序栏左侧新增排序方式快捷切换，点击可直接弹出排序菜单 (#45)\n- 优化平板端横屏自动全屏与退出过渡体验，消除旋转横屏时的先分栏再全屏卡顿 (#48)\n- 播放器设置新增「竖屏全屏」开关并修复竖屏全屏画面偏上问题 (#48)\n- 播放页更多菜单新增画面比例调节（自动 / 裁剪 / 拉伸），切换视频自动恢复为自动 (#48)\n- 显示设置新增 UP 主空间「定位上次播放」悬浮入口开关，支持在进度胶囊与悬浮圆钮两种样式间切换 (#48)",
-      "downloadURL": "https://github.com/Costben/BiliCO/releases/download/v0.5.7-pre/BiliCO-0.5.7-pre-unsigned.ipa",
-      "size": 28464184
+      "version": "0.6.0",
+      "buildVersion": "161",
+      "versionDate": "2026-12-31T09:53:31Z",
+      "versionDescription": "- 主题色新增「跟随壁纸」（Material You）配色模式，Android 12 及以上可自动匹配系统壁纸配色 (855f18b)\n- 动态超长图改为按视口切片分块解码，修复开启或关闭原图均模糊、下采样锯齿及展开与退出时的首帧闪跳和位置偏移 (f1d080b)\n- 播放器支持双击左右区域快进与快退（可自定义秒数），并支持全屏与半屏独立设置弹幕字号 (#53, #52)\n- 搜索设置支持独立隐藏热搜与搜索建议，搜索结果栏支持快捷切换排序方式 (#55, #45)\n- 优化全屏横屏转场（支持双窗无缝与系统旋转）、新增 HDR Vivid / 杜比视界清晰度与纯音频黑听 (#48, #40, b774e7c, a9623be)\n- 修复点击动态热门评论与楼中楼预览无法定位高亮、个人空间切页顶栏闪烁及系统旋转退出全屏偏移等问题 (e931452, f77acf5, bde2a12)",
+      "downloadURL": "https://github.com/Costben/BiliCO/releases/download/v0.6.0/BiliCO-0.6.0-unsigned.ipa",
+      "size": 28648652
     }
   ],
   "news": []
