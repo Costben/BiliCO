@@ -41,12 +41,15 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import erl.bilico.ui.AccentHueCycle
+import erl.bilico.ui.AccentWallpaperYou
 import erl.bilico.ui.AccentPresets
 import erl.bilico.ui.DefaultAccentSwatchColor
 import erl.bilico.ui.accentColorSummary
 import erl.bilico.ui.formatHexColor
 import erl.bilico.ui.hueCycleArgb
+import erl.bilico.platform.systemWallpaperPaletteSupported
 import erl.bilico.ui.isDarkTheme
+import erl.bilico.platform.loadSystemWallpaperPalette
 import erl.bilico.ui.parseHexColor
 import io.github.suqi8.coui.kmp.basic.Icon
 import io.github.suqi8.coui.kmp.basic.Slider
@@ -93,9 +96,14 @@ internal fun AccentColorPickerDialog(
     val dark = isDarkTheme(darkMode)
     val themePrimary = COUITheme.colorScheme.primary
     var pickedArgb by remember { mutableIntStateOf(currentArgb) }
+    val wallpaperSupported = remember { systemWallpaperPaletteSupported() }
+    val wallpaperSwatch: Color? = remember(wallpaperSupported, dark) {
+        if (wallpaperSupported) loadSystemWallpaperPalette(dark)?.let { Color(it.accent) } else null
+    }
     val initialColor = when (currentArgb) {
         0 -> DefaultAccentSwatchColor
         AccentHueCycle -> themePrimary
+        AccentWallpaperYou -> wallpaperSwatch ?: DefaultAccentSwatchColor
         else -> Color(currentArgb)
     }
     val initialHsv = remember {
@@ -128,12 +136,13 @@ internal fun AccentColorPickerDialog(
     val previewColor = when (pickedArgb) {
         0 -> DefaultAccentSwatchColor
         AccentHueCycle -> Color(hueCycleArgb(hue, dark))
+        AccentWallpaperYou -> wallpaperSwatch ?: DefaultAccentSwatchColor
         else -> Color(pickedArgb)
     }
 
     fun selectArgb(argb: Int) {
         pickedArgb = argb
-        if (argb == AccentHueCycle) return
+        if (argb == AccentHueCycle || argb == AccentWallpaperYou) return
         val displayArgb = if (argb == 0) DefaultAccentSwatchColor.toArgb() else argb
         val hsv = FloatArray(3)
         argbToHsv(displayArgb, hsv)
@@ -281,6 +290,53 @@ internal fun AccentColorPickerDialog(
                                     )
                                 }
                             }
+                        }
+                    }
+                }
+
+                if (wallpaperSupported && wallpaperSwatch != null) {
+                    val wpSelected = pickedArgb == AccentWallpaperYou
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable { selectArgb(AccentWallpaperYou) }
+                            .padding(vertical = 8.dp, horizontal = 4.dp)
+                            .testTag("accent_wallpaper_you"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(32.dp)
+                                .clip(CircleShape)
+                                .background(wallpaperSwatch)
+                                .then(
+                                    if (wpSelected) Modifier.border(2.dp, COUITheme.colorScheme.onSurface, CircleShape)
+                                    else Modifier.border(1.dp, COUITheme.colorScheme.outline, CircleShape)
+                                ),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (wpSelected) {
+                                Icon(
+                                    imageVector = COUIIcons.Basic.Check,
+                                    contentDescription = "已选",
+                                    tint = if (wallpaperSwatch.luminance() > 0.55f) Color(0xE6000000) else Color.White,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
+                        }
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                text = "跟随壁纸（Material You）",
+                                fontSize = 14.sp,
+                                color = COUITheme.colorScheme.onSurface,
+                            )
+                            Text(
+                                text = "根据当前壁纸自动生成整套主题配色",
+                                fontSize = 12.sp,
+                                color = COUITheme.colorScheme.onSurfaceSecondary,
+                            )
                         }
                     }
                 }

@@ -463,3 +463,8 @@ actual class SynchronizedMap<K, V> actual constructor() {
         }
     }
 }
+
+
+actual fun systemWallpaperPaletteSupported(): Boolean = false
+
+actual fun loadSystemWallpaperPalette(dark: Boolean): WallpaperPalette? = null

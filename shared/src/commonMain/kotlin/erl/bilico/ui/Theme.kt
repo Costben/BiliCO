@@ -2,7 +2,9 @@ package erl.bilico.ui
 
 import erl.bilico.platform.currentTimeMillis
 import erl.bilico.platform.formatHexColor6
+import erl.bilico.platform.WallpaperPalette
 import erl.bilico.platform.hsvToArgb
+import erl.bilico.platform.loadSystemWallpaperPalette
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -32,6 +34,9 @@ internal val DefaultAccentSwatchColor = Color(0xFF0080FF)
 
 /** 非 0xFF 透明度的哨兵值：表示启用「Jeb_」色相缓慢循环强调色，与 0xFFRRGGBB 静态色互不冲突。 */
 internal const val AccentHueCycle = 1
+
+/** 哨兵值 2：跟随系统壁纸的 Material You 取色主题（仅 Android 12+ 支持）。 */
+internal const val AccentWallpaperYou = 2
 
 private const val HueCyclePeriodMs = 36_000L
 private const val HueCycleTickMs = 120L
@@ -113,6 +118,7 @@ internal fun parseHexColor(input: String): Int? {
 internal fun accentColorSummary(argb: Int): String {
     if (argb == 0) return "默认"
     if (argb == AccentHueCycle) return "Jeb_ · 色相缓慢循环"
+    if (argb == AccentWallpaperYou) return "跟随壁纸"
     val normalized = argb or 0xFF000000.toInt()
     val preset = AccentPresets.firstOrNull { it.argb != 0 && it.argb != AccentHueCycle && it.argb == normalized }
     val hex = formatHexColor(normalized)
@@ -157,6 +163,36 @@ internal fun Colors.withAccent(
     )
 }
 
+internal fun Colors.withWallpaperPalette(palette: WallpaperPalette, dark: Boolean): Colors {
+    val primary = Color(palette.accent)
+    val container = Color(palette.container)
+    return copy(
+        primary = primary,
+        onPrimary = Color(palette.onAccent),
+        primaryVariant = primary,
+        onPrimaryVariant = Color(palette.onContainer),
+        disabledPrimary = primary.copy(alpha = 0.30f),
+        disabledOnPrimary = if (dark) Color(0xFF404040) else Color(palette.onAccent),
+        disabledPrimaryButton = primary.copy(alpha = 0.30f),
+        disabledOnPrimaryButton = Color(palette.onAccent).copy(alpha = if (dark) 0.16f else 0.54f),
+        disabledPrimarySlider = primary.copy(alpha = 0.30f),
+        primaryContainer = container,
+        onPrimaryContainer = Color(palette.onContainer),
+        tertiaryContainer = primary.copy(alpha = if (dark) 0.25f else 0.15f),
+        onTertiaryContainer = primary,
+        tertiaryContainerVariant = primary.copy(alpha = if (dark) 0.25f else 0.15f),
+        sliderKeyPointForeground = primary,
+        containerTheme = primary,
+        background = Color(palette.background),
+        surface = Color(palette.surface),
+        surfaceContainer = Color(palette.surfaceContainer),
+        surfaceContainerHigh = Color(palette.surfaceContainerHigh),
+        bar = Color(palette.surface),
+        focus = primary.copy(alpha = if (dark) 0x33 / 255f else 0x1F / 255f),
+        focusOutline = primary.copy(alpha = 0x66 / 255f),
+    )
+}
+
 /** 深色模式设置：0 跟随系统，1 浅色，2 深色。 */
 @Composable
 fun isDarkTheme(darkMode: Int): Boolean = when (darkMode) {
@@ -176,6 +212,14 @@ fun BiliCoTheme(
     content: @Composable () -> Unit,
 ) {
     val isHueCycle = accentColor == AccentHueCycle
+    val isWallpaperYou = accentColor == AccentWallpaperYou
+    val isDark = isDarkTheme(darkMode)
+    val wallpaperLight = remember(isWallpaperYou) {
+        if (isWallpaperYou) loadSystemWallpaperPalette(false) else null
+    }
+    val wallpaperDark = remember(isWallpaperYou) {
+        if (isWallpaperYou) loadSystemWallpaperPalette(true) else null
+    }
     var cycleHue by remember { mutableFloatStateOf(0f) }
     LaunchedEffect(isHueCycle) {
         if (!isHueCycle) return@LaunchedEffect
@@ -186,19 +230,36 @@ fun BiliCoTheme(
             delay(HueCycleTickMs)
         }
     }
-    val lightAccent = if (isHueCycle) hueCycleArgb(cycleHue, dark = false) else accentColor
-    val darkAccent = if (isHueCycle) hueCycleArgb(cycleHue, dark = true) else accentColor
-    val controller = remember(darkMode, lightAccent, darkAccent, isHueCycle) {
+    val useWallpaper = isWallpaperYou && wallpaperLight != null && wallpaperDark != null
+    val lightAccent = when {
+        useWallpaper -> wallpaperLight!!.accent
+        isHueCycle -> hueCycleArgb(cycleHue, dark = false)
+        else -> accentColor
+    }
+    val darkAccent = when {
+        useWallpaper -> wallpaperDark!!.accent
+        isHueCycle -> hueCycleArgb(cycleHue, dark = true)
+        else -> accentColor
+    }
+    val controller = remember(darkMode, lightAccent, darkAccent, isHueCycle, useWallpaper, wallpaperLight, wallpaperDark) {
         ThemeController(
             colorSchemeMode = when (darkMode) {
                 1 -> ColorSchemeMode.Light
                 2 -> ColorSchemeMode.Dark
                 else -> ColorSchemeMode.System
             },
-            lightColors = lightColorScheme(background = LightPage)
-                .withAccent(lightAccent, dark = false, keepFocusOutlineStatic = isHueCycle),
-            darkColors = darkColorScheme()
-                .withAccent(darkAccent, dark = true, keepFocusOutlineStatic = isHueCycle),
+            lightColors = if (useWallpaper) {
+                lightColorScheme().withWallpaperPalette(wallpaperLight!!, dark = false)
+            } else {
+                lightColorScheme(background = LightPage)
+                    .withAccent(lightAccent, dark = false, keepFocusOutlineStatic = isHueCycle)
+            },
+            darkColors = if (useWallpaper) {
+                darkColorScheme().withWallpaperPalette(wallpaperDark!!, dark = true)
+            } else {
+                darkColorScheme()
+                    .withAccent(darkAccent, dark = true, keepFocusOutlineStatic = isHueCycle)
+            },
         )
     }
     CompositionLocalProvider(

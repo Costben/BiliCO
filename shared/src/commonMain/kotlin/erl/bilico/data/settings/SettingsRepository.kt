@@ -1462,7 +1462,7 @@ class SettingsRepository(
     }
 
     private fun normalizeAccentColor(argb: Int): Int = when (argb) {
-        0, 1 -> argb
+        0, 1, 2 -> argb
         else -> argb or 0xFF000000.toInt()
     }
 

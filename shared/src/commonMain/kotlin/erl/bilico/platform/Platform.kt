@@ -125,6 +125,22 @@ expect fun logDebug(tag: String, message: String)
 
 expect fun logWarn(tag: String, message: String, throwable: Throwable? = null)
 
+class WallpaperPalette(
+    val accent: Int,
+    val onAccent: Int,
+    val container: Int,
+    val onContainer: Int,
+    val background: Int,
+    val surface: Int,
+    val surfaceContainer: Int,
+    val surfaceContainerHigh: Int,
+)
+
+expect fun systemWallpaperPaletteSupported(): Boolean
+
+expect fun loadSystemWallpaperPalette(dark: Boolean): WallpaperPalette?
+
+
 expect class KeyValueStore(context: PlatformContext, name: String) {
     fun contains(key: String): Boolean
     fun getString(key: String): String?

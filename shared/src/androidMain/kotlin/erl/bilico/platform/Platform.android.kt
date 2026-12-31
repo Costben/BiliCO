@@ -31,6 +31,25 @@ import java.util.zip.InflaterInputStream
 /**
  * Android 进程级上下文桥：由 Application.onCreate 初始化，MainActivity 更新当前前台 Activity 引用。
  */
+actual fun systemWallpaperPaletteSupported(): Boolean = android.os.Build.VERSION.SDK_INT >= 31
+
+actual fun loadSystemWallpaperPalette(dark: Boolean): WallpaperPalette? {
+    if (android.os.Build.VERSION.SDK_INT < 31) return null
+    val ctx = AndroidPlatformBridge.requireAppContext()
+    fun c(resId: Int) = ContextCompat.getColor(ctx, resId)
+    val neutralBg = if (dark) c(android.R.color.system_neutral1_800) else c(android.R.color.system_neutral1_10)
+    return WallpaperPalette(
+        accent = if (dark) c(android.R.color.system_accent1_200) else c(android.R.color.system_accent1_600),
+        onAccent = if (dark) c(android.R.color.system_accent1_800) else c(android.R.color.system_accent1_0),
+        container = if (dark) c(android.R.color.system_accent1_700) else c(android.R.color.system_accent1_100),
+        onContainer = if (dark) c(android.R.color.system_accent1_100) else c(android.R.color.system_accent1_900),
+        background = neutralBg,
+        surface = neutralBg,
+        surfaceContainer = if (dark) c(android.R.color.system_neutral1_700) else c(android.R.color.system_neutral2_50),
+        surfaceContainerHigh = if (dark) c(android.R.color.system_neutral1_600) else c(android.R.color.system_neutral2_100),
+    )
+}
+
 object AndroidPlatformBridge {
     @Volatile
     private var appContext: Context? = null
