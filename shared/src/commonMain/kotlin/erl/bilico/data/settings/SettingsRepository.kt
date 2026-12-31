@@ -663,8 +663,12 @@ class SettingsRepository(
             .orEmpty()
         _searchHotGrid.value = prefs[KEY_SEARCH_HOT_GRID] ?: true
         _searchResultGrid.value = prefs[KEY_SEARCH_RESULT_GRID] ?: false
-        _searchHideHot.value = prefs[KEY_SEARCH_HIDE_HOT] ?: false
-        _searchHideSuggest.value = prefs[KEY_SEARCH_HIDE_SUGGEST] ?: false
+        val searchHideHotValue = prefs[KEY_SEARCH_HIDE_HOT] ?: false
+        val searchHideSuggestValue = prefs[KEY_SEARCH_HIDE_SUGGEST] ?: false
+        _searchHideHot.value = searchHideHotValue
+        _searchHideSuggest.value = searchHideSuggestValue
+        kv.putBoolean(KEY_SEARCH_HIDE_HOT.name, searchHideHotValue)
+        kv.putBoolean(KEY_SEARCH_HIDE_SUGGEST.name, searchHideSuggestValue)
         val (baseFontScale, fullscreenFontScale) = resolveDanmakuFontScales(
             storedFontScale = prefs[KEY_DANMAKU_FONT],
             storedFontScaleFullscreen = prefs[KEY_DANMAKU_FONT_FS],
@@ -1518,11 +1522,13 @@ class SettingsRepository(
 
     fun setSearchHideHot(hide: Boolean) {
         _searchHideHot.value = hide
+        KeyValueStore(context, "bilico").putBoolean(KEY_SEARCH_HIDE_HOT.name, hide)
         scope.launch { context.biliDataStore.edit { it[KEY_SEARCH_HIDE_HOT] = hide } }
     }
 
     fun setSearchHideSuggest(hide: Boolean) {
         _searchHideSuggest.value = hide
+        KeyValueStore(context, "bilico").putBoolean(KEY_SEARCH_HIDE_SUGGEST.name, hide)
         scope.launch { context.biliDataStore.edit { it[KEY_SEARCH_HIDE_SUGGEST] = hide } }
     }
 
