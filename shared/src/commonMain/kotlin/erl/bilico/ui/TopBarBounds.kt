@@ -3,9 +3,12 @@ package erl.bilico.ui
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 
@@ -24,12 +27,23 @@ class TopBarBounds {
     var bottomBarTop by mutableFloatStateOf(0f)
         private set
 
+    var bottomBarHeight by mutableFloatStateOf(0f)
+        private set
+
+    // C34: 由原底栏所属的列表接回卡片，使长卡片退回时从底栏下方穿过而不盖住底栏。
+    internal var returningCard by mutableStateOf<(DrawScope.() -> Unit)?>(null)
+
+    internal fun acceptsReturningCard(card: Rect, progress: Float): Boolean =
+        progress <= ExpandReturnFadeStart && bottomBarTop > 0f && bottomBarHeight > 0f &&
+            !card.isEmpty && card.bottom > bottomBarTop && card.top < bottomBarTop + bottomBarHeight
+
     fun report(top: Float, height: Float) {
         bottom = top + height
     }
 
-    fun reportBottomBar(top: Float) {
+    fun reportBottomBar(top: Float, height: Float = 0f) {
         bottomBarTop = top
+        bottomBarHeight = height
     }
 }
 
@@ -42,8 +56,8 @@ fun Modifier.reportTopBarBottom(bounds: TopBarBounds): Modifier =
         bounds.report(it.positionInRoot().y, it.size.height.toFloat())
     }
 
-/** 持续把 [bounds] 更新到底部悬浮导航栏的可视上沿。 */
+/** 持续把 [bounds] 更新到底部悬浮导航栏的可视上沿与高度。 */
 fun Modifier.reportBottomBarTop(bounds: TopBarBounds): Modifier =
     onGloballyPositioned {
-        bounds.reportBottomBar(it.positionInRoot().y)
+        bounds.reportBottomBar(it.positionInRoot().y, it.size.height.toFloat())
     }

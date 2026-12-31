@@ -639,27 +639,60 @@ fun BiliCoRoot(
                     }
                 }
 
-                // 预热 ExitSnapshotHost 离屏录制与 Squircle 差集裁切路径（16x16 极低透明度，不可见）。
+                // 预热 ExitSnapshotHost 离屏录制与 Squircle 裁切管线（16x16 极低透明度，不可见）。
                 if (gpuWarmup.active) {
+                    val warmupCornerMask = remember {
+                        if (supportsGpuSquircleCornerMask()) GpuSquircleCornerMask() else null
+                    }
+                    val warmupSquircleEnabled = io.github.suqi8.coui.kmp.squircle.isSquircleEnabled()
                     Box(
                         Modifier
                             .fillMaxSize()
                             .drawBehind {
                                 warmupExitLayer.alpha = 0.004f
+                                warmupExitLayer.setOffscreenCaching(warmupCornerMask != null)
                                 warmupExitLayer.record(size = IntSize(16, 16)) {
                                     drawRect(pageSurface, size = Size(16f, 16f))
+                                    warmupCornerMask?.drawMask(
+                                        scope = this,
+                                        width = 16f,
+                                        height = 16f,
+                                        topLeft = 4f,
+                                        topRight = 4f,
+                                        bottomRight = 4f,
+                                        bottomLeft = 4f,
+                                        weight = io.github.suqi8.coui.kmp.squircle.SquircleDefaults.WeightNormal,
+                                        squircleEnabled = warmupSquircleEnabled,
+                                        aaPx = 1f,
+                                    )
                                 }
                                 drawLayer(warmupExitLayer)
-                                val patchSize = Size(16f, 16f)
-                                val outline = cornerShape.createOutline(patchSize, layoutDirection, this)
-                                val cut = when (outline) {
-                                    is Outline.Generic -> outline.path
-                                    is Outline.Rounded -> Path().apply { addRoundRect(outline.roundRect) }
-                                    else -> null
-                                }
-                                if (cut != null) {
-                                    clipPath(cut, ClipOp.Difference) {
-                                        drawRect(pageSurface.copy(alpha = 0.004f), size = patchSize)
+                                if (warmupCornerMask != null) {
+                                    warmupCornerMask.drawInverseFill(
+                                        scope = this,
+                                        width = 16f,
+                                        height = 16f,
+                                        topLeft = 4f,
+                                        topRight = 4f,
+                                        bottomRight = 4f,
+                                        bottomLeft = 4f,
+                                        weight = io.github.suqi8.coui.kmp.squircle.SquircleDefaults.WeightNormal,
+                                        squircleEnabled = warmupSquircleEnabled,
+                                        color = pageSurface.copy(alpha = 0.004f),
+                                        aaPx = 1f,
+                                    )
+                                } else {
+                                    val patchSize = Size(16f, 16f)
+                                    val outline = cornerShape.createOutline(patchSize, layoutDirection, this)
+                                    val cut = when (outline) {
+                                        is Outline.Generic -> outline.path
+                                        is Outline.Rounded -> Path().apply { addRoundRect(outline.roundRect) }
+                                        else -> null
+                                    }
+                                    if (cut != null) {
+                                        clipPath(cut, ClipOp.Difference) {
+                                            drawRect(pageSurface.copy(alpha = 0.004f), size = patchSize)
+                                        }
                                     }
                                 }
                             },
@@ -686,12 +719,32 @@ fun BiliCoRoot(
                 val showCornerMask by remember(nav) {
                     derivedStateOf { nav.stack.any { !it.expand && it.progress.value < 1f } }
                 }
+                val rootCornerMask = remember {
+                    if (supportsGpuSquircleCornerMask()) GpuSquircleCornerMask() else null
+                }
+                val rootSquircleEnabled = io.github.suqi8.coui.kmp.squircle.isSquircleEnabled()
                 Box(
                     Modifier
                         .fillMaxSize()
                         .zIndex(3f)
                         .drawBehind {
                             if (!showCornerMask) return@drawBehind
+                            if (rootCornerMask != null) {
+                                rootCornerMask.drawInverseFill(
+                                    scope = this,
+                                    width = size.width,
+                                    height = size.height,
+                                    topLeft = cornerPx,
+                                    topRight = cornerPx,
+                                    bottomRight = cornerPx,
+                                    bottomLeft = cornerPx,
+                                    weight = io.github.suqi8.coui.kmp.squircle.SquircleDefaults.WeightNormal,
+                                    squircleEnabled = rootSquircleEnabled,
+                                    color = pageSurface,
+                                    aaPx = 1f,
+                                )
+                                return@drawBehind
+                            }
                             val cached = cornerMaskCache.path?.takeIf {
                                 cornerMaskCache.size == size && cornerMaskCache.layoutDirection == layoutDirection
                             }

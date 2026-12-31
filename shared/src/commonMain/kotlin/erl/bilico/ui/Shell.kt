@@ -388,6 +388,10 @@ fun MainShell(nav: NavState, container: AppContainer) {
                         .fillMaxSize()
                         .graphicsLayer {}
                         .layerBackdropIf(BlurEffectsEnabled, backdrop)
+                        .drawWithContent {
+                            drawContent()
+                            topBarBounds.returningCard?.invoke(this)
+                        }
                         .background(pageContainerColor())
                         .then(if (feedPanelCovering) Modifier.clearAndSetSemantics {} else Modifier),
                 ) {

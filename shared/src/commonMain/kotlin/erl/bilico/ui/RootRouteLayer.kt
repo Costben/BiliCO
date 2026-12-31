@@ -172,11 +172,13 @@ internal fun RouteLayer(
             entry.exiting ||
             entry.previewing
         )
+    val freezeBelowRequested = slideDriver != null &&
+        slideDriver.belowFrozen &&
+        slideDriver.landingBottomBar == null &&
+        !(entry.route == Route.Main && slideDriver.minimizingToOrb)
     val freezeBelow = belowSlideDriver &&
         !bypassExitSnapshot &&
-        slideDriver != null &&
-        slideDriver.belowFrozen &&
-        !(entry.route == Route.Main && slideDriver.minimizingToOrb)
+        freezeBelowRequested
     val freezeSnapshot = freezeSelf || freezeBelow
     // iOS 退场期间 BiliPlayerSurface 会立即卸载 UIKitView 改画静态帧，允许快照就绪后折叠内容子树让出触摸命中。
     val hasPlatformView = entry.hasSurfaceView ||
@@ -195,6 +197,10 @@ internal fun RouteLayer(
         !frozenContentCollapsed.value &&
         !isMinimized
     val mirrorLayer = rememberGraphicsLayer()
+    val slideSquircleEnabled = io.github.suqi8.coui.kmp.squircle.isSquircleEnabled()
+    val slideCornerMask = remember {
+        if (supportsGpuSquircleCornerMask()) GpuSquircleCornerMask() else null
+    }
     val layerZIndex = when {
         isMinimized -> -1f
         mirrorToOverlay -> 0.5f + index * 0.01f
@@ -250,16 +256,38 @@ internal fun RouteLayer(
                     else -> 0f
                 }
                 if (entry === slideDriver && progress() < 1f) {
-                    shape = cornerShape
-                    clip = true
+                    if (slideCornerMask != null) {
+                        clip = false
+                        compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen
+                    } else {
+                        shape = cornerShape
+                        clip = true
+                        compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Auto
+                    }
                 } else {
                     clip = false
+                    compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Auto
                 }
             }
         }
         .drawWithContent {
             if (!covered) {
                 drawContent()
+            }
+            if (slideCornerMask != null && slide && entry === slideDriver && progress() < 1f) {
+                val r = screenCorner.toPx()
+                slideCornerMask.drawMask(
+                    scope = this,
+                    width = size.width,
+                    height = size.height,
+                    topLeft = r,
+                    topRight = r,
+                    bottomRight = r,
+                    bottomLeft = r,
+                    weight = io.github.suqi8.coui.kmp.squircle.SquircleDefaults.WeightNormal,
+                    squircleEnabled = slideSquircleEnabled,
+                    aaPx = 1f,
+                )
             }
         }
         .then(
@@ -269,7 +297,7 @@ internal fun RouteLayer(
                     progress = { if (routeBackdropActive && routeBackdropBlur) routeBackdropProgress() else 0f },
                     style = routeBackdropStyle,
                     surfaceColor = backdropSurface,
-                    freezeKey = slideDriver?.belowFrozen == true,
+                    freezeKey = freezeBelowRequested,
                 )
             } else {
                 Modifier
@@ -733,6 +761,30 @@ private fun DrawScope.drawBackdropLayers(
     }
 }
 
+internal const val OffscreenBackdropMinProgress = 0.005f
+internal const val OffscreenBackdropOnsetPivot = 0.08f
+
+internal enum class OffscreenBackdropDrawMode {
+    LiveContentOnly,
+    CachedSourceOnly,
+    LiveContentWithBlur,
+    CachedSourceWithBlur,
+    BlurOnly,
+}
+
+internal fun resolveOffscreenBackdropDrawMode(
+    captured: Boolean,
+    freezeKey: Boolean,
+    progress: Float,
+): OffscreenBackdropDrawMode = when {
+    !captured -> OffscreenBackdropDrawMode.LiveContentOnly
+    progress <= OffscreenBackdropMinProgress ->
+        if (freezeKey) OffscreenBackdropDrawMode.CachedSourceOnly else OffscreenBackdropDrawMode.LiveContentOnly
+    progress < OffscreenBackdropOnsetPivot ->
+        if (freezeKey) OffscreenBackdropDrawMode.CachedSourceWithBlur else OffscreenBackdropDrawMode.LiveContentWithBlur
+    else -> OffscreenBackdropDrawMode.BlurOnly
+}
+
 /**
  * 低负载转场底层模糊（无限底布 + 仅组件缩放方案）：
  * - 使用「中度 + 重度」两档固定降采样 BlurEffect，每次转场仅录制一次底层图层并按进度两段叠化，
@@ -751,13 +803,23 @@ private fun Modifier.fastTransitionBackdrop(
     val density = LocalDensity.current
     val maxBlurRadiusPx = with(density) { style.maxBlurRadius.toPx() }
     val useBlur = style.blurEnabled && isPredictiveBackBlurSupported() && maxBlurRadiusPx > 0f
+    val sourceLayer = rememberGraphicsLayer()
     val midLayer = rememberGraphicsLayer()
     val heavyLayer = rememberGraphicsLayer()
-    val midDownscale = if (platformUsesOffscreenExpandCompositing) 0.3f else 0.25f
-    val heavyDownscale = if (platformUsesOffscreenExpandCompositing) 0.2f else 0.15f
+    val useOffscreen = platformUsesOffscreenExpandCompositing
+    val midDownscale = if (useOffscreen) 0.3f else 0.25f
+    val heavyDownscale = if (useOffscreen) 0.2f else 0.15f
     val midBlurRadiusPx = with(density) { 10.dp.toPx() }.coerceAtMost(maxBlurRadiusPx * 0.45f)
     val featherEdgeXPx = with(density) { 28.dp.toPx() }
     val featherEdgeYPx = with(density) { 38.dp.toPx() }
+    val blurEffectCache = remember { HashMap<Int, BlurEffect>(64) }
+    fun obtainBlurEffect(radiusPx: Float): BlurEffect {
+        val quantized = (kotlin.math.round(radiusPx * 2f) / 2f).coerceAtLeast(1.2f)
+        val key = (quantized * 2f).roundToInt()
+        blurEffectCache[key]?.let { return it }
+        if (blurEffectCache.size >= 128) blurEffectCache.clear()
+        return BlurEffect(quantized, quantized, TileMode.Clamp).also { blurEffectCache[key] = it }
+    }
     val midEffect = remember(midBlurRadiusPx, useBlur) {
         if (useBlur && midBlurRadiusPx > 0f) {
             val r = (midBlurRadiusPx * midDownscale).coerceAtLeast(1f)
@@ -782,6 +844,8 @@ private fun Modifier.fastTransitionBackdrop(
                 captureState.captured = false
                 captureState.mid.reset(midLayer)
                 captureState.heavy.reset(heavyLayer)
+                sourceLayer.setOffscreenCaching(false)
+                if (!sourceLayer.isReleased) sourceLayer.renderEffect = null
             }
             drawContent()
             return@drawWithContent
@@ -801,24 +865,70 @@ private fun Modifier.fastTransitionBackdrop(
         val edgeX = minOf(featherEdgeXPx, size.width * 0.12f)
         val edgeY = minOf(featherEdgeYPx, size.height * 0.10f)
         val infiniteBackdropScale = minScale < 0.999f
-        val canBlur = p > 0.01f && !heavyLayer.isReleased && size.width >= 4f && size.height >= 4f && heavyEffect != null
+        val canBlur = p > 0.01f && !heavyLayer.isReleased && !sourceLayer.isReleased && !midLayer.isReleased &&
+            size.width >= 4f && size.height >= 4f && heavyEffect != null
+        val shouldCapture = !sourceLayer.isReleased && !midLayer.isReleased && !heavyLayer.isReleased &&
+            size.width >= 4f && size.height >= 4f && heavyEffect != null &&
+            if (useOffscreen) (p > OffscreenBackdropMinProgress || freezeKey) else canBlur
 
-        if (canBlur) {
-            val targetHeavyW = (size.width * heavyDownscale).roundToInt().coerceAtLeast(1)
-            val targetHeavyH = (size.height * heavyDownscale).roundToInt().coerceAtLeast(1)
-            if (!captureState.captured ||
-                captureState.heavy.width != targetHeavyW ||
-                captureState.heavy.height != targetHeavyH ||
-                captureState.freezeKey != freezeKey
-            ) {
-                if (midEffect != null && !midLayer.isReleased) {
-                    recordBlurTier(midLayer, captureState.mid, midDownscale, midEffect)
-                } else {
-                    captureState.mid.reset(midLayer)
+        if (!freezeKey && captureState.freezeKey) {
+            captureState.freezeKey = false
+        }
+        if (shouldCapture) {
+            val enteredFreeze = !captureState.freezeKey && freezeKey
+            if (useOffscreen) {
+                val srcW = size.width.roundToInt().coerceAtLeast(1)
+                val srcH = size.height.roundToInt().coerceAtLeast(1)
+                val targetMidW = (size.width * midDownscale).roundToInt().coerceAtLeast(1)
+                val targetMidH = (size.height * midDownscale).roundToInt().coerceAtLeast(1)
+                if (!captureState.captured ||
+                    captureState.mid.width != targetMidW ||
+                    captureState.mid.height != targetMidH ||
+                    enteredFreeze
+                ) {
+                    val onsetPivot = OffscreenBackdropOnsetPivot
+                    val sx = targetMidW / size.width
+                    val sy = targetMidH / size.height
+                    captureState.heavy.reset(heavyLayer)
+                    sourceLayer.setRectOutline(Offset.Zero, Size(srcW.toFloat(), srcH.toFloat()))
+                    sourceLayer.clip = true
+                    sourceLayer.setOffscreenCaching(false)
+                    sourceLayer.renderEffect = null
+                    sourceLayer.record(size = IntSize(srcW, srcH)) {
+                        this@drawWithContent.drawContent()
+                    }
+                    midLayer.setRectOutline(Offset.Zero, Size(targetMidW.toFloat(), targetMidH.toFloat()))
+                    midLayer.clip = true
+                    midLayer.setOffscreenCaching(true)
+                    midLayer.renderEffect = obtainBlurEffect((maxBlurRadiusPx * onsetPivot * midDownscale).coerceAtLeast(1.2f))
+                    midLayer.record(size = IntSize(targetMidW, targetMidH)) {
+                        withTransform({ scale(scaleX = sx, scaleY = sy, pivot = Offset.Zero) }) {
+                            drawLayer(sourceLayer)
+                        }
+                    }
+                    captureState.mid.rasterBitmap = null
+                    captureState.mid.width = targetMidW
+                    captureState.mid.height = targetMidH
+                    captureState.captured = true
+                    captureState.freezeKey = freezeKey
                 }
-                recordBlurTier(heavyLayer, captureState.heavy, heavyDownscale, heavyEffect)
-                captureState.captured = true
-                captureState.freezeKey = freezeKey
+            } else {
+                val targetHeavyW = (size.width * heavyDownscale).roundToInt().coerceAtLeast(1)
+                val targetHeavyH = (size.height * heavyDownscale).roundToInt().coerceAtLeast(1)
+                if (!captureState.captured ||
+                    captureState.heavy.width != targetHeavyW ||
+                    captureState.heavy.height != targetHeavyH ||
+                    enteredFreeze
+                ) {
+                    if (midEffect != null && !midLayer.isReleased) {
+                        recordBlurTier(midLayer, captureState.mid, midDownscale, midEffect)
+                    } else {
+                        captureState.mid.reset(midLayer)
+                    }
+                    recordBlurTier(heavyLayer, captureState.heavy, heavyDownscale, heavyEffect)
+                    captureState.captured = true
+                    captureState.freezeKey = freezeKey
+                }
             }
         }
 
@@ -829,8 +939,44 @@ private fun Modifier.fastTransitionBackdrop(
         withTransform({
             if (scale != 1f) scale(scaleX = scale, scaleY = scale, pivot = center)
         }) {
-            drawBackdropLayers(p, canBlur, captureState, midLayer, heavyLayer) {
-                this@drawWithContent.drawContent()
+            if (useOffscreen) {
+                when (
+                    resolveOffscreenBackdropDrawMode(
+                        captured = captureState.captured,
+                        freezeKey = freezeKey,
+                        progress = p,
+                    )
+                ) {
+                    OffscreenBackdropDrawMode.LiveContentOnly -> {
+                        this@drawWithContent.drawContent()
+                    }
+                    OffscreenBackdropDrawMode.CachedSourceOnly -> {
+                        sourceLayer.alpha = 1f
+                        drawLayer(sourceLayer)
+                    }
+                    OffscreenBackdropDrawMode.LiveContentWithBlur -> {
+                        val effect = obtainBlurEffect((maxBlurRadiusPx * OffscreenBackdropOnsetPivot * midDownscale).coerceAtLeast(1.2f))
+                        if (midLayer.renderEffect != effect) midLayer.renderEffect = effect
+                        this@drawWithContent.drawContent()
+                        drawBlurTier(midLayer, captureState.mid, (p / OffscreenBackdropOnsetPivot).coerceIn(0f, 1f))
+                    }
+                    OffscreenBackdropDrawMode.CachedSourceWithBlur -> {
+                        val effect = obtainBlurEffect((maxBlurRadiusPx * OffscreenBackdropOnsetPivot * midDownscale).coerceAtLeast(1.2f))
+                        if (midLayer.renderEffect != effect) midLayer.renderEffect = effect
+                        sourceLayer.alpha = 1f
+                        drawLayer(sourceLayer)
+                        drawBlurTier(midLayer, captureState.mid, (p / OffscreenBackdropOnsetPivot).coerceIn(0f, 1f))
+                    }
+                    OffscreenBackdropDrawMode.BlurOnly -> {
+                        val effect = obtainBlurEffect((maxBlurRadiusPx * p * midDownscale).coerceAtLeast(1.2f))
+                        if (midLayer.renderEffect != effect) midLayer.renderEffect = effect
+                        drawBlurTier(midLayer, captureState.mid, 1f)
+                    }
+                }
+            } else {
+                drawBackdropLayers(p, canBlur, captureState, midLayer, heavyLayer) {
+                    this@drawWithContent.drawContent()
+                }
             }
             // 在模糊完成后再对缩放边界做多段渐变羽化，避免先羽化后模糊把彩色模糊晕染重新扩散到裁切边形成硬线。
             if (infiniteBackdropScale && scale < 0.999f) {

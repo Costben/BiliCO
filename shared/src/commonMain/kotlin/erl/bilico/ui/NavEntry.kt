@@ -3,6 +3,7 @@ package erl.bilico.ui
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -82,6 +83,20 @@ class NavEntry(
     /** 视频页与动态详情页从卡片长大；原地连播切到下一条后退场改为整页右滑，最小化进融合球时强制走缩放。 */
     val expand: Boolean
         get() = (orbOverrideOrigin != null && activeOrigin?.bounds != null) || (!replaced && hasExpandOrigin)
+
+    // C34: 长动态卡片淡回原位时若仍与底栏相交，将回弹快照交回首页底栏下方绘制。
+    internal val landingBottomBar by derivedStateOf {
+        if ((!exiting && !previewing) || route !is Route.Opus || minimizingToOrb) {
+            return@derivedStateOf null
+        }
+        val active = activeOrigin ?: return@derivedStateOf null
+        val bounds = active.bounds ?: return@derivedStateOf null
+        val onScreen = active.rowKey?.let { key ->
+            active.listState?.visibleKeys()?.any { it == key } != false
+        } ?: true
+        if (!onScreen) return@derivedStateOf null
+        active.topBar?.takeIf { it.acceptsReturningCard(bounds, progress.value) }
+    }
 
     private companion object {
         var nextId = 0

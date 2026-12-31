@@ -455,10 +455,17 @@ fun SpaceScreen(
                     hudTopOffset = listContentTop + 8.dp,
                     modifier = Modifier.fillMaxSize(),
                 ) {
+                    val spaceRouteTransition = erl.bilico.ui.LocalRouteTransition.current
+                    val spaceRouteSettled by remember(spaceRouteTransition) {
+                        derivedStateOf {
+                            spaceRouteTransition == null ||
+                                (!spaceRouteTransition.exiting() && spaceRouteTransition.progress() >= 0.999f)
+                        }
+                    }
                     HorizontalPager(
                         state = pagerState,
                         modifier = Modifier.fillMaxSize(),
-                        beyondViewportPageCount = 1,
+                        beyondViewportPageCount = if (spaceRouteSettled) 1 else 0,
                         key = { visibleTabs[it].name },
                     ) { page ->
                         val tab = visibleTabs.getOrNull(page) ?: return@HorizontalPager

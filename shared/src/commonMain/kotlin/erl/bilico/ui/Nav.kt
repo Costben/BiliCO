@@ -149,7 +149,7 @@ class NavState {
         if (!entry.expand && host != null) {
             entry.animating = true
         }
-        val freezeBelowOnPush = entry.route.isPlayback() || !entry.expand
+        val freezeBelowOnPush = true
         if (host != null && freezeBelowOnPush) {
             // 仅对无法自身快照的播放页或横滑页冻结底层列表，避免与前景复用同类 GPU 开销。
             entry.belowFrozen = true
