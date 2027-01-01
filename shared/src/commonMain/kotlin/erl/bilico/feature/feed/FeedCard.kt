@@ -36,6 +36,7 @@ import androidx.compose.ui.layout.layoutId
 import erl.bilico.platform.LocalPlatformContext
 import erl.bilico.platform.LocalScreenConfig
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -83,10 +84,17 @@ private data class FeedCardMetrics(
     val chipIconSize: Dp,
     val chipPaddingH: Dp,
     val showDanmakuOnCover: Boolean,
-    val infoPadding: PaddingValues,
+    val infoStart: Dp,
+    val infoEnd: Dp,
+    val infoTop: Dp,
+    val infoBottom: Dp,
+    val titleToUpGap: Dp,
+    val upHitStart: Dp,
+    val upHitEnd: Dp,
+    val upHitTop: Dp,
+    val upHitBottom: Dp,
     val titleFontSize: TextUnit,
     val titleLineHeight: TextUnit,
-    val rowSpacer: Dp,
     val showAvatar: Boolean,
     val avatarSize: Dp,
     val avatarGap: Dp,
@@ -102,10 +110,17 @@ private data class FeedCardMetrics(
             chipIconSize = 8.dp,
             chipPaddingH = 3.dp,
             showDanmakuOnCover = false,
-            infoPadding = PaddingValues(start = 5.dp, end = 2.dp, top = 5.dp, bottom = 4.dp),
+            infoStart = 2.dp,
+            infoEnd = 2.dp,
+            infoTop = 5.dp,
+            infoBottom = 2.dp,
+            titleToUpGap = 1.dp,
+            upHitStart = 3.dp,
+            upHitEnd = 2.dp,
+            upHitTop = 2.dp,
+            upHitBottom = 2.dp,
             titleFontSize = 11.sp,
             titleLineHeight = 14.sp,
-            rowSpacer = 3.dp,
             showAvatar = false,
             avatarSize = 14.dp,
             avatarGap = 4.dp,
@@ -121,10 +136,17 @@ private data class FeedCardMetrics(
             chipIconSize = 9.dp,
             chipPaddingH = 3.dp,
             showDanmakuOnCover = false,
-            infoPadding = PaddingValues(start = 7.dp, end = 2.dp, top = 6.dp, bottom = 5.dp),
+            infoStart = 3.dp,
+            infoEnd = 2.dp,
+            infoTop = 6.dp,
+            infoBottom = 2.dp,
+            titleToUpGap = 1.dp,
+            upHitStart = 4.dp,
+            upHitEnd = 3.dp,
+            upHitTop = 3.dp,
+            upHitBottom = 3.dp,
             titleFontSize = 13.sp,
             titleLineHeight = 17.sp,
-            rowSpacer = 4.dp,
             showAvatar = true,
             avatarSize = 14.dp,
             avatarGap = 4.dp,
@@ -140,10 +162,17 @@ private data class FeedCardMetrics(
             chipIconSize = 10.dp,
             chipPaddingH = 4.dp,
             showDanmakuOnCover = true,
-            infoPadding = PaddingValues(start = 10.dp, end = 2.dp, top = 8.dp, bottom = 6.dp),
+            infoStart = 4.dp,
+            infoEnd = 2.dp,
+            infoTop = 8.dp,
+            infoBottom = 2.dp,
+            titleToUpGap = 2.dp,
+            upHitStart = 6.dp,
+            upHitEnd = 4.dp,
+            upHitTop = 4.dp,
+            upHitBottom = 4.dp,
             titleFontSize = 15.sp,
             titleLineHeight = 21.sp,
-            rowSpacer = 6.dp,
             showAvatar = true,
             avatarSize = 18.dp,
             avatarGap = 6.dp,
@@ -182,6 +211,7 @@ internal fun FeedCard(
     textScale: Float = 1f,
     onOpen: () -> Unit,
     onWatchLater: () -> Unit,
+    onOpenUp: (() -> Unit)? = null,
 ) {
     val screenWidthDp = LocalScreenConfig.current.screenWidthDp
     val metrics = remember(columns, screenWidthDp) {
@@ -208,6 +238,7 @@ internal fun FeedCard(
     } else {
         null
     }
+    val openUpAction = onOpenUp?.takeIf { video.upMid > 0L }
 
     Box(modifier) {
         Card(
@@ -261,10 +292,16 @@ internal fun FeedCard(
         }
 
         Column(
-            modifier = Modifier.padding(metrics.infoPadding),
+            modifier = Modifier.padding(
+                start = metrics.infoStart,
+                end = metrics.infoEnd,
+                top = metrics.infoTop,
+                bottom = metrics.infoBottom,
+            ),
         ) {
             Text(
                 text = video.title,
+                modifier = Modifier.padding(start = metrics.upHitStart),
                 fontSize = metrics.titleFontSize * textScale,
                 lineHeight = metrics.titleLineHeight * textScale,
                 fontWeight = FontWeight.Medium,
@@ -274,65 +311,93 @@ internal fun FeedCard(
                 overflow = TextOverflow.Ellipsis,
             )
 
-            Spacer(Modifier.height(metrics.rowSpacer))
+            Spacer(Modifier.height(metrics.titleToUpGap))
 
             Row(verticalAlignment = Alignment.CenterVertically) {
-                if (metrics.showAvatar && video.upFace.isNotBlank()) {
-                    Avatar(avatarUrl, metrics.avatarSize)
-                    Spacer(Modifier.width(metrics.avatarGap))
-                }
-                Row(
+                Box(
                     modifier = Modifier.weight(1f),
-                    verticalAlignment = Alignment.CenterVertically,
+                    contentAlignment = Alignment.CenterStart,
                 ) {
-                    Text(
-                        text = video.upName.ifBlank { "未知 UP" },
-                        fontSize = metrics.upFontSize * textScale,
-                        color = scheme.onSurfaceSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
-                    if (video.officialType == 0 || video.officialType == 1) {
-                        val idBadgeSize = with(LocalDensity.current) { metrics.upFontSize.toDp() }
-                        Spacer(Modifier.width(3.dp))
-                        OfficialVerifyBadge(
-                            type = video.officialType,
-                            size = idBadgeSize,
-                            ringColor = Color.Transparent,
+                    val upRowModifier = if (openUpAction != null) {
+                        Modifier
+                            .clip(UpAreaShape)
+                            .clickable(
+                                role = Role.Button,
+                                onClickLabel = "查看 UP 主页",
+                                onClick = openUpAction,
+                            )
+                    } else {
+                        Modifier
+                    }
+                    Row(
+                        modifier = upRowModifier.padding(
+                            start = metrics.upHitStart,
+                            end = metrics.upHitEnd,
+                            top = metrics.upHitTop,
+                            bottom = metrics.upHitBottom,
+                        ),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (metrics.showAvatar && video.upFace.isNotBlank()) {
+                            Avatar(avatarUrl, metrics.avatarSize)
+                            Spacer(Modifier.width(metrics.avatarGap))
+                        }
+                        Text(
+                            text = video.upName.ifBlank { "未知 UP" },
+                            fontSize = metrics.upFontSize * textScale,
+                            color = scheme.onSurfaceSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
                         )
+                        if (video.officialType == 0 || video.officialType == 1) {
+                            val idBadgeSize = with(LocalDensity.current) { metrics.upFontSize.toDp() }
+                            Spacer(Modifier.width(3.dp))
+                            OfficialVerifyBadge(
+                                type = video.officialType,
+                                size = idBadgeSize,
+                                ringColor = Color.Transparent,
+                            )
+                        }
                     }
                 }
                 // 播放量搬进封面之后，三点菜单跟 UP 主同一行靠右，卡片少一行。
-                Box {
-                    Box(
-                        modifier = Modifier
-                            .size(metrics.moreButtonSize)
-                            .clip(CircleShape)
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null,
-                                onClick = {
-                                    menuActivated = true
-                                    moreExpanded = true
-                                },
+                Box(
+                    modifier = Modifier.padding(
+                        top = metrics.upHitTop,
+                        bottom = metrics.upHitBottom,
+                    ),
+                ) {
+                    Box {
+                        Box(
+                            modifier = Modifier
+                                .size(metrics.moreButtonSize)
+                                .clip(CircleShape)
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null,
+                                    onClick = {
+                                        menuActivated = true
+                                        moreExpanded = true
+                                    },
+                                )
+                                .semantics { contentDescription = "更多" },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = COUIIcons.More,
+                                contentDescription = null,
+                                modifier = Modifier.size(metrics.moreIconSize),
+                                tint = scheme.onSurfaceSecondary,
                             )
-                            .semantics { contentDescription = "更多" },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            imageVector = COUIIcons.More,
-                            contentDescription = null,
-                            modifier = Modifier.size(metrics.moreIconSize),
-                            tint = scheme.onSurfaceSecondary,
-                        )
-                    }
-                    if (sharedMenuItems != null) {
-                        CouiPopupMenu(
-                            show = moreExpanded,
-                            onDismiss = { moreExpanded = false },
-                            items = sharedMenuItems,
-                        )
+                        }
+                        if (sharedMenuItems != null) {
+                            CouiPopupMenu(
+                                show = moreExpanded,
+                                onDismiss = { moreExpanded = false },
+                                items = sharedMenuItems,
+                            )
+                        }
                     }
                 }
             }
@@ -350,6 +415,7 @@ internal fun FeedCard(
     }
 }
 
+private val UpAreaShape = SquircleShape(6.dp)
 private val CoverChipShape = RoundedCornerShape(4.dp)
 private val CoverChipBackground = Color(0x80000000)
 
