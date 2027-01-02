@@ -14,6 +14,15 @@
       "screenshotURLs": [],
       "versions": [
         {
+          "version": "0.6.1-pre",
+          "buildVersion": "162",
+          "date": "2027-01-02T09:09:59Z",
+          "localizedDescription": "- 切换 CDN 菜单新增测速功能并标注最快线路 (#66)\n- 播放设置新增「控制栏自动隐藏」开关（默认关闭，开启后无操作 4.5 秒自动收起），并修复展开详情页更多菜单期间控制栏误关问题 (2f1600a)\n- 优化级联弹出菜单的毛玻璃层次，二级菜单基于一级菜单叠加模糊并修复一级菜单缩回时的背景错位残留 (dbaf8f2)\n- 推荐与热门卡片支持直接点击 UP 主进入主页，启动自动刷新改为后台拉新并顶部提示 (#61, #58)\n- 修复横屏详情页退回原卡片与分栏退出全屏时的画面闪烁及偏移问题 (#65, #64)",
+          "downloadURL": "https://github.com/Costben/BiliCO/releases/download/v0.6.1-pre/BiliCO-0.6.1-pre-unsigned.ipa",
+          "size": 28764155,
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "0.6.0",
           "buildVersion": "161",
           "date": "2026-12-31T09:53:31Z",
@@ -194,12 +203,12 @@
           "minOSVersion": "17.0"
         }
       ],
-      "version": "0.6.0",
-      "buildVersion": "161",
-      "versionDate": "2026-12-31T09:53:31Z",
-      "versionDescription": "- 主题色新增「跟随壁纸」（Material You）配色模式，Android 12 及以上可自动匹配系统壁纸配色 (855f18b)\n- 动态超长图改为按视口切片分块解码，修复开启或关闭原图均模糊、下采样锯齿及展开与退出时的首帧闪跳和位置偏移 (f1d080b)\n- 播放器支持双击左右区域快进与快退（可自定义秒数），并支持全屏与半屏独立设置弹幕字号 (#53, #52)\n- 搜索设置支持独立隐藏热搜与搜索建议，搜索结果栏支持快捷切换排序方式 (#55, #45)\n- 优化全屏横屏转场（支持双窗无缝与系统旋转）、新增 HDR Vivid / 杜比视界清晰度与纯音频黑听 (#48, #40, b774e7c, a9623be)\n- 修复点击动态热门评论与楼中楼预览无法定位高亮、个人空间切页顶栏闪烁及系统旋转退出全屏偏移等问题 (e931452, f77acf5, bde2a12)",
-      "downloadURL": "https://github.com/Costben/BiliCO/releases/download/v0.6.0/BiliCO-0.6.0-unsigned.ipa",
-      "size": 28648652
+      "version": "0.6.1-pre",
+      "buildVersion": "162",
+      "versionDate": "2027-01-02T09:09:59Z",
+      "versionDescription": "- 切换 CDN 菜单新增测速功能并标注最快线路 (#66)\n- 播放设置新增「控制栏自动隐藏」开关（默认关闭，开启后无操作 4.5 秒自动收起），并修复展开详情页更多菜单期间控制栏误关问题 (2f1600a)\n- 优化级联弹出菜单的毛玻璃层次，二级菜单基于一级菜单叠加模糊并修复一级菜单缩回时的背景错位残留 (dbaf8f2)\n- 推荐与热门卡片支持直接点击 UP 主进入主页，启动自动刷新改为后台拉新并顶部提示 (#61, #58)\n- 修复横屏详情页退回原卡片与分栏退出全屏时的画面闪烁及偏移问题 (#65, #64)",
+      "downloadURL": "https://github.com/Costben/BiliCO/releases/download/v0.6.1-pre/BiliCO-0.6.1-pre-unsigned.ipa",
+      "size": 28764155
     }
   ],
   "news": []
