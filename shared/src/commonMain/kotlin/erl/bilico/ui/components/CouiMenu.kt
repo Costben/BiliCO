@@ -31,12 +31,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.layer.CompositingStrategy as LayerCompositingStrategy
+import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -45,6 +49,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -65,6 +70,13 @@ import io.github.suqi8.coui.kmp.basic.PopupListDivider
 import io.github.suqi8.coui.kmp.basic.PopupPositionProvider
 import io.github.suqi8.coui.kmp.basic.PreciseClickState
 import io.github.suqi8.coui.kmp.basic.Text
+import io.github.suqi8.coui.kmp.blur.Backdrop
+import io.github.suqi8.coui.kmp.blur.LayerBackdrop
+import io.github.suqi8.coui.kmp.blur.LocalBackdrop
+import io.github.suqi8.coui.kmp.blur.isBlurEnabled
+import io.github.suqi8.coui.kmp.blur.layerBackdrop
+import io.github.suqi8.coui.kmp.blur.rememberLayerBackdrop
+import io.github.suqi8.coui.kmp.blur.rememberLayeredBackdrop
 import io.github.suqi8.coui.kmp.overlay.OverlayCascadingListPopup
 import io.github.suqi8.coui.kmp.overlay.OverlayListPopup
 import io.github.suqi8.coui.kmp.theme.COUITheme
@@ -457,14 +469,58 @@ internal fun CouiStagePopupMenu(
 
     val activeTrigger = displayedSubmenuIndex?.let { items.getOrNull(it) }
     val activeChildren = activeTrigger?.children.orEmpty()
+    val hasActiveSubmenu = activeTrigger != null && activeChildren.isNotEmpty()
     val anchorPadding = Modifier.padding(
         top = if (showAbove) 48.dp else topMargin,
         bottom = bottomMargin,
         end = endMargin,
     )
     val entryPivotX = if (isRightAligned) 0.88f else 0.12f
+    val primaryScale: () -> Float = remember(subFraction) {
+        { lerp(1f, 0.9f, subFraction.value) }
+    }
+    val primaryContentAlpha: () -> Float = remember(subFraction) {
+        { lerp(1f, 0.45f, subFraction.value) }
+    }
+    val shadowPadDp = 44.dp
+    val shadowPadPx = with(LocalDensity.current) { shadowPadDp.roundToPx() }
 
     BiliCoTheme(darkMode = 2) {
+        val outerBackdrop = if (BlurEffectsEnabled && isBlurEnabled()) LocalBackdrop.current else null
+        val primaryGraphicsLayer = if (outerBackdrop != null) {
+            rememberGraphicsLayer().also { layer ->
+                if (!layer.isReleased && layer.compositingStrategy != LayerCompositingStrategy.Offscreen) {
+                    layer.compositingStrategy = LayerCompositingStrategy.Offscreen
+                }
+            }
+        } else {
+            null
+        }
+        val primaryLayer: LayerBackdrop? = if (outerBackdrop != null && primaryGraphicsLayer != null) {
+            val upstreamLayer = outerBackdrop as? LayerBackdrop
+            if (upstreamLayer != null) {
+                rememberLayerBackdrop(
+                    upstream = upstreamLayer,
+                    graphicsLayer = primaryGraphicsLayer,
+                )
+            } else {
+                rememberLayerBackdrop(
+                    graphicsLayer = primaryGraphicsLayer,
+                )
+            }
+        } else {
+            null
+        }
+        val secondaryBackdrop: Backdrop? = if (outerBackdrop != null && primaryLayer != null) {
+            rememberLayeredBackdrop(
+                parent = outerBackdrop,
+                overlay = primaryLayer,
+            )
+        } else {
+            null
+        }
+        val isCapturingPrimary = primaryLayer != null && hasActiveSubmenu
+
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -488,67 +544,123 @@ internal fun CouiStagePopupMenu(
         ) {
             // 主菜单与子菜单各自独立按 alignment 锚定到舞台角点，避免子菜单挂载/卸载时
             // 因宽度或高度差异改变共享容器尺寸而导致主菜单位置跳动；缩放也固定在锚定角点。
-            Box(
+            // 外层 Layout 按卡片真实尺寸占位以维持锚定与边距不变，内层未缩放容器外扩阴影余量
+            // 并挂载单通道 Offscreen layerBackdrop，使二级菜单基于一级菜单成品叠加模糊而不二次渲染。
+            Layout(
                 modifier = Modifier
                     .align(alignment)
-                    .then(anchorPadding)
-                    .graphicsLayer {
-                        val p = subFraction.value
-                        val s = lerp(1f, 0.9f, p)
-                        scaleX = s
-                        scaleY = s
-                        transformOrigin = shrinkTransformOrigin
-                        alpha = lerp(1f, 0.45f, p)
-                    },
-            ) {
-                ListPopupContent(
-                    popupContentSize = popupContentSize,
-                    onPopupContentSizeChange = { popupContentSize = it },
-                    fractionProgress = { fractionProgress.value },
-                    alphaProgress = { alphaProgress.value },
-                    pathProgress = { pathProgress.value },
-                    gravityPath = gravityPath,
-                    popupLayoutPosition = PopupLayoutPosition(
-                        showBelow = !showAbove,
-                        showAbove = showAbove,
-                        isRightAligned = isRightAligned,
-                    ),
-                    localTransformOrigin = TransformOrigin(entryPivotX, if (showAbove) 1f else 0f),
-                    enableGlass = BlurEffectsEnabled,
-                    interactionEnabled = show && expandedSubmenuIndex == null,
-                    modifier = Modifier.heightIn(max = maxHeight),
-                    content = {
-                        CompositionLocalProvider(LocalDismissState provides onDismiss) {
-                            MenuPopupBody(
-                                items = items,
-                                groupKey = "stage_menu",
-                                headerContent = headerContent,
-                                scrollTrigger = show,
-                                onItemSelected = { item ->
-                                    val idx = items.indexOf(item)
-                                    if (!item.children.isNullOrEmpty() && idx >= 0) {
-                                        expandedSubmenuIndex = idx
-                                    } else {
-                                        item.onClick()
-                                        if (!item.keepOpen) onDismiss()
-                                    }
-                                },
-                            )
-                        }
-                    },
-                )
-                if (expandedSubmenuIndex != null) {
+                    .then(anchorPadding),
+                content = {
                     Box(
                         modifier = Modifier
-                            .matchParentSize()
-                            .pointerInput(Unit) {
-                                detectTapGestures(onTap = { expandedSubmenuIndex = null })
+                            .then(
+                                if (primaryLayer != null) {
+                                    Modifier
+                                        .layerBackdrop(primaryLayer)
+                                        .drawBehind {
+                                            if (isCapturingPrimary) {
+                                                // 订阅主菜单动画状态，确保 Skiko 每帧刷新 Offscreen 录制纹理。
+                                                subFraction.value
+                                                fractionProgress.value
+                                                alphaProgress.value
+                                                pathProgress.value
+                                                items.size
+                                            }
+                                        }
+                                } else {
+                                    Modifier
+                                },
+                            )
+                            .padding(if (primaryLayer != null) shadowPadDp else 0.dp)
+                            .graphicsLayer {
+                                val s = primaryScale()
+                                scaleX = s
+                                scaleY = s
+                                transformOrigin = shrinkTransformOrigin
                             },
-                    )
+                    ) {
+                        ListPopupContent(
+                            popupContentSize = popupContentSize,
+                            onPopupContentSizeChange = { popupContentSize = it },
+                            fractionProgress = { fractionProgress.value },
+                            alphaProgress = { alphaProgress.value },
+                            pathProgress = { pathProgress.value },
+                            gravityPath = gravityPath,
+                            popupLayoutPosition = PopupLayoutPosition(
+                                showBelow = !showAbove,
+                                showAbove = showAbove,
+                                isRightAligned = isRightAligned,
+                            ),
+                            localTransformOrigin = TransformOrigin(entryPivotX, if (showAbove) 1f else 0f),
+                            enableGlass = BlurEffectsEnabled,
+                            interactionEnabled = show && expandedSubmenuIndex == null,
+                            externalScale = primaryScale,
+                            modifier = Modifier.heightIn(max = maxHeight),
+                            content = {
+                                // 仅降低菜单内容透明度，保持玻璃材质底板不透空（与 COUI 级联主菜单一致）。
+                                Box(
+                                    modifier = Modifier.graphicsLayer { alpha = primaryContentAlpha() },
+                                    propagateMinConstraints = true,
+                                ) {
+                                    CompositionLocalProvider(LocalDismissState provides onDismiss) {
+                                        MenuPopupBody(
+                                            items = items,
+                                            groupKey = "stage_menu",
+                                            headerContent = headerContent,
+                                            scrollTrigger = show,
+                                            onItemSelected = { item ->
+                                                val idx = items.indexOf(item)
+                                                if (!item.children.isNullOrEmpty() && idx >= 0) {
+                                                    expandedSubmenuIndex = idx
+                                                } else {
+                                                    item.onClick()
+                                                    if (!item.keepOpen) onDismiss()
+                                                }
+                                            },
+                                        )
+                                    }
+                                }
+                            },
+                        )
+                        if (expandedSubmenuIndex != null) {
+                            Box(
+                                modifier = Modifier
+                                    .matchParentSize()
+                                    .pointerInput(Unit) {
+                                        detectTapGestures(onTap = { expandedSubmenuIndex = null })
+                                    },
+                            )
+                        }
+                    }
+                },
+            ) { measurables, constraints ->
+                val pad = if (primaryLayer != null) shadowPadPx else 0
+                val childMaxW = if (constraints.hasBoundedWidth) {
+                    (constraints.maxWidth + pad * 2).coerceAtLeast(0)
+                } else {
+                    Constraints.Infinity
+                }
+                val childMaxH = if (constraints.hasBoundedHeight) {
+                    (constraints.maxHeight + pad * 2).coerceAtLeast(0)
+                } else {
+                    Constraints.Infinity
+                }
+                val placeable = measurables.first().measure(
+                    Constraints(
+                        minWidth = 0,
+                        maxWidth = childMaxW,
+                        minHeight = 0,
+                        maxHeight = childMaxH,
+                    ),
+                )
+                val width = (placeable.width - pad * 2).coerceAtLeast(0)
+                val height = (placeable.height - pad * 2).coerceAtLeast(0)
+                layout(width, height) {
+                    placeable.place(-pad, -pad)
                 }
             }
 
-            if (activeTrigger != null && activeChildren.isNotEmpty()) {
+            if (hasActiveSubmenu) {
                 val subSelectedIndex = remember(activeChildren) { activeChildren.indexOfFirst { it.selected } }
                 val subSelectedModifier = rememberSelectedScrollModifier(
                     selectedIndex = subSelectedIndex,
@@ -556,99 +668,101 @@ internal fun CouiStagePopupMenu(
                 )
                 val headerTrailing = activeTrigger.submenuHeaderTrailing
                 val subMinWidth = activeTrigger.submenuMinWidth ?: 212.dp
-                Box(
-                    modifier = Modifier
-                        .align(alignment)
-                        .then(anchorPadding),
-                ) {
-                    ListPopupContent(
-                        popupContentSize = subContentSize,
-                        onPopupContentSizeChange = { subContentSize = it },
-                        fractionProgress = { subFraction.value * fractionProgress.value },
-                        alphaProgress = { subFraction.value * alphaProgress.value },
-                        pathProgress = { subFraction.value },
-                        gravityPath = subGravityPath,
-                        popupLayoutPosition = PopupLayoutPosition(
-                            showBelow = !showAbove,
-                            showAbove = showAbove,
-                            isRightAligned = isRightAligned,
-                        ),
-                        localTransformOrigin = TransformOrigin(entryPivotX, if (showAbove) 0.75f else 0.25f),
-                        enableGlass = BlurEffectsEnabled,
-                        interactionEnabled = show && expandedSubmenuIndex != null,
+                CompositionLocalProvider(LocalBackdrop provides (secondaryBackdrop ?: outerBackdrop)) {
+                    Box(
                         modifier = Modifier
-                            .padding(
-                                top = if (showAbove) 0.dp else 12.dp,
-                                bottom = if (showAbove) 12.dp else 0.dp,
-                            )
-                            .widthIn(min = subMinWidth)
-                            .heightIn(max = maxHeight),
-                        content = {
-                            val subListBody: @Composable () -> Unit = {
-                                ListPopupColumn {
-                                    if (headerTrailing == null) {
-                                        DropdownImpl(
-                                            item = DropdownItem(
-                                                text = activeTrigger.label,
-                                                summary = activeTrigger.summary,
-                                                icon = activeTrigger.icon,
-                                            ),
-                                            optionSize = activeChildren.size + 1,
-                                            isSelected = false,
-                                            index = 0,
-                                            groupKey = "stage_submenu",
-                                            hasSubmenu = true,
-                                            isFirst = true,
-                                            isLast = false,
-                                            role = Role.Button,
-                                            onSelectedIndexChange = { expandedSubmenuIndex = null },
-                                        )
-                                        PopupListDivider()
-                                    }
-                                    activeChildren.forEachIndexed { childIndex, child ->
-                                        if (childIndex > 0 && child.group != activeChildren[childIndex - 1].group) {
+                            .align(alignment)
+                            .then(anchorPadding),
+                    ) {
+                        ListPopupContent(
+                            popupContentSize = subContentSize,
+                            onPopupContentSizeChange = { subContentSize = it },
+                            fractionProgress = { subFraction.value * fractionProgress.value },
+                            alphaProgress = { subFraction.value * alphaProgress.value },
+                            pathProgress = { subFraction.value },
+                            gravityPath = subGravityPath,
+                            popupLayoutPosition = PopupLayoutPosition(
+                                showBelow = !showAbove,
+                                showAbove = showAbove,
+                                isRightAligned = isRightAligned,
+                            ),
+                            localTransformOrigin = TransformOrigin(entryPivotX, if (showAbove) 0.75f else 0.25f),
+                            enableGlass = BlurEffectsEnabled,
+                            interactionEnabled = show && expandedSubmenuIndex != null,
+                            modifier = Modifier
+                                .padding(
+                                    top = if (showAbove) 0.dp else 12.dp,
+                                    bottom = if (showAbove) 12.dp else 0.dp,
+                                )
+                                .widthIn(min = subMinWidth)
+                                .heightIn(max = maxHeight),
+                            content = {
+                                val subListBody: @Composable () -> Unit = {
+                                    ListPopupColumn {
+                                        if (headerTrailing == null) {
+                                            DropdownImpl(
+                                                item = DropdownItem(
+                                                    text = activeTrigger.label,
+                                                    summary = activeTrigger.summary,
+                                                    icon = activeTrigger.icon,
+                                                ),
+                                                optionSize = activeChildren.size + 1,
+                                                isSelected = false,
+                                                index = 0,
+                                                groupKey = "stage_submenu",
+                                                hasSubmenu = true,
+                                                isFirst = true,
+                                                isLast = false,
+                                                role = Role.Button,
+                                                onSelectedIndexChange = { expandedSubmenuIndex = null },
+                                            )
                                             PopupListDivider()
                                         }
-                                        DropdownImpl(
-                                            item = child.toDropdownItem(),
-                                            optionSize = activeChildren.size + 1,
-                                            isSelected = child.selected,
-                                            index = childIndex + 1,
-                                            modifier = if (childIndex == subSelectedIndex) subSelectedModifier else Modifier,
-                                            groupKey = "stage_submenu",
-                                            isFirst = false,
-                                            isLast = childIndex == activeChildren.lastIndex,
-                                            role = Role.RadioButton,
-                                            onSelectedIndexChange = {
-                                                child.onClick()
-                                                if (!child.keepOpen) onDismiss()
-                                            },
+                                        activeChildren.forEachIndexed { childIndex, child ->
+                                            if (childIndex > 0 && child.group != activeChildren[childIndex - 1].group) {
+                                                PopupListDivider()
+                                            }
+                                            DropdownImpl(
+                                                item = child.toDropdownItem(),
+                                                optionSize = activeChildren.size + 1,
+                                                isSelected = child.selected,
+                                                index = childIndex + 1,
+                                                modifier = if (childIndex == subSelectedIndex) subSelectedModifier else Modifier,
+                                                groupKey = "stage_submenu",
+                                                isFirst = false,
+                                                isLast = childIndex == activeChildren.lastIndex,
+                                                role = Role.RadioButton,
+                                                onSelectedIndexChange = {
+                                                    child.onClick()
+                                                    if (!child.keepOpen) onDismiss()
+                                                },
+                                            )
+                                        }
+                                    }
+                                }
+                                if (headerTrailing == null) {
+                                    subListBody()
+                                } else {
+                                    Column(modifier = Modifier.width(IntrinsicSize.Max)) {
+                                        StageSubmenuHeaderRow(
+                                            trigger = activeTrigger,
+                                            trailing = headerTrailing,
+                                            onClick = { expandedSubmenuIndex = null },
                                         )
+                                        PopupListDivider()
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .weight(1f, fill = false),
+                                            propagateMinConstraints = true,
+                                        ) {
+                                            subListBody()
+                                        }
                                     }
                                 }
-                            }
-                            if (headerTrailing == null) {
-                                subListBody()
-                            } else {
-                                Column(modifier = Modifier.width(IntrinsicSize.Max)) {
-                                    StageSubmenuHeaderRow(
-                                        trigger = activeTrigger,
-                                        trailing = headerTrailing,
-                                        onClick = { expandedSubmenuIndex = null },
-                                    )
-                                    PopupListDivider()
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .weight(1f, fill = false),
-                                        propagateMinConstraints = true,
-                                    ) {
-                                        subListBody()
-                                    }
-                                }
-                            }
-                        },
-                    )
+                            },
+                        )
+                    }
                 }
             }
         }
