@@ -226,6 +226,23 @@ internal fun playerSettingsSections(
             )
         },
         SettingsEntry(
+            id = "auto_hide_player_controls",
+            title = "控制栏自动隐藏",
+            summary = "开启后播放时无操作 4.5 秒自动收起播放器控制栏",
+            keywords = "控制栏 自动隐藏 自动关闭 播放器 顶栏 底栏 菜单",
+        ) { pos ->
+            val settings = LocalAppContainer.current?.settings
+            val autoHideControls = settings?.autoHidePlayerControls?.collectAsStateWithLifecycle()?.value ?: false
+            SettingsSwitchRow(
+                checked = autoHideControls,
+                onCheckedChange = { settings?.setAutoHidePlayerControls(it) },
+                title = "控制栏自动隐藏",
+                summary = "开启后播放时无操作 4.5 秒自动收起播放器控制栏",
+                modifier = Modifier.testTag("settings_auto_hide_player_controls"),
+                cardListPosition = pos,
+            )
+        },
+        SettingsEntry(
             id = "in_app_bg_play",
             title = "应用内后台播放",
             summary = "返回上一级时缩到底栏融合球继续播放",

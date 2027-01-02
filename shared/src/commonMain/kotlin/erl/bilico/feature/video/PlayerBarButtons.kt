@@ -461,6 +461,8 @@ private fun CdnSpeedTestHeaderActionIcon(
 /** 顶栏右端的三个点：投屏、切换线路、黑听、定时关闭、自动播放、自动连播、分享、空降提交、举报、顶栏设置与视频信息统计。 */
 @Composable
 internal fun PlayerMoreMenu(
+    expanded: Boolean,
+    onExpandedChange: (Boolean) -> Unit,
     onShare: (() -> Unit)?,
     playbackEndMode: PlaybackEndMode = PlaybackEndMode.AUTO_NEXT,
     onSelectPlaybackEndMode: ((PlaybackEndMode) -> Unit)? = null,
@@ -482,13 +484,10 @@ internal fun PlayerMoreMenu(
     onToggleDetailAutoPlay: (() -> Unit)? = null,
     resizeMode: VideoResizeMode = VideoResizeMode.FIT,
     onSelectResizeMode: ((VideoResizeMode) -> Unit)? = null,
-    onExpandedChange: ((Boolean) -> Unit)? = null,
 ) {
-    var expanded by remember { mutableStateOf(false) }
     val setExpanded: (Boolean) -> Unit = { next ->
         if (expanded != next) {
-            expanded = next
-            onExpandedChange?.invoke(next)
+            onExpandedChange(next)
             if (!next) cdnSpeedTest?.stop(userInitiated = false)
         }
     }
@@ -499,7 +498,7 @@ internal fun PlayerMoreMenu(
         resizeMode, onSelectResizeMode,
     )
     Box {
-        PlayerTopBarIconButton(TopBarMoreIcon, "更多", onClick = { setExpanded(true) })
+        PlayerTopBarIconButton(TopBarMoreIcon, "更多", onClick = { setExpanded(!expanded) })
         CouiPopupMenu(show = expanded, onDismiss = { setExpanded(false) }, items = items)
     }
 }

@@ -181,6 +181,7 @@ internal class LocalBackupRepository(private val context: PlatformContext) {
             SettingsKeys.KEY_BACKGROUND_PLAY.name,
             SettingsKeys.KEY_AUTO_PIP.name,
             SettingsKeys.KEY_DETAIL_AUTO_PLAY.name,
+            SettingsKeys.KEY_AUTO_HIDE_PLAYER_CONTROLS.name,
             SettingsKeys.KEY_AUTO_PLAY_NEXT.name,
             SettingsKeys.KEY_PLAYBACK_END_MODE.name,
             SettingsKeys.KEY_GESTURE_HAPTIC.name,

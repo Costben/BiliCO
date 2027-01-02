@@ -19,6 +19,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -28,6 +29,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.changedToDownIgnoreConsumed
+import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
@@ -163,6 +168,7 @@ internal fun VideoPlayer(
     val sleepTimerController = container?.sleepTimer
     val sleepTimerState = sleepTimerController?.state?.collectAsStateWithLifecycle()?.value ?: SleepTimerState()
     val detailAutoPlay = container?.settings?.detailAutoPlay?.collectAsStateWithLifecycle()?.value ?: true
+    val autoHidePlayerControls = container?.settings?.autoHidePlayerControls?.collectAsStateWithLifecycle()?.value ?: false
     val loadingStyle by (container?.settings?.playerLoadingStyle?.collectAsStateWithLifecycle()
         ?: remember { mutableStateOf(PlayerLoadingStyle.ACCENT_RING) })
     val superResolution = container?.settings?.superResolution?.collectAsStateWithLifecycle()?.value
@@ -189,7 +195,6 @@ internal fun VideoPlayer(
     var topBarSettingsVisible by remember { mutableStateOf(false) }
     var sponsorAssistVisible by remember { mutableStateOf(false) }
     var sleepTimerVisible by remember { mutableStateOf(false) }
-    var portraitMoreMenuOpen by remember { mutableStateOf(false) }
     var selectedDanmaku by remember { mutableStateOf<DanmakuHit?>(null) }
     val cdnSampleUrls = remember(source) {
         source?.rawVideoUrls
@@ -210,6 +215,8 @@ internal fun VideoPlayer(
     var superResolutionEndMargin by remember { mutableStateOf(64.dp) }
     var composerFocused by remember { mutableStateOf(false) }
     var scrubbingPositionMs by remember { mutableStateOf<Long?>(null) }
+    var pointerActive by remember { mutableStateOf(false) }
+    var controlsInteractionEpoch by remember { mutableIntStateOf(0) }
     var prevFullscreen by remember { mutableStateOf(fullscreen) }
 
     LaunchedEffect(fullscreen) {
@@ -222,7 +229,6 @@ internal fun VideoPlayer(
             topBarSettingsVisible = false
             sponsorAssistVisible = false
             sleepTimerVisible = false
-            portraitMoreMenuOpen = false
             cdnSpeedTest.stop(userInitiated = false)
             selectedDanmaku = null
             zoomState.reset()
@@ -231,8 +237,8 @@ internal fun VideoPlayer(
     LaunchedEffect(coverKey) {
         cdnSpeedTest.reset()
     }
-    LaunchedEffect(activeMenu, portraitMoreMenuOpen) {
-        if (activeMenu != PlayerPopupMenu.MORE && !portraitMoreMenuOpen) {
+    LaunchedEffect(activeMenu) {
+        if (activeMenu != PlayerPopupMenu.MORE) {
             cdnSpeedTest.stop(userInitiated = false)
         }
     }
@@ -245,18 +251,37 @@ internal fun VideoPlayer(
     danmakuInteraction.selectedHit = selectedDanmaku
 
     LaunchedEffect(
+        autoHidePlayerControls,
         controlsVisible,
         activeMenu,
-        portraitMoreMenuOpen,
+        pointerActive,
+        controlsInteractionEpoch,
         composerFocused,
         scrubbingPositionMs != null,
+        statsVisible,
+        topBarSettingsVisible,
+        sponsorAssistVisible,
+        sleepTimerVisible,
+        selectedDanmaku != null,
         isPlaying,
         isBuffering,
         errorMessage,
     ) {
         if (
-            controlsVisible && activeMenu == PlayerPopupMenu.NONE && !portraitMoreMenuOpen && !composerFocused &&
-            scrubbingPositionMs == null && isPlaying && !isBuffering && errorMessage == null
+            autoHidePlayerControls &&
+            controlsVisible &&
+            activeMenu == PlayerPopupMenu.NONE &&
+            !pointerActive &&
+            !composerFocused &&
+            scrubbingPositionMs == null &&
+            !statsVisible &&
+            !topBarSettingsVisible &&
+            !sponsorAssistVisible &&
+            !sleepTimerVisible &&
+            selectedDanmaku == null &&
+            isPlaying &&
+            !isBuffering &&
+            errorMessage == null
         ) {
             delay(4500)
             controlsVisible = false
@@ -373,7 +398,27 @@ internal fun VideoPlayer(
     val stageModifier = if (stageOpaquePlayer && stagePlayerVisible) modifier.background(Color.Black) else modifier
     RegisterSurfaceViewEntry(hdrVideo)
 
-    Box(stageModifier.onGloballyPositioned { stageCoordsRef[0] = it }) {
+    Box(
+        stageModifier
+            .onGloballyPositioned { stageCoordsRef[0] = it }
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        val anyPressed = event.changes.any { it.pressed }
+                        val edgeEvent = event.changes.any {
+                            it.changedToDownIgnoreConsumed() || it.changedToUpIgnoreConsumed()
+                        }
+                        if (anyPressed != pointerActive) {
+                            pointerActive = anyPressed
+                            controlsInteractionEpoch++
+                        } else if (edgeEvent) {
+                            controlsInteractionEpoch++
+                        }
+                    }
+                }
+            },
+    ) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -509,18 +554,28 @@ internal fun VideoPlayer(
                         },
                         portraitMoreMenu = {
                             PlayerMoreMenu(
+                                expanded = activeMenu == PlayerPopupMenu.MORE,
+                                onExpandedChange = { open ->
+                                    activeMenu = if (open) {
+                                        PlayerPopupMenu.MORE
+                                    } else if (activeMenu == PlayerPopupMenu.MORE) {
+                                        PlayerPopupMenu.NONE
+                                    } else {
+                                        activeMenu
+                                    }
+                                },
                                 onShare = onShare, onCast = onCast, onDownload = onDownload, onSelectLine = onSelectLine,
                                 activeCdnId = activeCdnId, onSelectCdn = onSelectCdn,
                                 cdnSpeedTest = if (onSelectCdn != null) cdnSpeedTest else null,
                                 audioOnly = audioOnly, onToggleAudioOnly = onToggleAudioOnly,
                                 onReportVideo = onReportVideo, playbackEndMode = playbackEndMode,
                                 onSelectPlaybackEndMode = onSelectPlaybackEndMode,
-                                onSubmitSponsor = onSubmitSponsor, onShowStats = { statsVisible = true },
+                                onSubmitSponsor = onSubmitSponsor,
+                                onShowStats = { controlsVisible = false; activeMenu = PlayerPopupMenu.NONE; statsVisible = true },
                                 onOpenTopBarSettings = openTopBarSettings,
                                 sleepTimerSummary = sleepTimerState.summary, onOpenSleepTimer = openSleepTimer,
                                 detailAutoPlay = detailAutoPlay, onToggleDetailAutoPlay = toggleDetailAutoPlay,
                                 resizeMode = resizeMode, onSelectResizeMode = selectResizeMode,
-                                onExpandedChange = { portraitMoreMenuOpen = it },
                             )
                         },
                     ),

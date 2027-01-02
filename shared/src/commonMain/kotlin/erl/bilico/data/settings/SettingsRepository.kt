@@ -43,6 +43,7 @@ import erl.bilico.data.settings.SettingsKeys.KEY_DANMAKU_FONT
 import erl.bilico.data.settings.SettingsKeys.KEY_DANMAKU_FONT_FS
 import erl.bilico.data.settings.SettingsKeys.KEY_DANMAKU_OPACITY
 import erl.bilico.data.settings.SettingsKeys.KEY_DARK_MODE
+import erl.bilico.data.settings.SettingsKeys.KEY_AUTO_HIDE_PLAYER_CONTROLS
 import erl.bilico.data.settings.SettingsKeys.KEY_DETAIL_AUTO_PLAY
 import erl.bilico.data.settings.SettingsKeys.KEY_DETAIL_CHAPTER_THUMBNAILS
 import erl.bilico.data.settings.SettingsKeys.KEY_DETAIL_PARTS_DEFAULT_EXPANDED
@@ -387,6 +388,10 @@ class SettingsRepository(
     private val _detailAutoPlay = MutableStateFlow(true)
     val detailAutoPlay: StateFlow<Boolean> = _detailAutoPlay.asStateFlow()
 
+    /** 播放时无操作 4.5 秒后是否自动隐藏播放器控制栏（默认关闭，需手动开启）。 */
+    private val _autoHidePlayerControls = MutableStateFlow(false)
+    val autoHidePlayerControls: StateFlow<Boolean> = _autoHidePlayerControls.asStateFlow()
+
     /** 一个视频播完是否自动接着播下一个（下一 P 或播放队列里的下一条）。 */
     private val _autoPlayNext = MutableStateFlow(true)
     val autoPlayNext: StateFlow<Boolean> = _autoPlayNext.asStateFlow()
@@ -696,6 +701,7 @@ class SettingsRepository(
         _inAppBackgroundPlay.value = prefs[KEY_IN_APP_BACKGROUND_PLAY] ?: true
         _backgroundPlay.value = prefs[KEY_BACKGROUND_PLAY] ?: true
         _detailAutoPlay.value = prefs[KEY_DETAIL_AUTO_PLAY] ?: true
+        _autoHidePlayerControls.value = prefs[KEY_AUTO_HIDE_PLAYER_CONTROLS] ?: false
         val legacyAutoPlay = prefs[KEY_AUTO_PLAY_NEXT] ?: true
         val resolvedEndMode = prefs[KEY_PLAYBACK_END_MODE]
             ?.let(PlaybackEndMode::fromCode)
@@ -1156,6 +1162,11 @@ class SettingsRepository(
     fun setDetailAutoPlay(enabled: Boolean) {
         _detailAutoPlay.value = enabled
         scope.launch { context.biliDataStore.edit { it[KEY_DETAIL_AUTO_PLAY] = enabled } }
+    }
+
+    fun setAutoHidePlayerControls(enabled: Boolean) {
+        _autoHidePlayerControls.value = enabled
+        scope.launch { context.biliDataStore.edit { it[KEY_AUTO_HIDE_PLAYER_CONTROLS] = enabled } }
     }
 
     fun setAutoPlayNext(enabled: Boolean) {
