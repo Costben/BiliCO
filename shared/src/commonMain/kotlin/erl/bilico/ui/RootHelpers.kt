@@ -301,8 +301,14 @@ internal fun Density.computeExpandFrame(
             lerp(bounds.height, stageHeight, pClamped)
         }
         val boundedCardH = if (bounds.height <= stageHeight) cardH.coerceAtMost(stageHeight) else cardH
+        val cardTallerThanStage = bounds.width > 0f &&
+            stageWidth > 0f &&
+            stageHeight > 0f &&
+            bounds.height <= stageHeight &&
+            (bounds.height / bounds.width) > (stageHeight / stageWidth)
         height = when {
             exiting && minimizingToOrb -> lerp(boundedCardH, stageHeight, pClamped.pow(1.2f))
+            exiting && cardTallerThanStage -> lerp(bounds.height, stageHeight, pClamped)
             exiting -> {
                 val t = ((pClamped - 0.24f) / 0.76f).coerceIn(0f, 1f)
                 lerp(boundedCardH, stageHeight, t.pow(1.6f))
@@ -322,6 +328,7 @@ internal fun computeExpandScale(
     visibleHeight: Float,
     cropDetailCard: Boolean,
     minimizingToOrb: Boolean,
+    tallOriginCard: Boolean = false,
 ): Float {
     val coverX = if (visibleWidth > 0f && frameWidth > 0f) frameWidth / visibleWidth else 1f
     val coverY = if (visibleHeight > 0f && frameHeight > 0f) frameHeight / visibleHeight else 1f
@@ -329,8 +336,8 @@ internal fun computeExpandScale(
     return when {
         minimizingToOrb -> cover
         cropDetailCard -> coverX
-        cover > 1f -> minOf(coverX, 1f)
-        else -> cover
+        tallOriginCard -> minOf(coverX, 1f)
+        else -> minOf(cover, 1f)
     }
 }
 
@@ -374,6 +381,7 @@ private fun Density.computeExpandLayerGeometry(
         visibleHeight = visibleHeight,
         cropDetailCard = cropDetailCard && !entry.minimizingToOrb,
         minimizingToOrb = entry.minimizingToOrb,
+        tallOriginCard = bounds.height > size.height,
     )
     val radius = lerp(origin.cornerRadius.toPx(), screenCorner.toPx(), frame.pClamped) / scale
     val originWeight = if (entry.minimizingToOrb) SquircleDefaults.WeightNormal else CardDefaults.Weight

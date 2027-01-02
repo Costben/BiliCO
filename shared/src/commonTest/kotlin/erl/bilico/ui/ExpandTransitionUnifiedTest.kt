@@ -1,6 +1,9 @@
 package erl.bilico.ui
 
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.unit.Density
+import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -19,6 +22,7 @@ class ExpandTransitionUnifiedTest {
                 visibleHeight = 2000f,
                 cropDetailCard = true,
                 minimizingToOrb = false,
+                tallOriginCard = true,
             ),
             0.0001f,
         )
@@ -31,6 +35,21 @@ class ExpandTransitionUnifiedTest {
                 visibleHeight = 2000f,
                 cropDetailCard = false,
                 minimizingToOrb = false,
+                tallOriginCard = true,
+            ),
+            0.0001f,
+        )
+        // Normal card whose coverY crosses 1.0 slightly due to status bar inset must stay continuous at 1f, never jump to coverX.
+        assertEquals(
+            1f,
+            computeExpandScale(
+                frameWidth = 1500f,
+                frameHeight = 1660f,
+                visibleWidth = 2388f,
+                visibleHeight = 1644f,
+                cropDetailCard = false,
+                minimizingToOrb = false,
+                tallOriginCard = false,
             ),
             0.0001f,
         )
@@ -59,6 +78,91 @@ class ExpandTransitionUnifiedTest {
                 minimizingToOrb = true,
             ),
             0.0001f,
+        )
+    }
+
+    @Test
+    fun landscapeTallerCardExitShrinksHeightLinearlyAndScalesContinuouslyWithoutCliff() {
+        val density = Density(2f)
+        val stageW = 2388f
+        val stageH = 1668f
+        val statusBarTop = 52f
+        val bounds = Rect(44f, 446f, 44f + 554f, 446f + 676f)
+
+        var prevHeight = stageH + 1f
+        var prevScale = 1.01f
+        val steps = 200
+        for (i in 0..steps) {
+            val p = 1f - i.toFloat() / steps
+            val frame = with(density) {
+                computeExpandFrame(
+                    bounds = bounds,
+                    stageWidth = stageW,
+                    stageHeight = stageH,
+                    dragOffset = Offset.Zero,
+                    p = p,
+                    exiting = true,
+                    minimizingToOrb = false,
+                )
+            }
+            val crop = computeDetailExpandCrop(
+                enabled = false,
+                leftInsetPx = 0f,
+                rightInsetPx = 0f,
+                topInsetPx = statusBarTop,
+                p = p,
+                exiting = true,
+            )
+            val scale = computeExpandScale(
+                frameWidth = frame.width,
+                frameHeight = frame.height,
+                visibleWidth = stageW,
+                visibleHeight = (stageH - crop.top).coerceAtLeast(1f),
+                cropDetailCard = false,
+                minimizingToOrb = false,
+                tallOriginCard = bounds.height > stageH,
+            )
+            assertEquals(
+                bounds.height + (stageH - bounds.height) * p,
+                frame.height,
+                0.01f,
+                "height should linearly converge at p=$p",
+            )
+            assertTrue(frame.height <= prevHeight + 0.001f, "height must decrease monotonically at p=$p")
+            assertTrue(scale <= prevScale + 0.001f, "scale must decrease monotonically at p=$p")
+            if (i > 0) {
+                assertTrue(
+                    abs(scale - prevScale) < 0.02f,
+                    "scale must not jump discontinuously at p=$p: $prevScale -> $scale",
+                )
+            }
+            prevHeight = frame.height
+            prevScale = scale
+        }
+    }
+
+    @Test
+    fun portraitWiderCardExitKeepsAcceleratedHeightCollapse() {
+        val density = Density(3f)
+        val stageW = 1080f
+        val stageH = 2340f
+        val bounds = Rect(28f, 760f, 528f, 1180f) // 500x420 wide video card on portrait phone
+
+        val midFrame = with(density) {
+            computeExpandFrame(
+                bounds = bounds,
+                stageWidth = stageW,
+                stageHeight = stageH,
+                dragOffset = Offset.Zero,
+                p = 0.5f,
+                exiting = true,
+                minimizingToOrb = false,
+            )
+        }
+        val linearMidHeight = (bounds.height + stageH) * 0.5f
+        assertTrue(
+            midFrame.height < linearMidHeight - 300f,
+            "portrait wide card should keep faster collapse than linear ($midFrame.height vs $linearMidHeight)",
         )
     }
 
